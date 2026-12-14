@@ -1,0 +1,51 @@
+using System.Text.Json;
+using Everywhere.Configuration;
+using Everywhere.I18N;
+using Everywhere.Modding.Testing;
+using Everywhere.Views;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Posyra.Framelet.Proof;
+
+internal static class HostChecks
+{
+    public const string Id = "posyra.framelet";
+
+    public static async Task RunAsync(IModTestContext host, string zip, Action<bool, string> check)
+    {
+        var file = Path.Combine(host.GetModDataDirectory(Id), "settings.json");
+        await File.WriteAllTextAsync(file, """{"Version":"1.0.0","FutureOption":42,"PinOpacity":1000,"UndoLimit":-9,"Theme":-1}""");
+        var result = await host.ModManager.ImportZipAsync(zip);
+        foreach (var diagnostic in result.Diagnostics) Console.WriteLine(diagnostic);
+        check(host.Mods.IsAvailable(Id), $"real host imports and activates Release ZIP ({result.Status})");
+        if (!host.Mods.IsAvailable(Id)) return;
+        CheckSettings(host, check);
+        var registry = host.Services.GetRequiredService<IModSettingsRegistry>();
+        var stop = await host.ModManager.SetEnabledAsync(Id, false);
+        foreach (var diagnostic in stop.Diagnostics) Console.WriteLine(diagnostic);
+        check(!host.ModManager.IsRestartRequired && stop.Diagnostics.Count == 0 && registry.CreateView(Id) is null,
+            $"release unloads and unhooks settings without restart ({stop.Status})");
+        var start = await host.ModManager.SetEnabledAsync(Id, true);
+        check(host.Mods.IsAvailable(Id) && start.Diagnostics.Count == 0, "re-enable re-registers the mod");
+        var again = await host.ModManager.SetEnabledAsync(Id, false);
+        check(!host.ModManager.IsRestartRequired && again.Diagnostics.Count == 0, "a second disable cycle releases the collectible context");
+        using var persisted = JsonDocument.Parse(await File.ReadAllTextAsync(file));
+        var data = persisted.RootElement;
+        check(data.GetProperty("FutureOption").GetInt32() == 42 && data.GetProperty("PinOpacity").GetInt32() == 100 &&
+            data.GetProperty("UndoLimit").GetInt32() == 4 && data.GetProperty("Theme").GetInt32() == 0 &&
+            !data.GetProperty("CanPersistHistory").GetBoolean(), "settings clamp invalid values, retain unknown fields and default to memory only");
+    }
+
+    private static void CheckSettings(IModTestContext host, Action<bool, string> check)
+    {
+        var registry = host.Services.GetRequiredService<IModSettingsRegistry>();
+        var view = registry.CreateView(Id) as SettingsItemsControl;
+        var groups = view?.ItemsSource?.OfType<SettingsGroupItem>().ToArray() ?? [];
+        var items = groups.SelectMany(g => g.Children ?? []).ToArray();
+        check(groups.Length == 6 && items.Length >= 59, $"native settings expose {items.Length} controls across {groups.Length} groups");
+        check(items.All(i => i.HeaderKey is DynamicLocaleKey { Key: string key } &&
+            LocaleManager.TryGetString(key, LocaleName.ZhHans, out var zh) && !string.IsNullOrWhiteSpace(zh) &&
+            LocaleManager.TryGetString(key, LocaleName.En, out var en) && !string.IsNullOrWhiteSpace(en)),
+            "all native preference labels resolve through both language providers");
+    }
+}

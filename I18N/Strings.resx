@@ -13,4 +13,113 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="Framelet_Title" xml:space="preserve"><value>Framelet</value></data>
+  <data name="Framelet_CaptureMode_Freeze" xml:space="preserve"><value>Freeze the display</value></data>
+  <data name="Framelet_CaptureMode_Native" xml:space="preserve"><value>System region picker</value></data>
+  <data name="Framelet_CaptureMode_Window" xml:space="preserve"><value>Window</value></data>
+  <data name="Framelet_CaptureMode_Element" xml:space="preserve"><value>UI element</value></data>
+  <data name="Framelet_CaptureMode_Screen" xml:space="preserve"><value>Whole display</value></data>
+  <data name="Framelet_Completion_Edit" xml:space="preserve"><value>Keep editing</value></data>
+  <data name="Framelet_Completion_Copy" xml:space="preserve"><value>Copy immediately</value></data>
+  <data name="Framelet_Completion_Pin" xml:space="preserve"><value>Pin immediately</value></data>
+  <data name="Framelet_Completion_Save" xml:space="preserve"><value>Save to folder</value></data>
+  <data name="Framelet_ThemeChoice_System" xml:space="preserve"><value>Follow Everywhere</value></data>
+  <data name="Framelet_ThemeChoice_Light" xml:space="preserve"><value>Light</value></data>
+  <data name="Framelet_ThemeChoice_Dark" xml:space="preserve"><value>Dark</value></data>
+  <data name="Framelet_PinDoubleClick_Thumbnail" xml:space="preserve"><value>Toggle thumbnail</value></data>
+  <data name="Framelet_PinDoubleClick_Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Framelet_PinDoubleClick_Edit" xml:space="preserve"><value>Edit</value></data>
+  <data name="Framelet_PinDoubleClick_Hide" xml:space="preserve"><value>Hide</value></data>
+  <data name="Framelet_ChatTarget_Temporary" xml:space="preserve"><value>New temporary chat</value></data>
+  <data name="Framelet_ChatTarget_New" xml:space="preserve"><value>New saved chat</value></data>
+  <data name="Framelet_ChatTarget_Current" xml:space="preserve"><value>Current chat</value></data>
+  <data name="Framelet_Recipe_Explain" xml:space="preserve"><value>Explain</value></data>
+  <data name="Framelet_Recipe_Ocr" xml:space="preserve"><value>Extract text</value></data>
+  <data name="Framelet_Recipe_Translate" xml:space="preserve"><value>Translate</value></data>
+  <data name="Framelet_Recipe_Table" xml:space="preserve"><value>Table</value></data>
+  <data name="Framelet_Recipe_Solve" xml:space="preserve"><value>Diagnose</value></data>
+  <data name="Framelet_Recipe_Summarize" xml:space="preserve"><value>Summarize</value></data>
+  <data name="Framelet_Recipe_Custom" xml:space="preserve"><value>Custom</value></data>
+  <data name="Framelet_SaveFormat_Png" xml:space="preserve"><value>PNG</value></data>
+  <data name="Framelet_SaveFormat_Jpeg" xml:space="preserve"><value>JPEG</value></data>
+  <data name="Framelet_SaveFormat_Webp" xml:space="preserve"><value>WebP</value></data>
+  <data name="Framelet_CopyColor_Hex" xml:space="preserve"><value>HEX</value></data>
+  <data name="Framelet_CopyColor_Rgb" xml:space="preserve"><value>RGB</value></data>
+  <data name="Framelet_Group_Keys" xml:space="preserve"><value>Global shortcuts</value></data>
+  <data name="Framelet_IsHotkeysEnabled" xml:space="preserve"><value>Enable global shortcuts</value></data>
+  <data name="Framelet_IsHotkeysEnabled_Help" xml:space="preserve"><value>Use F1–F12 or a chord such as Ctrl+Shift+S. Clear a field to disable that action.</value></data>
+  <data name="Framelet_CaptureKey" xml:space="preserve"><value>Capture and annotate</value></data>
+  <data name="Framelet_AskKey" xml:space="preserve"><value>Capture and ask</value></data>
+  <data name="Framelet_PinKey" xml:space="preserve"><value>Pin from clipboard</value></data>
+  <data name="Framelet_ToggleKey" xml:space="preserve"><value>Hide or restore all pins</value></data>
+  <data name="Framelet_RepeatKey" xml:space="preserve"><value>Recapture the last region</value></data>
+  <data name="Framelet_ScrollKey" xml:space="preserve"><value>Start scrolling capture</value></data>
+  <data name="Framelet_IsFallbackEnabled" xml:space="preserve"><value>Try a modified shortcut on conflict</value></data>
+  <data name="Framelet_IsFallbackEnabled_Help" xml:space="preserve"><value>For an unavailable function key, try Ctrl+Shift with the same key. See the Framelet page for status.</value></data>
+  <data name="Framelet_Group_Grab" xml:space="preserve"><value>Capture</value></data>
+  <data name="Framelet_Capture" xml:space="preserve"><value>Default selection mode</value></data>
+  <data name="Framelet_AfterCapture" xml:space="preserve"><value>After selecting a region</value></data>
+  <data name="Framelet_AfterCapture_Help" xml:space="preserve"><value>Applies to ordinary captures. Ask always opens a preview first.</value></data>
+  <data name="Framelet_DelaySeconds" xml:space="preserve"><value>Delay in seconds</value></data>
+  <data name="Framelet_ShouldHidePins" xml:space="preserve"><value>Temporarily hide pins during capture</value></data>
+  <data name="Framelet_ShouldHideChat" xml:space="preserve"><value>Temporarily hide floating chat</value></data>
+  <data name="Framelet_ShouldHideMain" xml:space="preserve"><value>Hide the main window when capturing from the sidebar</value></data>
+  <data name="Framelet_DimPercent" xml:space="preserve"><value>Dim outside the selection (%)</value></data>
+  <data name="Framelet_HasLens" xml:space="preserve"><value>Show pixel magnifier and color</value></data>
+  <data name="Framelet_HasCrosshair" xml:space="preserve"><value>Show alignment guides</value></data>
+  <data name="Framelet_ColorFormat" xml:space="preserve"><value>Copy sampled colors as</value></data>
+  <data name="Framelet_ScrollInterval" xml:space="preserve"><value>Scroll sampling interval (ms)</value></data>
+  <data name="Framelet_MaxScrollFrames" xml:space="preserve"><value>Maximum scroll frames</value></data>
+  <data name="Framelet_Group_Ink" xml:space="preserve"><value>Editor and annotation</value></data>
+  <data name="Framelet_Theme" xml:space="preserve"><value>Editor theme</value></data>
+  <data name="Framelet_PenColor" xml:space="preserve"><value>First ink color (HEX)</value></data>
+  <data name="Framelet_StrokeWidth" xml:space="preserve"><value>Stroke width (px)</value></data>
+  <data name="Framelet_TextSize" xml:space="preserve"><value>Text and number size (px)</value></data>
+  <data name="Framelet_HasTextOutline" xml:space="preserve"><value>Outline text for contrast</value></data>
+  <data name="Framelet_FirstStep" xml:space="preserve"><value>First step number</value></data>
+  <data name="Framelet_BlockSize" xml:space="preserve"><value>Mosaic and blur size (px)</value></data>
+  <data name="Framelet_BlockSize_Help" xml:space="preserve"><value>For sensitive text, use the solid cover tool.</value></data>
+  <data name="Framelet_UndoLimit" xml:space="preserve"><value>Undo steps per image</value></data>
+  <data name="Framelet_ShouldRememberInk" xml:space="preserve"><value>Remember the last color and size</value></data>
+  <data name="Framelet_IsDoubleClickCopy" xml:space="preserve"><value>Double-click a selection to copy</value></data>
+  <data name="Framelet_HasHints" xml:space="preserve"><value>Show shortcut hints</value></data>
+  <data name="Framelet_Group_Pins" xml:space="preserve"><value>Floating pins</value></data>
+  <data name="Framelet_IsTopmost" xml:space="preserve"><value>Keep new pins on top</value></data>
+  <data name="Framelet_PinOpacity" xml:space="preserve"><value>Initial opacity (%)</value></data>
+  <data name="Framelet_PinZoom" xml:space="preserve"><value>Initial zoom (%)</value></data>
+  <data name="Framelet_ZoomStep" xml:space="preserve"><value>Wheel zoom step (%)</value></data>
+  <data name="Framelet_PinLimit" xml:space="preserve"><value>Maximum open pins</value></data>
+  <data name="Framelet_PinRadius" xml:space="preserve"><value>Corner radius</value></data>
+  <data name="Framelet_PinAction" xml:space="preserve"><value>Double-click a pin</value></data>
+  <data name="Framelet_HasPinBorder" xml:space="preserve"><value>Draw a slim frame around pins</value></data>
+  <data name="Framelet_ShouldCopyPinned" xml:space="preserve"><value>Also copy when pinning an edited image</value></data>
+  <data name="Framelet_CanPinText" xml:space="preserve"><value>Pin clipboard text and HEX colors</value></data>
+  <data name="Framelet_NoteSize" xml:space="preserve"><value>Text pin font size</value></data>
+  <data name="Framelet_Group_Ask" xml:space="preserve"><value>Ask Everywhere</value></data>
+  <data name="Framelet_Chat" xml:space="preserve"><value>Send to</value></data>
+  <data name="Framelet_Chat_Help" xml:space="preserve"><value>Existing drafts stay intact. A temporary chat can still send the image to your configured provider.</value></data>
+  <data name="Framelet_DefaultRecipe" xml:space="preserve"><value>Initial action</value></data>
+  <data name="Framelet_Language" xml:space="preserve"><value>Translate into</value></data>
+  <data name="Framelet_Language_Help" xml:space="preserve"><value>Leave empty to use the interface language.</value></data>
+  <data name="Framelet_CustomQuestion" xml:space="preserve"><value>Custom question</value></data>
+  <data name="Framelet_CustomQuestion_Help" xml:space="preserve"><value>Use {language}, {width} and {height} as optional placeholders.</value></data>
+  <data name="Framelet_Instruction" xml:space="preserve"><value>Extra instruction for every question</value></data>
+  <data name="Framelet_CanSend" xml:space="preserve"><value>Offer direct send after preview</value></data>
+  <data name="Framelet_CanSend_Help" xml:space="preserve"><value>Turn off for draft-only handoff. Capturing alone never sends anything.</value></data>
+  <data name="Framelet_AiMaxSide" xml:space="preserve"><value>Longest edge sent to chat (px)</value></data>
+  <data name="Framelet_AiMaxSide_Help" xml:space="preserve"><value>The host or provider may resize the image again.</value></data>
+  <data name="Framelet_Group_Files" xml:space="preserve"><value>Export and privacy</value></data>
+  <data name="Framelet_Format" xml:space="preserve"><value>Default file format</value></data>
+  <data name="Framelet_Quality" xml:space="preserve"><value>JPEG and WebP quality</value></data>
+  <data name="Framelet_SaveDirectory" xml:space="preserve"><value>Quick-save folder</value></data>
+  <data name="Framelet_SaveDirectory_Help" xml:space="preserve"><value>Use an absolute path. The default is Pictures/Framelet in your home folder.</value></data>
+  <data name="Framelet_FilePattern" xml:space="preserve"><value>Quick-save filename</value></data>
+  <data name="Framelet_FilePattern_Help" xml:space="preserve"><value>Supports {date}, {time}, {width}, {height}. Existing files are preserved.</value></data>
+  <data name="Framelet_ShouldRevealSave" xml:space="preserve"><value>Reveal quick saves in file manager</value></data>
+  <data name="Framelet_HistoryLimit" xml:space="preserve"><value>Recent images in memory</value></data>
+  <data name="Framelet_HistoryLimit_Help" xml:space="preserve"><value>Set to 0 to disable. Only finished, flattened results enter history.</value></data>
+  <data name="Framelet_CanPersistHistory" xml:space="preserve"><value>Keep recent images on this device</value></data>
+  <data name="Framelet_CanPersistHistory_Help" xml:space="preserve"><value>Stores unencrypted PNGs under mod data. Turning this off removes these copies.</value></data>
+  <data name="Framelet_HistoryDays" xml:space="preserve"><value>Days to keep local history</value></data>
+  <data name="Framelet_HistoryMegabytes" xml:space="preserve"><value>Recent image budget (MiB)</value></data>
+  <data name="Framelet_HasNotifications" xml:space="preserve"><value>Show brief success messages</value></data>
 </root>

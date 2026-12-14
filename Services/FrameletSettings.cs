@@ -1,0 +1,328 @@
+using System.Text.Json.Serialization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Everywhere.Configuration;
+using Everywhere.I18N;
+using LocaleKey = Posyra.Framelet.I18N.LocaleKey;
+
+namespace Posyra.Framelet.Services;
+
+public enum CaptureMode
+{
+    [DynamicLocaleKey(LocaleKey.Framelet_CaptureMode_Freeze)] Freeze,
+    [DynamicLocaleKey(LocaleKey.Framelet_CaptureMode_Native)] Native,
+    [DynamicLocaleKey(LocaleKey.Framelet_CaptureMode_Window)] Window,
+    [DynamicLocaleKey(LocaleKey.Framelet_CaptureMode_Element)] Element,
+    [DynamicLocaleKey(LocaleKey.Framelet_CaptureMode_Screen)] Screen,
+}
+
+public enum Completion
+{
+    [DynamicLocaleKey(LocaleKey.Framelet_Completion_Edit)] Edit,
+    [DynamicLocaleKey(LocaleKey.Framelet_Completion_Copy)] Copy,
+    [DynamicLocaleKey(LocaleKey.Framelet_Completion_Pin)] Pin,
+    [DynamicLocaleKey(LocaleKey.Framelet_Completion_Save)] Save,
+}
+
+public enum ThemeChoice
+{
+    [DynamicLocaleKey(LocaleKey.Framelet_ThemeChoice_System)] System,
+    [DynamicLocaleKey(LocaleKey.Framelet_ThemeChoice_Light)] Light,
+    [DynamicLocaleKey(LocaleKey.Framelet_ThemeChoice_Dark)] Dark,
+}
+
+public enum PinDoubleClick
+{
+    [DynamicLocaleKey(LocaleKey.Framelet_PinDoubleClick_Thumbnail)] Thumbnail,
+    [DynamicLocaleKey(LocaleKey.Framelet_PinDoubleClick_Close)] Close,
+    [DynamicLocaleKey(LocaleKey.Framelet_PinDoubleClick_Edit)] Edit,
+    [DynamicLocaleKey(LocaleKey.Framelet_PinDoubleClick_Hide)] Hide,
+}
+
+public enum ChatTarget
+{
+    [DynamicLocaleKey(LocaleKey.Framelet_ChatTarget_Temporary)] Temporary,
+    [DynamicLocaleKey(LocaleKey.Framelet_ChatTarget_New)] New,
+    [DynamicLocaleKey(LocaleKey.Framelet_ChatTarget_Current)] Current,
+}
+
+public enum Recipe
+{
+    [DynamicLocaleKey(LocaleKey.Framelet_Recipe_Explain)] Explain,
+    [DynamicLocaleKey(LocaleKey.Framelet_Recipe_Ocr)] Ocr,
+    [DynamicLocaleKey(LocaleKey.Framelet_Recipe_Translate)] Translate,
+    [DynamicLocaleKey(LocaleKey.Framelet_Recipe_Table)] Table,
+    [DynamicLocaleKey(LocaleKey.Framelet_Recipe_Solve)] Solve,
+    [DynamicLocaleKey(LocaleKey.Framelet_Recipe_Summarize)] Summarize,
+    [DynamicLocaleKey(LocaleKey.Framelet_Recipe_Custom)] Custom,
+}
+
+public enum SaveFormat
+{
+    [DynamicLocaleKey(LocaleKey.Framelet_SaveFormat_Png)] Png,
+    [DynamicLocaleKey(LocaleKey.Framelet_SaveFormat_Jpeg)] Jpeg,
+    [DynamicLocaleKey(LocaleKey.Framelet_SaveFormat_Webp)] Webp,
+}
+
+public enum CopyColor
+{
+    [DynamicLocaleKey(LocaleKey.Framelet_CopyColor_Hex)] Hex,
+    [DynamicLocaleKey(LocaleKey.Framelet_CopyColor_Rgb)] Rgb,
+}
+
+/// <summary>Live settings are patched in place by the host. Bounds also apply to hand-edited JSON.</summary>
+[GeneratedSettingsItems(IncludeInheritedMembers = false)]
+public sealed partial class FrameletSettings : ObservableObject
+{
+    [DynamicLocaleKey(LocaleKey.Framelet_IsHotkeysEnabled, LocaleKey.Framelet_IsHotkeysEnabled_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Keys)]
+    public bool IsHotkeysEnabled { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_CaptureKey)]
+    [SettingsStringItem(Group = LocaleKey.Framelet_Group_Keys)]
+    public string CaptureKey { get; set => SetProperty(ref field, value ?? string.Empty); } = "F1";
+
+    [DynamicLocaleKey(LocaleKey.Framelet_AskKey)]
+    [SettingsStringItem(Group = LocaleKey.Framelet_Group_Keys)]
+    public string AskKey { get; set => SetProperty(ref field, value ?? string.Empty); } = "F2";
+
+    [DynamicLocaleKey(LocaleKey.Framelet_PinKey)]
+    [SettingsStringItem(Group = LocaleKey.Framelet_Group_Keys)]
+    public string PinKey { get; set => SetProperty(ref field, value ?? string.Empty); } = "F3";
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ToggleKey)]
+    [SettingsStringItem(Group = LocaleKey.Framelet_Group_Keys)]
+    public string ToggleKey { get; set => SetProperty(ref field, value ?? string.Empty); } = "";
+
+    [DynamicLocaleKey(LocaleKey.Framelet_RepeatKey)]
+    [SettingsStringItem(Group = LocaleKey.Framelet_Group_Keys)]
+    public string RepeatKey { get; set => SetProperty(ref field, value ?? string.Empty); } = "";
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ScrollKey)]
+    [SettingsStringItem(Group = LocaleKey.Framelet_Group_Keys)]
+    public string ScrollKey { get; set => SetProperty(ref field, value ?? string.Empty); } = "";
+
+    [DynamicLocaleKey(LocaleKey.Framelet_IsFallbackEnabled, LocaleKey.Framelet_IsFallbackEnabled_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Keys)]
+    public bool IsFallbackEnabled { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_Capture)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Grab)]
+    public CaptureMode Capture { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : CaptureMode.Freeze); } = CaptureMode.Freeze;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_AfterCapture, LocaleKey.Framelet_AfterCapture_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Grab)]
+    public Completion AfterCapture { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : Completion.Edit); } = Completion.Edit;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_DelaySeconds)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Grab, Min = 0, Max = 30)]
+    public int DelaySeconds { get; set => SetProperty(ref field, Math.Clamp(value, 0, 30)); } = 0;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ShouldHidePins)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Grab)]
+    public bool ShouldHidePins { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ShouldHideChat)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Grab)]
+    public bool ShouldHideChat { get; set => SetProperty(ref field, value); } = false;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ShouldHideMain)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Grab)]
+    public bool ShouldHideMain { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_DimPercent)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Grab, Min = 0, Max = 90)]
+    public int DimPercent { get; set => SetProperty(ref field, Math.Clamp(value, 0, 90)); } = 48;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_HasLens)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Grab)]
+    public bool HasLens { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_HasCrosshair)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Grab)]
+    public bool HasCrosshair { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ColorFormat)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Grab)]
+    public CopyColor ColorFormat { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : CopyColor.Hex); } = CopyColor.Hex;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ScrollInterval)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Grab, Min = 300, Max = 2500)]
+    public int ScrollInterval { get; set => SetProperty(ref field, Math.Clamp(value, 300, 2500)); } = 700;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_MaxScrollFrames)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Grab, Min = 2, Max = 50)]
+    public int MaxScrollFrames { get; set => SetProperty(ref field, Math.Clamp(value, 2, 50)); } = 18;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_Theme)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Ink)]
+    public ThemeChoice Theme { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : ThemeChoice.System); } = ThemeChoice.System;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_PenColor)]
+    [SettingsStringItem(Group = LocaleKey.Framelet_Group_Ink)]
+    public string PenColor { get; set => SetProperty(ref field, value ?? string.Empty); } = "#F45441";
+
+    [DynamicLocaleKey(LocaleKey.Framelet_StrokeWidth)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Ink, Min = 1, Max = 30)]
+    public int StrokeWidth { get; set => SetProperty(ref field, Math.Clamp(value, 1, 30)); } = 4;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_TextSize)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Ink, Min = 10, Max = 120)]
+    public int TextSize { get; set => SetProperty(ref field, Math.Clamp(value, 10, 120)); } = 26;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_HasTextOutline)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Ink)]
+    public bool HasTextOutline { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_FirstStep)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Ink, Min = 1, Max = 999)]
+    public int FirstStep { get; set => SetProperty(ref field, Math.Clamp(value, 1, 999)); } = 1;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_BlockSize, LocaleKey.Framelet_BlockSize_Help)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Ink, Min = 4, Max = 80)]
+    public int BlockSize { get; set => SetProperty(ref field, Math.Clamp(value, 4, 80)); } = 16;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_UndoLimit)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Ink, Min = 4, Max = 250)]
+    public int UndoLimit { get; set => SetProperty(ref field, Math.Clamp(value, 4, 250)); } = 70;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ShouldRememberInk)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Ink)]
+    public bool ShouldRememberInk { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_IsDoubleClickCopy)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Ink)]
+    public bool IsDoubleClickCopy { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_HasHints)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Ink)]
+    public bool HasHints { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_IsTopmost)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Pins)]
+    public bool IsTopmost { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_PinOpacity)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Pins, Min = 15, Max = 100)]
+    public int PinOpacity { get; set => SetProperty(ref field, Math.Clamp(value, 15, 100)); } = 100;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_PinZoom)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Pins, Min = 10, Max = 300)]
+    public int PinZoom { get; set => SetProperty(ref field, Math.Clamp(value, 10, 300)); } = 100;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ZoomStep)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Pins, Min = 2, Max = 50)]
+    public int ZoomStep { get; set => SetProperty(ref field, Math.Clamp(value, 2, 50)); } = 12;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_PinLimit)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Pins, Min = 1, Max = 40)]
+    public int PinLimit { get; set => SetProperty(ref field, Math.Clamp(value, 1, 40)); } = 12;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_PinRadius)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Pins, Min = 0, Max = 36)]
+    public int PinRadius { get; set => SetProperty(ref field, Math.Clamp(value, 0, 36)); } = 9;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_PinAction)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Pins)]
+    public PinDoubleClick PinAction { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : PinDoubleClick.Thumbnail); } = PinDoubleClick.Thumbnail;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_HasPinBorder)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Pins)]
+    public bool HasPinBorder { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ShouldCopyPinned)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Pins)]
+    public bool ShouldCopyPinned { get; set => SetProperty(ref field, value); } = false;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_CanPinText)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Pins)]
+    public bool CanPinText { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_NoteSize)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Pins, Min = 12, Max = 56)]
+    public int NoteSize { get; set => SetProperty(ref field, Math.Clamp(value, 12, 56)); } = 22;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_Chat, LocaleKey.Framelet_Chat_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
+    public ChatTarget Chat { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : ChatTarget.Temporary); } = ChatTarget.Temporary;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_DefaultRecipe)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
+    public Recipe DefaultRecipe { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : Recipe.Explain); } = Recipe.Explain;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_Language, LocaleKey.Framelet_Language_Help)]
+    [SettingsStringItem(Group = LocaleKey.Framelet_Group_Ask)]
+    public string Language { get; set => SetProperty(ref field, value ?? string.Empty); } = "";
+
+    [DynamicLocaleKey(LocaleKey.Framelet_CustomQuestion, LocaleKey.Framelet_CustomQuestion_Help)]
+    [SettingsStringItem(Group = LocaleKey.Framelet_Group_Ask, IsMultiline = true, Height = 88)]
+    public string CustomQuestion { get; set => SetProperty(ref field, value ?? string.Empty); } = "";
+
+    [DynamicLocaleKey(LocaleKey.Framelet_Instruction)]
+    [SettingsStringItem(Group = LocaleKey.Framelet_Group_Ask, IsMultiline = true, Height = 88)]
+    public string Instruction { get; set => SetProperty(ref field, value ?? string.Empty); } = "";
+
+    [DynamicLocaleKey(LocaleKey.Framelet_CanSend, LocaleKey.Framelet_CanSend_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
+    public bool CanSend { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_AiMaxSide, LocaleKey.Framelet_AiMaxSide_Help)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Ask, Min = 512, Max = 4096)]
+    public int AiMaxSide { get; set => SetProperty(ref field, Math.Clamp(value, 512, 4096)); } = 1920;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_Format)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Files)]
+    public SaveFormat Format { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : SaveFormat.Png); } = SaveFormat.Png;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_Quality)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Files, Min = 40, Max = 100)]
+    public int Quality { get; set => SetProperty(ref field, Math.Clamp(value, 40, 100)); } = 94;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_SaveDirectory, LocaleKey.Framelet_SaveDirectory_Help)]
+    [SettingsStringItem(Group = LocaleKey.Framelet_Group_Files)]
+    public string SaveDirectory { get; set => SetProperty(ref field, value ?? string.Empty); } = "";
+
+    [DynamicLocaleKey(LocaleKey.Framelet_FilePattern, LocaleKey.Framelet_FilePattern_Help)]
+    [SettingsStringItem(Group = LocaleKey.Framelet_Group_Files)]
+    public string FilePattern { get; set => SetProperty(ref field, value ?? string.Empty); } = "Framelet-{date}-{time}";
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ShouldRevealSave)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Files)]
+    public bool ShouldRevealSave { get; set => SetProperty(ref field, value); } = false;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_HistoryLimit, LocaleKey.Framelet_HistoryLimit_Help)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Files, Min = 0, Max = 100)]
+    public int HistoryLimit { get; set => SetProperty(ref field, Math.Clamp(value, 0, 100)); } = 16;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_CanPersistHistory, LocaleKey.Framelet_CanPersistHistory_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Files)]
+    public bool CanPersistHistory { get; set => SetProperty(ref field, value); } = false;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_HistoryDays)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Files, Min = 1, Max = 90)]
+    public int HistoryDays { get; set => SetProperty(ref field, Math.Clamp(value, 1, 90)); } = 7;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_HistoryMegabytes)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Files, Min = 8, Max = 300)]
+    public int HistoryMegabytes { get; set => SetProperty(ref field, Math.Clamp(value, 8, 300)); } = 80;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_HasNotifications)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Files)]
+    public bool HasNotifications { get; set => SetProperty(ref field, value); } = true;
+}
+
+[JsonSerializable(typeof(FrameletSettings))]
+[JsonSerializable(typeof(CaptureMode))]
+[JsonSerializable(typeof(Completion))]
+[JsonSerializable(typeof(ThemeChoice))]
+[JsonSerializable(typeof(PinDoubleClick))]
+[JsonSerializable(typeof(ChatTarget))]
+[JsonSerializable(typeof(Recipe))]
+[JsonSerializable(typeof(SaveFormat))]
+[JsonSerializable(typeof(CopyColor))]
+[JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(int))]
+public sealed partial class FrameletSettingsJsonSerializerContext : JsonSerializerContext;
+
+[GeneratedSettingsDescriptor(typeof(FrameletSettings))]
+internal sealed partial class FrameletSettingsDescriptors;

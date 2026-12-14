@@ -1,3 +1,4 @@
+using Posyra.Framelet;
 using Posyra.Framelet.Proof;
 using Avalonia.Threading;
 using Everywhere.Modding.Testing;
@@ -25,7 +26,11 @@ try
         PixelChecks.Run(Check);
         Renders.Icon(output, Check);
         await host.DrainUIAsync();
-    });
+        var version = typeof(FrameletMod).Assembly.GetName().Version?.ToString(3);
+        var zip = Path.GetFullPath(Environment.GetEnvironmentVariable("FRAMELET_PROOF_PACKAGE") ??
+            $"bin/Release/net11.0/{HostChecks.Id}-{version}.zip");
+        if (args.Contains("--integration")) await HostChecks.RunAsync(host, zip, Check);
+    }, new ModTestHostOptions { ShouldAutoLoadStagedMods = false, IsOnlyDevMods = true });
 }
 finally
 {

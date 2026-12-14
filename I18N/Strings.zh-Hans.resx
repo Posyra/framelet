@@ -13,4 +13,113 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="Framelet_Title" xml:space="preserve"><value>帧贴</value></data>
+  <data name="Framelet_CaptureMode_Freeze" xml:space="preserve"><value>冻结屏幕并框选</value></data>
+  <data name="Framelet_CaptureMode_Native" xml:space="preserve"><value>宿主区域选择</value></data>
+  <data name="Framelet_CaptureMode_Window" xml:space="preserve"><value>窗口</value></data>
+  <data name="Framelet_CaptureMode_Element" xml:space="preserve"><value>界面控件</value></data>
+  <data name="Framelet_CaptureMode_Screen" xml:space="preserve"><value>整块屏幕</value></data>
+  <data name="Framelet_Completion_Edit" xml:space="preserve"><value>继续编辑</value></data>
+  <data name="Framelet_Completion_Copy" xml:space="preserve"><value>立即复制</value></data>
+  <data name="Framelet_Completion_Pin" xml:space="preserve"><value>立即贴图</value></data>
+  <data name="Framelet_Completion_Save" xml:space="preserve"><value>快速保存</value></data>
+  <data name="Framelet_ThemeChoice_System" xml:space="preserve"><value>跟随 EveryWhere</value></data>
+  <data name="Framelet_ThemeChoice_Light" xml:space="preserve"><value>浅色</value></data>
+  <data name="Framelet_ThemeChoice_Dark" xml:space="preserve"><value>深色</value></data>
+  <data name="Framelet_PinDoubleClick_Thumbnail" xml:space="preserve"><value>缩略与还原</value></data>
+  <data name="Framelet_PinDoubleClick_Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="Framelet_PinDoubleClick_Edit" xml:space="preserve"><value>编辑</value></data>
+  <data name="Framelet_PinDoubleClick_Hide" xml:space="preserve"><value>隐藏</value></data>
+  <data name="Framelet_ChatTarget_Temporary" xml:space="preserve"><value>新建临时对话</value></data>
+  <data name="Framelet_ChatTarget_New" xml:space="preserve"><value>新建普通对话</value></data>
+  <data name="Framelet_ChatTarget_Current" xml:space="preserve"><value>当前对话</value></data>
+  <data name="Framelet_Recipe_Explain" xml:space="preserve"><value>解释</value></data>
+  <data name="Framelet_Recipe_Ocr" xml:space="preserve"><value>提取文字</value></data>
+  <data name="Framelet_Recipe_Translate" xml:space="preserve"><value>翻译</value></data>
+  <data name="Framelet_Recipe_Table" xml:space="preserve"><value>整理表格</value></data>
+  <data name="Framelet_Recipe_Solve" xml:space="preserve"><value>排查问题</value></data>
+  <data name="Framelet_Recipe_Summarize" xml:space="preserve"><value>摘要</value></data>
+  <data name="Framelet_Recipe_Custom" xml:space="preserve"><value>自定义</value></data>
+  <data name="Framelet_SaveFormat_Png" xml:space="preserve"><value>PNG</value></data>
+  <data name="Framelet_SaveFormat_Jpeg" xml:space="preserve"><value>JPEG</value></data>
+  <data name="Framelet_SaveFormat_Webp" xml:space="preserve"><value>WebP</value></data>
+  <data name="Framelet_CopyColor_Hex" xml:space="preserve"><value>HEX</value></data>
+  <data name="Framelet_CopyColor_Rgb" xml:space="preserve"><value>RGB</value></data>
+  <data name="Framelet_Group_Keys" xml:space="preserve"><value>全局快捷键</value></data>
+  <data name="Framelet_IsHotkeysEnabled" xml:space="preserve"><value>注册全局快捷键</value></data>
+  <data name="Framelet_IsHotkeysEnabled_Help" xml:space="preserve"><value>可用 F1–F12 或 Ctrl+Shift+S 等组合键。清空某项即可单独禁用。</value></data>
+  <data name="Framelet_CaptureKey" xml:space="preserve"><value>截图并标注</value></data>
+  <data name="Framelet_AskKey" xml:space="preserve"><value>截图提问</value></data>
+  <data name="Framelet_PinKey" xml:space="preserve"><value>贴出剪贴板内容</value></data>
+  <data name="Framelet_ToggleKey" xml:space="preserve"><value>隐藏或恢复全部贴图</value></data>
+  <data name="Framelet_RepeatKey" xml:space="preserve"><value>重新截取上次区域</value></data>
+  <data name="Framelet_ScrollKey" xml:space="preserve"><value>开始滚动长截图</value></data>
+  <data name="Framelet_IsFallbackEnabled" xml:space="preserve"><value>冲突时尝试组合键</value></data>
+  <data name="Framelet_IsFallbackEnabled_Help" xml:space="preserve"><value>功能键被占用时，尝试加上 Ctrl+Shift。可在帧贴页面查看状态。</value></data>
+  <data name="Framelet_Group_Grab" xml:space="preserve"><value>截图</value></data>
+  <data name="Framelet_Capture" xml:space="preserve"><value>默认选区模式</value></data>
+  <data name="Framelet_AfterCapture" xml:space="preserve"><value>选区完成后</value></data>
+  <data name="Framelet_AfterCapture_Help" xml:space="preserve"><value>适用于普通截图。提问始终先预览。</value></data>
+  <data name="Framelet_DelaySeconds" xml:space="preserve"><value>延时秒数</value></data>
+  <data name="Framelet_ShouldHidePins" xml:space="preserve"><value>截图时暂时隐藏贴图</value></data>
+  <data name="Framelet_ShouldHideChat" xml:space="preserve"><value>截图时暂时隐藏悬浮聊天窗</value></data>
+  <data name="Framelet_ShouldHideMain" xml:space="preserve"><value>从侧栏截图时临时隐藏主窗口</value></data>
+  <data name="Framelet_DimPercent" xml:space="preserve"><value>选区外遮罩强度（%）</value></data>
+  <data name="Framelet_HasLens" xml:space="preserve"><value>显示放大镜和像素色值</value></data>
+  <data name="Framelet_HasCrosshair" xml:space="preserve"><value>显示十字辅助线</value></data>
+  <data name="Framelet_ColorFormat" xml:space="preserve"><value>取色复制格式</value></data>
+  <data name="Framelet_ScrollInterval" xml:space="preserve"><value>长截图采集间隔（毫秒）</value></data>
+  <data name="Framelet_MaxScrollFrames" xml:space="preserve"><value>长截图最大帧数</value></data>
+  <data name="Framelet_Group_Ink" xml:space="preserve"><value>编辑与标注</value></data>
+  <data name="Framelet_Theme" xml:space="preserve"><value>编辑器主题</value></data>
+  <data name="Framelet_PenColor" xml:space="preserve"><value>默认标注颜色（HEX）</value></data>
+  <data name="Framelet_StrokeWidth" xml:space="preserve"><value>线条宽度（像素）</value></data>
+  <data name="Framelet_TextSize" xml:space="preserve"><value>文字与编号大小（像素）</value></data>
+  <data name="Framelet_HasTextOutline" xml:space="preserve"><value>文字描边</value></data>
+  <data name="Framelet_FirstStep" xml:space="preserve"><value>起始序号</value></data>
+  <data name="Framelet_BlockSize" xml:space="preserve"><value>马赛克与模糊强度（像素）</value></data>
+  <data name="Framelet_BlockSize_Help" xml:space="preserve"><value>敏感信息请使用实心遮盖。</value></data>
+  <data name="Framelet_UndoLimit" xml:space="preserve"><value>每张图可撤销步数</value></data>
+  <data name="Framelet_ShouldRememberInk" xml:space="preserve"><value>记住上次颜色和大小</value></data>
+  <data name="Framelet_IsDoubleClickCopy" xml:space="preserve"><value>双击选区复制</value></data>
+  <data name="Framelet_HasHints" xml:space="preserve"><value>显示按键提示</value></data>
+  <data name="Framelet_Group_Pins" xml:space="preserve"><value>悬浮贴图</value></data>
+  <data name="Framelet_IsTopmost" xml:space="preserve"><value>新贴图默认置顶</value></data>
+  <data name="Framelet_PinOpacity" xml:space="preserve"><value>初始不透明度（%）</value></data>
+  <data name="Framelet_PinZoom" xml:space="preserve"><value>初始缩放（%）</value></data>
+  <data name="Framelet_ZoomStep" xml:space="preserve"><value>滚轮缩放步长（%）</value></data>
+  <data name="Framelet_PinLimit" xml:space="preserve"><value>最大贴图数量</value></data>
+  <data name="Framelet_PinRadius" xml:space="preserve"><value>贴图圆角</value></data>
+  <data name="Framelet_PinAction" xml:space="preserve"><value>双击贴图</value></data>
+  <data name="Framelet_HasPinBorder" xml:space="preserve"><value>显示贴图细边框</value></data>
+  <data name="Framelet_ShouldCopyPinned" xml:space="preserve"><value>贴出编辑结果时同时复制</value></data>
+  <data name="Framelet_CanPinText" xml:space="preserve"><value>允许贴出剪贴板文字与 HEX 色卡</value></data>
+  <data name="Framelet_NoteSize" xml:space="preserve"><value>文字贴图字号</value></data>
+  <data name="Framelet_Group_Ask" xml:space="preserve"><value>询问 EveryWhere</value></data>
+  <data name="Framelet_Chat" xml:space="preserve"><value>对话目标</value></data>
+  <data name="Framelet_Chat_Help" xml:space="preserve"><value>保留已有草稿。临时对话也可能将图片发给当前模型服务商。</value></data>
+  <data name="Framelet_DefaultRecipe" xml:space="preserve"><value>默认提问操作</value></data>
+  <data name="Framelet_Language" xml:space="preserve"><value>翻译目标语言</value></data>
+  <data name="Framelet_Language_Help" xml:space="preserve"><value>留空时跟随界面语言。</value></data>
+  <data name="Framelet_CustomQuestion" xml:space="preserve"><value>自定义提问</value></data>
+  <data name="Framelet_CustomQuestion_Help" xml:space="preserve"><value>可用 {language}、{width} 和 {height} 作为占位符。</value></data>
+  <data name="Framelet_Instruction" xml:space="preserve"><value>所有提问的附加要求</value></data>
+  <data name="Framelet_CanSend" xml:space="preserve"><value>预览后允许直接发送</value></data>
+  <data name="Framelet_CanSend_Help" xml:space="preserve"><value>关闭后只能放入聊天草稿。仅截图不会发送。</value></data>
+  <data name="Framelet_AiMaxSide" xml:space="preserve"><value>交给聊天的最长边（像素）</value></data>
+  <data name="Framelet_AiMaxSide_Help" xml:space="preserve"><value>宿主或服务商仍可能再次缩小图片。</value></data>
+  <data name="Framelet_Group_Files" xml:space="preserve"><value>导出与隐私</value></data>
+  <data name="Framelet_Format" xml:space="preserve"><value>默认保存格式</value></data>
+  <data name="Framelet_Quality" xml:space="preserve"><value>JPEG 与 WebP 质量</value></data>
+  <data name="Framelet_SaveDirectory" xml:space="preserve"><value>快速保存目录</value></data>
+  <data name="Framelet_SaveDirectory_Help" xml:space="preserve"><value>填写绝对路径。默认保存到用户图片目录下的 Framelet 文件夹。</value></data>
+  <data name="Framelet_FilePattern" xml:space="preserve"><value>快速保存文件名</value></data>
+  <data name="Framelet_FilePattern_Help" xml:space="preserve"><value>支持 {date}、{time}、{width}、{height}，重名自动编号。</value></data>
+  <data name="Framelet_ShouldRevealSave" xml:space="preserve"><value>快速保存后在文件管理器中显示</value></data>
+  <data name="Framelet_HistoryLimit" xml:space="preserve"><value>内存中保留的近期图片数</value></data>
+  <data name="Framelet_HistoryLimit_Help" xml:space="preserve"><value>设为 0 即关闭。只保留已完成且合并标注后的图片。</value></data>
+  <data name="Framelet_CanPersistHistory" xml:space="preserve"><value>持久保存近期图片</value></data>
+  <data name="Framelet_CanPersistHistory_Help" xml:space="preserve"><value>以未加密 PNG 存放在模组数据目录。关闭会移除这些历史副本。</value></data>
+  <data name="Framelet_HistoryDays" xml:space="preserve"><value>本地历史保留天数</value></data>
+  <data name="Framelet_HistoryMegabytes" xml:space="preserve"><value>历史图片容量上限（MiB）</value></data>
+  <data name="Framelet_HasNotifications" xml:space="preserve"><value>显示操作成功提示</value></data>
 </root>
