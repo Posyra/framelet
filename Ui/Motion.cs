@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
@@ -12,7 +13,7 @@ using Posyra.Framelet.Services;
 
 namespace Posyra.Framelet.Ui;
 
-/// <summary>Never animate desktop pixels, pointer coordinates, layout or the result of a command.</summary>
+/// <summary>Animation never changes captured pixels, pointer coordinates or the result of a command.</summary>
 internal sealed class Motion(MotionChoice preference)
 {
     public MotionChoice Mode { get; } = MotionPreference.Resolve(preference);
@@ -63,14 +64,74 @@ internal sealed class Motion(MotionChoice preference)
             element.Transitions = [new DoubleTransition { Property = Visual.OpacityProperty, Duration = Ms(duration), Easing = Ease }];
     }
 
-    public void Leave(Control element)
+    private sealed class Appearance
+    {
+        public int Generation;
+        public IDisposable? Delay;
+        public Action? Finish;
+        public bool HitTest;
+        public bool IsExiting => Finish is not null;
+    }
+    private readonly ConditionalWeakTable<Control, Appearance> _states = new();
+
+    public bool Showing(Control element) => element.IsVisible && !(_states.TryGetValue(element, out var state) && state.IsExiting);
+
+    public void Present(Control element, bool visible, double y = 4, double scale = .988, int duration = 165)
+    {
+        if (visible == Showing(element)) return;
+        if (visible)
+        {
+            element.IsVisible = true;
+            Enter(element, y, scale: scale, duration: duration);
+        }
+        else Exit(element, () => element.IsVisible = false, scale, -y * .6);
+    }
+
+    // Exiting surfaces stop intercepting presses immediately. Their backing resources
+    // remain alive through the last frame and are released even on hot unload.
+    public void Exit(Control element, Action completed, double scale = .982, double y = -3, int duration = 118)
+    {
+        var state = _states.GetOrCreateValue(element);
+        if (state.IsExiting) return;
+        state.Generation++;
+        if (Mode == MotionChoice.Off || !element.IsAttachedToVisualTree() || !element.IsEffectivelyVisible)
+        {
+            completed();
+            return;
+        }
+        state.HitTest = element.IsHitTestVisible;
+        element.IsHitTestVisible = false;
+        state.Finish = completed;
+        element.DetachedFromVisualTree += Detached;
+        var ms = Mode == MotionChoice.Reduced ? 72 : duration;
+        Leave(element, scale, y, ms);
+        state.Delay = DispatcherTimer.RunOnce(() => FinishExit(element, state), Ms(ms + 14));
+    }
+
+    private void Detached(object? sender, VisualTreeAttachmentEventArgs args)
+    {
+        if (sender is Control element && _states.TryGetValue(element, out var state)) FinishExit(element, state);
+    }
+
+    private void FinishExit(Control element, Appearance state, bool cancel = false)
+    {
+        if (state.Finish is not { } next) return;
+        element.DetachedFromVisualTree -= Detached;
+        state.Delay?.Dispose();
+        state.Delay = null;
+        state.Finish = null;
+        element.IsHitTestVisible = state.HitTest;
+        if (!cancel) next();
+    }
+
+    public void Leave(Control element, double scale = .978, double y = -3, int duration = 125)
     {
         if (Mode == MotionChoice.Off) { element.Opacity = 0; return; }
-        element.Transitions = [new DoubleTransition { Property = Visual.OpacityProperty, Duration = Ms(120), Easing = Ease }];
+        element.Transitions = [new DoubleTransition { Property = Visual.OpacityProperty, Duration = Ms(duration), Easing = Ease }];
         if (Mode == MotionChoice.Full)
         {
-            element.Transitions.Add(new TransformOperationsTransition { Property = Visual.RenderTransformProperty, Duration = Ms(135), Easing = Ease });
-            element.RenderTransform = Transform(0, -3, .978);
+            element.Transitions.Add(new TransformOperationsTransition { Property = Visual.RenderTransformProperty, Duration = Ms(duration), Easing = Ease });
+            element.RenderTransform = Transform(0, y, scale);
         }
         element.Opacity = 0;
     }
@@ -80,6 +141,10 @@ internal sealed class Motion(MotionChoice preference)
     public void Enter(Control surface, double y = 6, double x = 0, double scale = 1, int delay = 0, int duration = 210)
     {
         if (Mode == MotionChoice.Off) return;
+        var state = _states.GetOrCreateValue(surface);
+        var generation = ++state.Generation;
+        var reversed = state.IsExiting;
+        FinishExit(surface, state, cancel: true);
         if (surface.IsAttachedToVisualTree()) { Start(); return; }
         surface.AttachedToVisualTree += Attach;
         void Attach(object? sender, VisualTreeAttachmentEventArgs e)
@@ -89,11 +154,14 @@ internal sealed class Motion(MotionChoice preference)
         }
         void Start()
         {
+            if (generation != state.Generation) return;
             var reduced = Mode == MotionChoice.Reduced;
             var offset = reduced ? TimeSpan.Zero : Ms(delay);
+            var opacity = reversed ? surface.Opacity : reduced ? .78 : .36;
+            var transform = reversed ? surface.RenderTransform : Transform(x, y, scale);
             surface.Transitions = null;
-            surface.Opacity = reduced ? .78 : .36;
-            if (!reduced) surface.RenderTransform = Transform(x, y, scale);
+            surface.Opacity = opacity;
+            if (!reduced) surface.RenderTransform = transform;
             surface.Transitions =
             [
                 new DoubleTransition { Property = Visual.OpacityProperty, Duration = Ms(reduced ? 85 : Math.Min(150, duration)), Delay = offset, Easing = Ease }
@@ -102,6 +170,7 @@ internal sealed class Motion(MotionChoice preference)
                 surface.Transitions.Add(new TransformOperationsTransition { Property = Visual.RenderTransformProperty, Duration = Ms(duration), Delay = offset, Easing = Glide });
             Dispatcher.UIThread.Post(() =>
             {
+                if (generation != state.Generation) return;
                 surface.Opacity = 1;
                 if (!reduced) surface.RenderTransform = Still;
             }, DispatcherPriority.Loaded);

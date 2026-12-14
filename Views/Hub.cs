@@ -462,20 +462,20 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         var board = _session.Board;
         if (board.Pins.Count == 0) return Empty(Glyph.Pin, Of("没有打开的贴图", "No open pins"),
             Of("使用快捷贴图，或从历史中选一张。即使隐藏或开启穿透，也能在这里找回。", "Pin your clipboard or a recent item. Hidden and click-through pins remain accessible here."));
-        var show = board.Pins.Any(p => !p.IsVisible || p.IsThrough);
+        var show = board.Pins.Any(p => p.IsHidden || p.IsThrough);
         var toggle = _k.Button(show ? Glyph.Eye : Glyph.EyeOff, show ? Of("全部恢复", "Restore all") : Of("全部隐藏", "Hide all"),
             Of("切换所有贴图", "Toggle pins"), board.ToggleAll, Tone.Accent);
         var clear = _k.Button(Glyph.X, _confirmPins ? Of("确认关闭", "Confirm") : Of("全部关闭", "Close all"), Of("关闭全部贴图", "Close all pins"), () =>
         {
-            if (_confirmPins) board.CloseAll();
+            if (_confirmPins) board.DismissAll();
             _confirmPins = !_confirmPins;
             Queue();
         }, _confirmPins ? Tone.Warning : Tone.Soft);
         var tiles = Tiles();
         foreach (var pin in board.Pins)
         {
-            var restore = pin.IsThrough || !pin.IsVisible;
-            var status = pin.IsThrough ? Of("穿透", "Click-through") : !pin.IsVisible ? Of("已隐藏", "Hidden") : pin.Topmost ? Of("已置顶", "On top") : Of("普通", "Normal");
+            var restore = pin.IsThrough || pin.IsHidden;
+            var status = pin.IsThrough ? Of("穿透", "Click-through") : pin.IsHidden ? Of("已隐藏", "Hidden") : pin.Topmost ? Of("已置顶", "On top") : Of("普通", "Normal");
             var preview = _k.Surface(Visual(pin.Picture, 128), Of("恢复交互", "Restore input"), pin.RestoreInput);
             var info = Columns("Auto,*", 6, _k.Text(status, 12, restore ? _k.Danger : _k.Accent, FontWeight.SemiBold),
                 _k.Text($"{pin.Picture.Dimensions}  ·  {pin.ImageOpacity:P0}", 11.5, _k.Muted));
@@ -484,7 +484,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
                 Small(Glyph.Restore, Of("重置变换", "Reset"), pin.Reset),
                 Small(Glyph.Copy, Of("复制", "Copy"), () => _session.UsePin(pin, PinAction.Copy)),
                 Small(Glyph.Sparkles, Of("提问", "Ask"), () => _session.UsePin(pin, PinAction.Ask)));
-            AddTile(tiles, _k.Card(Col(9, preview, info.Margin(4), Columns("*,Auto", 4, commands, Small(Glyph.X, Of("关闭", "Close"), pin.Close))), 14, 9));
+            AddTile(tiles, _k.Card(Col(9, preview, info.Margin(4), Columns("*,Auto", 4, commands, Small(Glyph.X, Of("关闭", "Close"), pin.Dismiss))), 14, 9));
         }
         return Col(12, Row(7, toggle, clear), tiles);
     }

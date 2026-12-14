@@ -62,13 +62,18 @@ internal sealed class PinBoard(FrameletSettings settings, IWindowHelper helper, 
 
     public void ToggleAll()
     {
-        var show = _pins.Any(p => !p.IsVisible || p.IsThrough);
+        var show = _pins.Any(p => p.IsHidden || p.IsThrough);
         foreach (var pin in _pins.ToArray())
         {
             if (show) pin.RestoreInput();
-            else pin.Hide();
+            else pin.ToggleVisibility();
         }
         Notify();
+    }
+
+    public void DismissAll()
+    {
+        foreach (var window in _pins.ToArray()) window.Dismiss();
     }
 
     public void CloseAll()

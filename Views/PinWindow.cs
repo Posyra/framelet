@@ -33,13 +33,19 @@ internal sealed class PinWindow : Window
     public bool IsFlippedX { get; private set; }
     public bool IsFlippedY { get; private set; }
     public double Scale { get; private set; }
-    public double ImageOpacity => _imageSurface.Opacity;
+    public double ImageOpacity { get; private set; }
+    public bool IsHidden => _hiding || !IsVisible;
+    public bool IsDismissing { get; private set; }
+    internal bool Moving => _trajectory.Moving;
     public bool IsClosed { get; private set; }
     public event Action<PinWindow, PinAction>? ActionRequested;
     public event Action? StateChanged;
 
     private readonly Kit _k;
     private readonly FrameletSettings _settings;
+    private readonly WindowMotion _trajectory;
+    private bool _hiding;
+    private bool MenuOpen => _k.Motion.Showing(_more);
     private readonly IWindowHelper _windows;
     private readonly PinImage _image;
     private readonly Border _frame, _toolbar, _readout, _more, _imageSurface;
@@ -63,6 +69,8 @@ internal sealed class PinWindow : Window
         _settings = settings;
         _windows = windows;
         _k = Kit.For(settings);
+        _trajectory = new WindowMotion(this, _k.Motion);
+        ImageOpacity = settings.PinOpacity / 100d;
         Original = original;
         Picture = picture;
         _pixels = Pixels.ToAvalonia(bitmap);
@@ -74,7 +82,7 @@ internal sealed class PinWindow : Window
             _k.Button(Glyph.Sparkles, null, Of("询问 EveryWhere  A", "Ask EveryWhere  A"), () => Request(PinAction.Ask), Tone.Accent, 29, 17).Named("PinAsk"),
             _k.Button(Glyph.Copy, null, Of("复制图片  ⌘ / Ctrl + C", "Copy image  ⌘ / Ctrl + C"), () => Request(PinAction.Copy), height: 29, iconSize: 16).Named("PinCopy"),
             _k.Button(Glyph.Dots, null, Of("更多操作", "More actions"), ToggleMenu, height: 29).Named("PinMore"),
-            _k.Button(Glyph.X, null, Of("关闭贴图  Esc", "Close pin  Esc"), Close, height: 29, iconSize: 16).Named("PinClose")), 14, 5, _k.Glass, shadow: true);
+            _k.Button(Glyph.X, null, Of("关闭贴图  Esc", "Close pin  Esc"), Dismiss, height: 29, iconSize: 16).Named("PinClose")), 14, 5, _k.Glass, shadow: true);
         _toolbar.HorizontalAlignment = HorizontalAlignment.Right;
         _toolbar.VerticalAlignment = VerticalAlignment.Top;
         _toolbar.Margin = new Thickness(8);
@@ -100,12 +108,13 @@ internal sealed class PinWindow : Window
         RequestedThemeVariant = _k.Theme;
         Title = Of("帧贴 · 桌面贴图", "Framelet · Pin");
         Topmost = settings.IsTopmost;
-        var imageSurface = new Border { Child = _image, Background = _k.Ground, ClipToBounds = true, CornerRadius = new CornerRadius(settings.PinRadius) };
+        var imageSurface = new Border { Child = _image, Background = Brushes.Transparent, ClipToBounds = true, CornerRadius = new CornerRadius(settings.PinRadius) };
         _imageSurface = new Border
         {
-            Child = imageSurface, Opacity = settings.PinOpacity / 100d, BorderBrush = _k.Line,
+            Child = imageSurface, Opacity = ImageOpacity, BorderBrush = _k.Line,
             BorderThickness = new Thickness(settings.HasPinBorder ? 1 : 0), CornerRadius = new CornerRadius(settings.PinRadius)
         }.Named("PinContent");
+        _k.Motion.Fade(_imageSurface, 88);
         _imageSurface.PointerPressed += Pressed;
         _imageSurface.PointerMoved += Moved;
         _imageSurface.PointerReleased += (_, _) => _dragStart = null;
@@ -128,18 +137,18 @@ internal sealed class PinWindow : Window
         SetSize(_initialScale, null);
         WindowStartupLocation = WindowStartupLocation.Manual;
         Position = placement.Locate(Width, Height, offset);
-        _hide.Tick += (_, _) => { _hide.Stop(); _readout.IsVisible = false; };
+        _hide.Tick += (_, _) => { _hide.Stop(); _k.Motion.Present(_readout, false); };
         PointerEntered += (_, _) =>
         {
-            if (IsThrough || _more.IsVisible) return;
-            _toolbar.IsVisible = true;
-            _k.Motion.Enter(_toolbar, y: -4, scale: .98, duration: 155);
+            if (IsThrough || MenuOpen) return;
+            _k.Motion.Present(_toolbar, true, y: -4, scale: .98);
             ShowInfo();
         };
-        PointerExited += (_, _) => { _toolbar.IsVisible = false; _dragStart = null; };
+        PointerExited += (_, _) => { _k.Motion.Present(_toolbar, false, y: -4); _dragStart = null; };
         Deactivated += (_, _) => { if (!_popup.IsOpen) CloseMenu(); };
         Opened += (_, _) =>
         {
+            _k.Motion.Enter(_frame, y: 5, scale: .968, duration: 205);
             ApplyWindow();
             try { windows.SetCornerRadius(this, settings.PinRadius); }
             catch (NotSupportedException) { }
@@ -174,9 +183,13 @@ internal sealed class PinWindow : Window
 
     public void RestoreInput()
     {
+        if (IsClosed || IsDismissing) return;
+        var reversing = _hiding && IsVisible;
+        _hiding = false;
         IsThrough = false;
         ApplyWindow();
         if (!IsVisible) Show();
+        else if (reversing) _k.Motion.Enter(_frame, y: 4, scale: .97, duration: 190);
         _windows.RaiseWindow(this);
         StateChanged?.Invoke();
     }
@@ -185,7 +198,7 @@ internal sealed class PinWindow : Window
     {
         IsThrough = value;
         CloseMenu();
-        _toolbar.IsVisible = false;
+        _k.Motion.Present(_toolbar, false, y: -4);
         ApplyWindow();
         if (value) ShowInfo(Of("从帧贴页恢复交互", "Restore from Framelet"));
         StateChanged?.Invoke();
@@ -193,8 +206,30 @@ internal sealed class PinWindow : Window
 
     public void ToggleVisibility()
     {
-        if (!IsVisible || IsThrough) RestoreInput();
-        else { CloseMenu(); Hide(); StateChanged?.Invoke(); }
+        if (IsHidden || IsThrough) RestoreInput();
+        else
+        {
+            if (IsDismissing) return;
+            CloseMenu();
+            _hiding = true;
+            _k.Motion.Exit(_frame, () =>
+            {
+                if (IsClosed || !_hiding) return;
+                if (IsDismissing) Close();
+                else Hide();
+            }, scale: .96, y: 6);
+            StateChanged?.Invoke();
+        }
+    }
+
+    public void Dismiss()
+    {
+        if (IsClosed || IsDismissing) return;
+        IsDismissing = true;
+        if (!IsVisible) { Close(); return; }
+        if (_hiding) return;
+        CloseMenu();
+        _k.Motion.Exit(_frame, () => { if (!IsClosed && IsVisible) Close(); }, scale: .94, y: 7, duration: 137);
     }
 
     private void ApplyWindow()
@@ -217,12 +252,12 @@ internal sealed class PinWindow : Window
         if (point.Properties.IsRightButtonPressed) { ToggleMenu(); e.Handled = true; return; }
         if (point.Properties.IsMiddleButtonPressed) { ToggleThumbnail(); e.Handled = true; return; }
         if (!point.Properties.IsLeftButtonPressed) return;
-        if (_more.IsVisible) { CloseMenu(); return; }
+        if (MenuOpen) { CloseMenu(); return; }
         if (e.ClickCount == 2)
         {
             switch (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? PinDoubleClick.Thumbnail : _settings.PinAction)
             {
-                case PinDoubleClick.Close: Close(); break;
+                case PinDoubleClick.Close: Dismiss(); break;
                 case PinDoubleClick.Hide: ToggleVisibility(); break;
                 case PinDoubleClick.Edit: Request(PinAction.Edit); break;
                 default: ToggleThumbnail(); break;
@@ -239,6 +274,7 @@ internal sealed class PinWindow : Window
         var delta = e.GetPosition(this) - start.GetPosition(this);
         if (delta.X * delta.X + delta.Y * delta.Y < 9) return;
         _dragStart = null;
+        _trajectory.Complete();
         BeginMoveDrag(start);
     }
 
@@ -251,7 +287,7 @@ internal sealed class PinWindow : Window
 
     private void SetOpacity(double value)
     {
-        _imageSurface.Opacity = Math.Clamp(value, .15, 1);
+        _imageSurface.Opacity = ImageOpacity = Math.Clamp(value, .15, 1);
         if (_opacityControl is { } slider && Math.Abs(slider.Value - ImageOpacity * 100) > .1) slider.Value = Math.Round(ImageOpacity * 100);
         ShowInfo();
         StateChanged?.Invoke();
@@ -266,7 +302,7 @@ internal sealed class PinWindow : Window
         ShowInfo();
     }
 
-    private void SetSize(double scale, Point? pivot)
+    private void SetSize(double scale, Point? pivot, int duration = 138)
     {
         var oldW = Width;
         var oldH = Height;
@@ -274,21 +310,22 @@ internal sealed class PinWindow : Window
         var lower = 72d / maxAxis;
         var upper = Math.Max(lower, Math.Min(12, 6144d / maxAxis));
         Scale = Math.Clamp(scale, lower, upper);
-        Width = Math.Max(48, Math.Round(PixelWidth * Scale) + 2);
-        Height = Math.Max(38, Math.Round(PixelHeight * Scale) + 2);
-        _image.Transform(Turns, IsFlippedX, IsFlippedY);
+        var width = Math.Max(48, Math.Round(PixelWidth * Scale) + 2);
+        var height = Math.Max(38, Math.Round(PixelHeight * Scale) + 2);
+        var target = Position;
         if (pivot is { } point && oldW > 0 && oldH > 0)
         {
-            var x = Position.X + (int)Math.Round(point.X * (1 - Width / oldW) * DesktopScale);
-            var y = Position.Y + (int)Math.Round(point.Y * (1 - Height / oldH) * DesktopScale);
+            var x = Position.X + (int)Math.Round(point.X * (1 - width / oldW) * DesktopScale);
+            var y = Position.Y + (int)Math.Round(point.Y * (1 - height / oldH) * DesktopScale);
             if (Screens.ScreenFromWindow(this) is { } screen)
             {
                 var work = screen.WorkingArea;
-                x = Math.Clamp(x, work.X - (int)(Width * DesktopScale) + 34, work.Right - 34);
-                y = Math.Clamp(y, work.Y - (int)(Height * DesktopScale) + 34, work.Bottom - 34);
+                x = Math.Clamp(x, work.X - (int)(width * DesktopScale) + 34, work.Right - 34);
+                y = Math.Clamp(y, work.Y - (int)(height * DesktopScale) + 34, work.Bottom - 34);
             }
-            Position = new PixelPoint(x, y);
+            target = new PixelPoint(x, y);
         }
+        _trajectory.To(width, height, target, duration, _image.Toward(Turns, IsFlippedX, IsFlippedY));
         StateChanged?.Invoke();
     }
 
@@ -299,7 +336,7 @@ internal sealed class PinWindow : Window
         IsThumbnail = !IsThumbnail;
         _k.SetTone(_mini, IsThumbnail ? Tone.Accent : Tone.Plain);
         var target = IsThumbnail ? Math.Min(_oldScale, 155d / Math.Max(PixelWidth, PixelHeight)) : _oldScale;
-        SetSize(target, new Point(Width / 2, Height / 2));
+        SetSize(target, new Point(Width / 2, Height / 2), IsThumbnail ? 216 : 242);
         ShowInfo();
     }
 
@@ -309,28 +346,27 @@ internal sealed class PinWindow : Window
         Turns = (Turns + rotation + 4) % 4;
         IsFlippedX ^= horizontal;
         IsFlippedY ^= vertical;
-        SetSize(Scale, new Point(Width / 2, Height / 2));
+        SetSize(Scale, new Point(Width / 2, Height / 2), 228);
         ShowInfo();
     }
 
     public void Reset()
     {
-        if (_more.IsVisible) CloseMenu();
+        if (MenuOpen) CloseMenu();
         Turns = 0;
         IsFlippedX = IsFlippedY = IsThrough = IsThumbnail = IsLocked = false;
-        _imageSurface.Opacity = 1;
+        _imageSurface.Opacity = ImageOpacity = 1;
         _k.SetTone(_mini, Tone.Plain);
         ApplyWindow();
-        SetSize(_initialScale, new Point(Width / 2, Height / 2));
+        SetSize(_initialScale, new Point(Width / 2, Height / 2), 224);
         ShowInfo();
     }
 
     private void ShowInfo(string? value = null)
     {
         _info.Text = value ?? $"{Scale:P0}   ·   {Of("不透明度", "Opacity")} {ImageOpacity:P0}";
-        var show = Width > 167 && Height > 82;
-        if (show && !_readout.IsVisible) _k.Motion.Enter(_readout, y: 3, duration: 130);
-        _readout.IsVisible = show;
+        var show = _trajectory.Target is { Width: > 167, Height: > 82 };
+        _k.Motion.Present(_readout, show, y: 3, duration: 130);
         _hide.Stop();
         _hide.Start();
     }
@@ -339,7 +375,9 @@ internal sealed class PinWindow : Window
 
     private void CloseMenu()
     {
-        _more.IsVisible = false;
+        // Dismiss an external popup synchronously so focus and Escape return to the pin.
+        if (_popup.Child == _more) _more.IsVisible = false;
+        else _k.Motion.Present(_more, false);
         _opacityControl = null;
         if (_popup.IsOpen) _popup.IsOpen = false;
         if (_popup.Child == _more)
@@ -347,13 +385,13 @@ internal sealed class PinWindow : Window
             _popup.Child = null;
             if (!IsClosed) _layers.Children.Add(_more);
         }
-        if (!IsClosed && IsPointerOver && !IsThrough) _toolbar.IsVisible = true;
+        if (!IsClosed && IsPointerOver && !IsThrough) _k.Motion.Present(_toolbar, true, y: -4);
     }
 
     private void ToggleMenu()
     {
-        if (_more.IsVisible) { CloseMenu(); return; }
-        _toolbar.IsVisible = false;
+        if (MenuOpen) { CloseMenu(); return; }
+        _k.Motion.Present(_toolbar, false, y: -4);
         var list = Col(4);
         var size = _k.Text($"{PixelWidth} × {PixelHeight} px", 12.5, _k.Ink, FontWeight.SemiBold).Named("PinDimensions");
         var head = Columns("Auto,*,Auto", 7, Brand.Mark(21), size,
@@ -406,7 +444,7 @@ internal sealed class PinWindow : Window
         Option(Glyph.DeviceFloppy, Of("快速保存", "Quick save"), "S", () => Request(PinAction.Save));
         _more.Child = list;
         _more.Width = 262;
-        var outside = Width < 300 || Height < (Original.Text is not null ? 360 : 330);
+        var outside = Math.Min(Width, _trajectory.Target.Width) < 300 || Math.Min(Height, _trajectory.Target.Height) < (Original.Text is not null ? 360 : 330);
         _more.Margin = new Thickness(outside ? 0 : 12);
         _more.IsVisible = true;
         if (outside)
@@ -427,12 +465,12 @@ internal sealed class PinWindow : Window
 
     private void HandleKey(object? sender, KeyEventArgs e)
     {
-        if (e.Handled || IsClosed) return;
-        if (_more.IsVisible && e.Key is not (Key.Escape or Key.OemOpenBrackets or Key.OemCloseBrackets)) CloseMenu();
+        if (e.Handled || IsClosed || IsDismissing) return;
+        if (MenuOpen && e.Key is not (Key.Escape or Key.OemOpenBrackets or Key.OemCloseBrackets)) CloseMenu();
         var step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1;
         switch (e.Key)
         {
-            case Key.Escape: if (_more.IsVisible) CloseMenu(); else Close(); break;
+            case Key.Escape: if (MenuOpen) CloseMenu(); else Dismiss(); break;
             case Key.C: Request(PinAction.Copy); break;
             case Key.S: Request(PinAction.Save); break;
             case Key.Space: Request(PinAction.Edit); break;
@@ -453,6 +491,7 @@ internal sealed class PinWindow : Window
             case Key.P: SetThrough(true); break;
             case Key.H: ToggleVisibility(); break;
             case Key.Left or Key.Right or Key.Up or Key.Down when !IsLocked:
+                _trajectory.Complete();
                 Position = new PixelPoint(Position.X + (e.Key == Key.Left ? -step : e.Key == Key.Right ? step : 0),
                     Position.Y + (e.Key == Key.Up ? -step : e.Key == Key.Down ? step : 0));
                 break;
@@ -464,15 +503,26 @@ internal sealed class PinWindow : Window
     private sealed class PinImage(Bitmap bitmap) : Control
     {
         public Bitmap? Source { get; set; } = bitmap;
-        private int _rotation;
-        private bool _flipX, _flipY;
+        private double _rotation, _horizontal = 1, _vertical = 1;
 
-        public void Transform(int rotation, bool flipX, bool flipY)
+        // Use the shortest arc from the rendered pose. Export reads only the logical
+        // quarter-turn and flip state, even when a second action interrupts this one.
+        public Action<double>? Toward(int turns, bool flipX, bool flipY)
         {
-            _rotation = rotation;
-            _flipX = flipX;
-            _flipY = flipY;
-            InvalidateVisual();
+            var from = _rotation;
+            var delta = Math.IEEERemainder(turns - from, 4);
+            var x = _horizontal;
+            var y = _vertical;
+            var toX = flipX ? -1d : 1d;
+            var toY = flipY ? -1d : 1d;
+            if (delta == 0 && x == toX && y == toY) return null;
+            return p =>
+            {
+                _rotation = p == 1 ? turns : from + delta * p;
+                _horizontal = p == 1 ? toX : x + (toX - x) * p;
+                _vertical = p == 1 ? toY : y + (toY - y) * p;
+                InvalidateVisual();
+            };
         }
 
         public override void Render(DrawingContext context)
@@ -480,9 +530,11 @@ internal sealed class PinWindow : Window
             if (Source is not { } pixels) return;
             var w = pixels.PixelSize.Width;
             var h = pixels.PixelSize.Height;
-            var side = (_rotation & 1) == 1;
-            var scale = Math.Min(Bounds.Width / (side ? h : w), Bounds.Height / (side ? w : h));
-            var transform = Matrix.CreateRotation(_rotation * Math.PI / 2) * Matrix.CreateScale(_flipX ? -1 : 1, _flipY ? -1 : 1) *
+            var angle = _rotation * Math.PI / 2;
+            var sin = Math.Abs(Math.Sin(angle));
+            var cos = Math.Abs(Math.Cos(angle));
+            var scale = Math.Min(Bounds.Width / (w * cos + h * sin), Bounds.Height / (w * sin + h * cos));
+            var transform = Matrix.CreateRotation(angle) * Matrix.CreateScale(_horizontal, _vertical) *
                 Matrix.CreateTranslation(Bounds.Width / 2, Bounds.Height / 2);
             using var push = context.PushTransform(transform);
             context.DrawImage(pixels, new Rect(-w * scale / 2, -h * scale / 2, w * scale, h * scale));

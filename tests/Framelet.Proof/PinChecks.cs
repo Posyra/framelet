@@ -12,6 +12,7 @@ using Posyra.Framelet.Views;
 using Posyra.Framelet.Ui;
 using SkiaSharp;
 using static Posyra.Framelet.Proof.PickerChecks;
+using static Posyra.Framelet.Proof.AppearanceChecks;
 
 namespace Posyra.Framelet.Proof;
 
@@ -40,7 +41,7 @@ internal static class PinChecks
             foreach (var chinese in new[] { false, true })
             {
                 LocaleManager.CurrentLocale = chinese ? LocaleName.ZhHans : LocaleName.En;
-                var settings = new FrameletSettings { PinLimit = 3, Theme = chinese ? ThemeChoice.Dark : ThemeChoice.Light };
+                var settings = new FrameletSettings { PinLimit = 3, Motion = MotionChoice.Full, Theme = chinese ? ThemeChoice.Dark : ThemeChoice.Light };
                 using var board = new PinBoard(settings, host.Services.GetRequiredService<IWindowHelper>());
                 var action = (PinAction?)null;
                 board.Requested += (_, request) => action = request;
@@ -82,6 +83,7 @@ internal static class PinChecks
                 KeyPress(pin, Key.D2);
                 await SettleAsync(host, pin);
                 var rotated = await pin.GetImageAsync(default);
+                await UntilAsync(host, () => !pin.Moving);
                 using var rotatedBitmap = rotated.Open(22);
                 check(pin.Turns == 1 && pin.Height > pin.Width && rotated.Width == small.Height &&
                     rotatedBitmap.GetPixel(small.Height - 1, 0) == small.GetPixel(0, 0), "pin rotation swaps geometry and transforms the exported pixels");
@@ -91,9 +93,20 @@ internal static class PinChecks
                 KeyPress(pin, Key.OemPlus);
                 check(pin.IsFlippedX && pin.IsFlippedY && pin.ImageOpacity < 1, "pin supports both mirrors and adjustable opacity");
                 KeyPress(pin, Key.D0);
+                await UntilAsync(host, () => !pin.Moving);
                 var initial = pin.Width;
+                var origin = pin.Position;
+                var intermediate = false;
+                void Changed(object? sender, SizeChangedEventArgs e)
+                {
+                    if (e.NewSize.Width < initial && e.NewSize.Width > 157) intermediate = true;
+                }
+                pin.SizeChanged += Changed;
                 KeyPress(pin, Key.M);
-                check(pin.IsThumbnail && pin.Width < initial, "thumbnail has a smaller footprint");
+                check(pin.IsThumbnail && pin.Moving && pin.Width == initial, "thumbnail changes its command state without teleporting native bounds");
+                await UntilAsync(host, () => !pin.Moving);
+                pin.SizeChanged -= Changed;
+                check(intermediate && pin.Width <= 157 && pin.Width < initial, "thumbnail runs through intermediate native window sizes");
                 await SettleAsync(host, pin);
                 pin.MouseDown(new Point(16, 25), MouseButton.Right);
                 pin.MouseUp(new Point(16, 25), MouseButton.Right);
@@ -102,7 +115,19 @@ internal static class PinChecks
                 KeyPress(pin, Key.Escape);
                 check(pin.IsVisible && !Find<Avalonia.Controls.Primitives.Popup>(pin, "SmallPinMenu").IsOpen, "Escape dismisses the external menu without closing the pin");
                 KeyPress(pin, Key.M);
-                check(!pin.IsThumbnail && pin.Width == initial && (await pin.GetImageAsync(default)).Id == clip.Id, "restore preserves full-resolution original");
+                await UntilAsync(host, () => !pin.Moving);
+                check(!pin.IsThumbnail && pin.Width == initial && (await pin.GetImageAsync(default)).Id == clip.Id &&
+                    Math.Abs(pin.Position.X - origin.X) <= 1 && Math.Abs(pin.Position.Y - origin.Y) <= 1,
+                    "restore preserves full-resolution original and desktop anchor");
+                KeyPress(pin, Key.M);
+                await Task.Delay(46);
+                KeyPress(pin, Key.M);
+                KeyPress(pin, Key.D2);
+                var transformed = await pin.GetImageAsync(default);
+                KeyPress(pin, Key.D0);
+                await UntilAsync(host, () => !pin.Moving);
+                check(transformed.Height == small.Width && pin.Width == initial && pin.Turns == 0 && !pin.IsThumbnail,
+                    "reversing a thumbnail then rotating and resetting exports the requested pose and cancels obsolete resize callbacks");
                 KeyPress(pin, Key.Space);
                 check(action == PinAction.Edit, "Space routes the visible image to the annotation editor");
                 KeyPress(pin, Key.A);
@@ -113,13 +138,24 @@ internal static class PinChecks
                 try { await board.AddAsync(clip, default); check(false, "pin limit"); }
                 catch (UserNotice) { check(board.Pins.Count == 3, "pin limit refuses a new image without evicting references"); }
                 board.ToggleAll();
-                check(board.Pins.All(p => !p.IsVisible), "hide all retains references");
+                check(board.Pins.All(p => p.IsHidden && p.IsVisible), "logical hiding starts before the native pins finish fading");
                 board.ToggleAll();
+                await Task.Delay(245);
+                check(board.Pins.All(p => !p.IsHidden && p.IsVisible), "a quick second shortcut cancels every pending hide");
+                board.ToggleAll();
+                await UntilAsync(host, () => board.Pins.All(p => !p.IsVisible));
+                check(board.Pins.Count == 3, "hide all retains references");
+                board.ToggleAll();
+                await UntilAsync(host, () => surface.Opacity == 1 && surface.IsHitTestVisible);
                 pin.SetThrough(true);
                 board.ToggleAll();
                 check(board.Pins.All(p => p.IsVisible && !p.IsThrough), "global restore recovers even a click-through pin");
+                KeyPress(note, Key.Escape);
+                check(note.IsDismissing && note.IsVisible, "Escape starts a graceful pin exit");
+                await UntilAsync(host, () => note.IsClosed);
+                pin.ToggleThumbnail();
                 board.CloseAll();
-                check(board.Pins.Count == 0 && pin.IsClosed && note.IsClosed && color.IsClosed, "closing all releases every pin, including hidden windows");
+                check(!pin.Moving && board.Pins.Count == 0 && pin.IsClosed && note.IsClosed && color.IsClosed, "closing all releases every pin, including hidden windows");
             }
         }
         finally { LocaleManager.CurrentLocale = original; }

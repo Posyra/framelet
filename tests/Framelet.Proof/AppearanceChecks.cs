@@ -12,6 +12,18 @@ namespace Posyra.Framelet.Proof;
 
 internal static class AppearanceChecks
 {
+    public static async Task UntilAsync(IModTestContext host, Func<bool> ready)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!ready() && clock.Elapsed < TimeSpan.FromSeconds(3))
+        {
+            await host.DrainUIAsync();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            await Task.Delay(12);
+        }
+        if (!ready()) throw new TimeoutException("Presentation did not settle.");
+    }
+
     public static async Task RunAsync(IModTestContext host, Action<bool, string> check)
     {
         foreach (var dark in new[] { true, false })
@@ -50,6 +62,27 @@ internal static class AppearanceChecks
                 await Task.Delay(16);
             }
             check(Ready(), $"entry transitions settle without leftover opacity, scale or displacement ({elapsed.ElapsedMilliseconds} ms)");
+            var card = row.Children[0];
+            var full = new Ui.Motion(MotionChoice.Full);
+            full.Enter(card);
+            full.Present(card, false);
+            check(!card.IsHitTestVisible && !full.Showing(card), "a retiring card immediately releases its hit area");
+            full.Present(card, true);
+            await UntilAsync(host, Ready);
+            await Task.Delay(180);
+            check(card.IsVisible && card.IsHitTestVisible && Ready(), "re-enter before Loaded cancels a stale exit and its queued entry");
+            foreach (var choice in Enum.GetValues<MotionChoice>())
+            {
+                var move = new Ui.Motion(choice);
+                var bounds = new WindowMotion(window, move);
+                var end = new PixelPoint(225, 180);
+                bounds.To(415, 282, end);
+                check(bounds.Moving == (move.Mode == MotionChoice.Full), $"{choice} only full motion interpolates native window bounds");
+                bounds.Complete();
+                check(window.Width == 415 && window.Height == 282 && window.Position == end && !bounds.Moving,
+                    $"{choice} can synchronize every pending bound in one pass before a native drag");
+                bounds.To(320, 224, default, 0);
+            }
             if (!Ready()) foreach (var surface in row.Children) Console.WriteLine($"opacity {surface.Opacity}, transform {surface.RenderTransform?.Value}");
         }
         finally { window.Close(); }

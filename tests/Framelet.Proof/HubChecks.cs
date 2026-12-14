@@ -287,6 +287,7 @@ internal static class HubChecks
             var swatch = opened.Last(w => w.GetType().Name == "PinWindow");
             await SettleAsync(host, swatch);
             var pinSurface = Find<Border>(swatch, "PinSurface");
+            await AppearanceChecks.UntilAsync(host, () => pinSurface.Opacity == 1 && (pinSurface.RenderTransform?.Value.IsIdentity ?? true));
             using (var render = new RenderTargetBitmap(PixelSize.FromSize(pinSurface.Bounds.Size, 1), new Vector(96, 96)))
             {
                 render.Render(pinSurface);

@@ -81,8 +81,9 @@ internal sealed partial class FrameletSession
         {
             foreach (var pin in Board.Pins.Where(p => p.IsVisible).ToArray())
             {
+                if (!pin.IsHidden && !pin.IsDismissing) hidden.Add(pin);
                 pin.Hide();
-                hidden.Add(pin);
+                if (pin.IsDismissing && !pin.IsClosed) pin.Close();
             }
         }
         if (Settings.ShouldHideChat && _services.GetService<ChatWindow>() is { } current && _windows.GetEffectiveVisible(current))
