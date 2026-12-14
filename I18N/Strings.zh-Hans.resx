@@ -53,6 +53,10 @@
   <data name="Framelet_ToggleKey" xml:space="preserve"><value>隐藏或恢复全部贴图</value></data>
   <data name="Framelet_RepeatKey" xml:space="preserve"><value>重新截取上次区域</value></data>
   <data name="Framelet_ScrollKey" xml:space="preserve"><value>开始滚动长截图</value></data>
+  <data name="Framelet_PasteHistoryKey" xml:space="preserve"><value>从剪贴板历史粘贴</value></data>
+  <data name="Framelet_PasteHistoryKey_Help" xml:space="preserve"><value>挑选条目后返回原输入位置。Mac 默认为 ⌘⇧V。</value></data>
+  <data name="Framelet_PinHistoryKey" xml:space="preserve"><value>从剪贴板历史贴图</value></data>
+  <data name="Framelet_PinHistoryKey_Help" xml:space="preserve"><value>普通贴图快捷键始终直接读取当前剪贴板。</value></data>
   <data name="Framelet_IsFallbackEnabled" xml:space="preserve"><value>冲突时尝试组合键</value></data>
   <data name="Framelet_IsFallbackEnabled_Help" xml:space="preserve"><value>功能键被占用时，尝试加上 Ctrl+Shift。可在帧贴页面查看状态。</value></data>
   <data name="Framelet_Group_Grab" xml:space="preserve"><value>截图</value></data>
@@ -94,6 +98,20 @@
   <data name="Framelet_ShouldCopyPinned" xml:space="preserve"><value>贴出编辑结果时同时复制</value></data>
   <data name="Framelet_CanPinText" xml:space="preserve"><value>允许贴出剪贴板文字与 HEX 色卡</value></data>
   <data name="Framelet_NoteSize" xml:space="preserve"><value>文字贴图字号</value></data>
+  <data name="Framelet_Group_Clipboard" xml:space="preserve"><value>剪贴板历史</value></data>
+  <data name="Framelet_IsClipboardEnabled" xml:space="preserve"><value>在内存中保留复制的文字与图片</value></data>
+  <data name="Framelet_IsClipboardEnabled_Help" xml:space="preserve"><value>启用模组后开始记录。暂停可停止新增，关闭会清空列表。剪贴板历史不写入磁盘。</value></data>
+  <data name="Framelet_CanRememberImages" xml:space="preserve"><value>记录复制的图片</value></data>
+  <data name="Framelet_CanRememberText" xml:space="preserve"><value>记录纯文本与色值</value></data>
+  <data name="Framelet_ClipboardCount" xml:space="preserve"><value>剪贴板条目上限</value></data>
+  <data name="Framelet_ClipboardMB" xml:space="preserve"><value>剪贴板容量上限（MiB）</value></data>
+  <data name="Framelet_ClipboardMinutes" xml:space="preserve"><value>条目保留分钟数</value></data>
+  <data name="Framelet_ClipboardMinutes_Help" xml:space="preserve"><value>0 表示保留到停用模组或手动清空。</value></data>
+  <data name="Framelet_IsPrivateFilterEnabled" xml:space="preserve"><value>跳过疑似密码、验证码和密钥</value></data>
+  <data name="Framelet_IsPrivateFilterEnabled_Help" xml:space="preserve"><value>筛选无法保证完全识别。复制敏感内容前请暂停记录。可识别的系统隐私标记始终生效。</value></data>
+  <data name="Framelet_ShouldPaste" xml:space="preserve"><value>选中后粘贴到之前的输入框</value></data>
+  <data name="Framelet_ShouldPaste_Help" xml:space="preserve"><value>焦点变化、权限不足或桌面环境不支持时仅复制。</value></data>
+  <data name="Framelet_IsCompactClipboard" xml:space="preserve"><value>精简剪贴板列表</value></data>
   <data name="Framelet_Group_Ask" xml:space="preserve"><value>询问 EveryWhere</value></data>
   <data name="Framelet_Chat" xml:space="preserve"><value>对话目标</value></data>
   <data name="Framelet_Chat_Help" xml:space="preserve"><value>保留已有草稿。临时对话也可能将图片发给当前模型服务商。</value></data>

@@ -101,6 +101,14 @@ public sealed partial class FrameletSettings : ObservableObject
     [SettingsStringItem(Group = LocaleKey.Framelet_Group_Keys)]
     public string ScrollKey { get; set => SetProperty(ref field, value ?? string.Empty); } = "";
 
+    [DynamicLocaleKey(LocaleKey.Framelet_PasteHistoryKey, LocaleKey.Framelet_PasteHistoryKey_Help)]
+    [SettingsStringItem(Group = LocaleKey.Framelet_Group_Keys)]
+    public string PasteHistoryKey { get; set => SetProperty(ref field, value ?? string.Empty); } = OperatingSystem.IsMacOS() ? "Meta+Shift+V" : "Ctrl+Shift+V";
+
+    [DynamicLocaleKey(LocaleKey.Framelet_PinHistoryKey, LocaleKey.Framelet_PinHistoryKey_Help)]
+    [SettingsStringItem(Group = LocaleKey.Framelet_Group_Keys)]
+    public string PinHistoryKey { get; set => SetProperty(ref field, value ?? string.Empty); } = "Shift+F3";
+
     [DynamicLocaleKey(LocaleKey.Framelet_IsFallbackEnabled, LocaleKey.Framelet_IsFallbackEnabled_Help)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Keys)]
     public bool IsFallbackEnabled { get; set => SetProperty(ref field, value); } = true;
@@ -240,6 +248,42 @@ public sealed partial class FrameletSettings : ObservableObject
     [DynamicLocaleKey(LocaleKey.Framelet_NoteSize)]
     [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Pins, Min = 12, Max = 56)]
     public int NoteSize { get; set => SetProperty(ref field, Math.Clamp(value, 12, 56)); } = 22;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_IsClipboardEnabled, LocaleKey.Framelet_IsClipboardEnabled_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Clipboard)]
+    public bool IsClipboardEnabled { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_CanRememberImages)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Clipboard)]
+    public bool CanRememberImages { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_CanRememberText)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Clipboard)]
+    public bool CanRememberText { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ClipboardCount)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Clipboard, Min = 1, Max = 250)]
+    public int ClipboardCount { get; set => SetProperty(ref field, Math.Clamp(value, 1, 250)); } = 50;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ClipboardMB)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Clipboard, Min = 4, Max = 180)]
+    public int ClipboardMB { get; set => SetProperty(ref field, Math.Clamp(value, 4, 180)); } = 48;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ClipboardMinutes, LocaleKey.Framelet_ClipboardMinutes_Help)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Clipboard, Min = 0, Max = 1440)]
+    public int ClipboardMinutes { get; set => SetProperty(ref field, Math.Clamp(value, 0, 1440)); } = 240;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_IsPrivateFilterEnabled, LocaleKey.Framelet_IsPrivateFilterEnabled_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Clipboard)]
+    public bool IsPrivateFilterEnabled { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ShouldPaste, LocaleKey.Framelet_ShouldPaste_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Clipboard)]
+    public bool ShouldPaste { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_IsCompactClipboard)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Clipboard)]
+    public bool IsCompactClipboard { get; set => SetProperty(ref field, value); } = false;
 
     [DynamicLocaleKey(LocaleKey.Framelet_Chat, LocaleKey.Framelet_Chat_Help)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]

@@ -42,7 +42,7 @@ internal static class HostChecks
         var view = registry.CreateView(Id) as SettingsItemsControl;
         var groups = view?.ItemsSource?.OfType<SettingsGroupItem>().ToArray() ?? [];
         var items = groups.SelectMany(g => g.Children ?? []).ToArray();
-        check(groups.Length == 6 && items.Length >= 59, $"native settings expose {items.Length} controls across {groups.Length} groups");
+        check(groups.Length == 7 && items.Length >= 70, $"native settings expose {items.Length} controls across {groups.Length} groups");
         check(items.All(i => i.HeaderKey is DynamicLocaleKey { Key: string key } &&
             LocaleManager.TryGetString(key, LocaleName.ZhHans, out var zh) && !string.IsNullOrWhiteSpace(zh) &&
             LocaleManager.TryGetString(key, LocaleName.En, out var en) && !string.IsNullOrWhiteSpace(en)),

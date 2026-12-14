@@ -53,6 +53,10 @@
   <data name="Framelet_ToggleKey" xml:space="preserve"><value>Hide or restore all pins</value></data>
   <data name="Framelet_RepeatKey" xml:space="preserve"><value>Recapture the last region</value></data>
   <data name="Framelet_ScrollKey" xml:space="preserve"><value>Start scrolling capture</value></data>
+  <data name="Framelet_PasteHistoryKey" xml:space="preserve"><value>Paste from clipboard history</value></data>
+  <data name="Framelet_PasteHistoryKey_Help" xml:space="preserve"><value>Choose an entry and return to the previous input. On Mac the default is ⌘⇧V.</value></data>
+  <data name="Framelet_PinHistoryKey" xml:space="preserve"><value>Pin from clipboard history</value></data>
+  <data name="Framelet_PinHistoryKey_Help" xml:space="preserve"><value>The normal pin shortcut always uses the current clipboard.</value></data>
   <data name="Framelet_IsFallbackEnabled" xml:space="preserve"><value>Try a modified shortcut on conflict</value></data>
   <data name="Framelet_IsFallbackEnabled_Help" xml:space="preserve"><value>For an unavailable function key, try Ctrl+Shift with the same key. See the Framelet page for status.</value></data>
   <data name="Framelet_Group_Grab" xml:space="preserve"><value>Capture</value></data>
@@ -94,6 +98,20 @@
   <data name="Framelet_ShouldCopyPinned" xml:space="preserve"><value>Also copy when pinning an edited image</value></data>
   <data name="Framelet_CanPinText" xml:space="preserve"><value>Pin clipboard text and HEX colors</value></data>
   <data name="Framelet_NoteSize" xml:space="preserve"><value>Text pin font size</value></data>
+  <data name="Framelet_Group_Clipboard" xml:space="preserve"><value>Clipboard history</value></data>
+  <data name="Framelet_IsClipboardEnabled" xml:space="preserve"><value>Remember copied text and images in memory</value></data>
+  <data name="Framelet_IsClipboardEnabled_Help" xml:space="preserve"><value>Starts when the mod is enabled. Pausing stops new entries. Turning off clears this list. No clipboard archive is written to disk.</value></data>
+  <data name="Framelet_CanRememberImages" xml:space="preserve"><value>Keep copied images</value></data>
+  <data name="Framelet_CanRememberText" xml:space="preserve"><value>Keep plain text and colors</value></data>
+  <data name="Framelet_ClipboardCount" xml:space="preserve"><value>Maximum clipboard entries</value></data>
+  <data name="Framelet_ClipboardMB" xml:space="preserve"><value>Clipboard memory budget (MiB)</value></data>
+  <data name="Framelet_ClipboardMinutes" xml:space="preserve"><value>Clear entries after this many minutes</value></data>
+  <data name="Framelet_ClipboardMinutes_Help" xml:space="preserve"><value>0 keeps entries until the mod is disabled or the list is cleared.</value></data>
+  <data name="Framelet_IsPrivateFilterEnabled" xml:space="preserve"><value>Skip likely passwords, codes and private keys</value></data>
+  <data name="Framelet_IsPrivateFilterEnabled_Help" xml:space="preserve"><value>Filtering is best effort. Pause before copying anything sensitive. System exclusion flags are always respected when available.</value></data>
+  <data name="Framelet_ShouldPaste" xml:space="preserve"><value>Paste into the previous input after choosing</value></data>
+  <data name="Framelet_ShouldPaste_Help" xml:space="preserve"><value>Falls back to copying if focus changed, automation is unavailable, or the desktop blocks paste.</value></data>
+  <data name="Framelet_IsCompactClipboard" xml:space="preserve"><value>Compact clipboard rows</value></data>
   <data name="Framelet_Group_Ask" xml:space="preserve"><value>Ask Everywhere</value></data>
   <data name="Framelet_Chat" xml:space="preserve"><value>Send to</value></data>
   <data name="Framelet_Chat_Help" xml:space="preserve"><value>Existing drafts stay intact. A temporary chat can still send the image to your configured provider.</value></data>
