@@ -1,0 +1,11 @@
+Framelet for EveryWhere
+Copyright 2026 Posyra
+
+This independent mod includes adaptations of the build and release tooling,
+settings registration, gallery layout and testing helpers from Context Insight,
+by Posyra (https://github.com/Posyra/context-insight), licensed under the
+Apache License, Version 2.0. Adaptations target Framelet's package, UI,
+privacy controls, example assets, verification and release process.
+
+Everywhere and its brand assets belong to their respective owners. This
+project is independently maintained and does not include the official logo.

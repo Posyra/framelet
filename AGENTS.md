@@ -4,7 +4,7 @@
 
 ## Git 提交
 
-每完成一个可以独立验证的模块，运行对应检查并立即提交。按路径暂存，先核对 `git diff --check`、`git diff --cached --check` 和 `git diff --cached`。不改写公开历史，除非用户要求不推送。使用 `emoji type(英文小写模块): 中文变更说明`，例如 `✨ feat(editor): 支持框选后移动标注`。可用类型包括 ✨ feat、🐛 fix、📝 docs、✅ test、🔧 chore、⚡ perf、🎨 style、♻️ refactor、🔒 security 和 🚀 deploy。
+每完成一个可以独立验证的模块，运行对应检查并立即提交。按路径暂存，先核对 `git diff --check`、`git diff --cached --check` 和 `git diff --cached`。不改写公开历史。根据用户要求推送已验证的提交。使用 `emoji type(英文小写模块): 中文变更说明`，例如 `✨ feat(editor): 支持框选后移动标注`。可用类型包括 ✨ feat、🐛 fix、📝 docs、✅ test、🔧 chore、⚡ perf、🎨 style、♻️ refactor、🔒 security 和 🚀 deploy。
 
 ## 实现边界
 
@@ -15,6 +15,6 @@
 
 ## 验证和发布
 
-开发时运行 `./build.sh Release -t:EverywherePack -warnaserror`、`./proof.sh`。通过隔离配置与合成素材覆盖像素边界、快捷键、隐私、真实控件渲染和包的装卸。检查 `proof-out/` 的实际结果。报告未验证的平台及路径。
+开发时运行 `./build.sh Release -t:EverywherePack -warnaserror`、`./proof.sh --integration --bundle`。需要刷新文档示例时用 `./proof.sh --examples`，检查生成的中英文 PNG。通过隔离配置与合成素材覆盖像素边界、快捷键、隐私、真实控件渲染和包的装卸。检查 `proof-out/` 的实际结果。报告未验证的平台及路径。
 
 更新正式版本时先核对 `main` 和远端标签，运行 `python3 -m build.version bump patch`（或指定更高版本），审阅 `CHANGELOG.md`。运行 `python3 -m unittest discover -s tests/automation -v` 和 `python3 -m build.ci`。版本提交只含 `Framelet.csproj` 与更新日志，标题为 `🚀 deploy(release): 发布帧贴 vX.Y.Z`。用户要求发布时推送到 `origin/main`，跟进自动化检查、标签、通用 ZIP 与 SHA-256，不覆盖已发布版本。
