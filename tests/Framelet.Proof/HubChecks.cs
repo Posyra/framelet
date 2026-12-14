@@ -1,10 +1,15 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Automation;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using Everywhere.I18N;
+using Everywhere.AI;
+using Everywhere.Configuration;
+using Everywhere.Chat;
+using Everywhere.Harness;
 using Everywhere.Interop;
 using Everywhere.Modding.Testing;
 using Everywhere.ProcessIsolation.Automation;
@@ -135,6 +140,51 @@ internal static class HubChecks
         {
             await SettleAsync(host, window);
             check(page.Name == "FrameletHub" && Find<Button>(page, "Launch.Ask").IsEffectivelyVisible, "the release-loaded sidebar hosts the actual capture controls");
+            var settings = host.Services.GetRequiredService<Settings>();
+            var previous = settings.Model.SelectedCustomAssistant;
+            var fixture = new CustomAssistant { Name = "Controlled vision", IsToolCallEnabled = false,
+                Configuration = new AdvancedAssistantConfiguration { ModelId = "in-process-image", InputModalities = Modalities.Text | Modalities.Image,
+                    OutputModalities = Modalities.Text, ContextLimit = 8192, OutputLimit = 512 } };
+            var transport = (OfflineVision)host.Services.GetRequiredService<IModelSessionFactory>();
+            var chats = host.Services.GetRequiredService<IChatContextManager>();
+            var requests = transport.Requests;
+            var before = chats.Current;
+            settings.Model.CustomAssistants.Add(fixture);
+            settings.Model.SelectedCustomAssistant = fixture;
+            try
+            {
+                Click(window, Find<Button>(page, "Launch.Ask"));
+                await WaitAsync(() => opened.Any(w => w.GetType().Name == "EditorWindow" && w.IsVisible));
+                var ask = opened.Last(w => w.GetType().Name == "EditorWindow");
+                await SettleAsync(host, ask);
+                check(ask.Topmost && ask.WindowDecorations == WindowDecorations.None && ask.ClientSize == new Size(1280, 720),
+                    "the packaged F2 route covers the virtual desktop with a frameless frozen selection");
+                CanvasChecks.Drag(ask, new(120, 100), new(700, 450));
+                await WaitAsync(() => ask.GetVisualDescendants().OfType<TextBox>().Any(t => AutomationProperties.GetAutomationId(t) == "Framelet.Question"));
+                await SettleAsync(host, ask);
+                check(chats.Current == before && transport.Requests == requests, "dragging a selection opens review without a chat side effect");
+                Find<TextBox>(ask, "Question").Text = "Describe just this frozen image.";
+                await SettleAsync(host, ask);
+                Click(ask, Find<Button>(ask, "Send"));
+                await WaitAsync(() => !ask.IsVisible && transport.Requests > requests && !chats.Current.IsBusy);
+                var photo = transport.Received!.Contents.OfType<Microsoft.Extensions.AI.DataContent>().Single();
+                using var actual = Pixels.Decode(photo.Data.ToArray());
+                using var original = PixelChecks.Pattern(1280, 720);
+                check(actual.Width == 580 && actual.Height == 350 && actual.GetPixel(0, 0) == original.GetPixel(120, 100) &&
+                    actual.GetPixel(579, 349) == original.GetPixel(699, 449) && transport.Received.Text.Contains("Describe just this frozen image."),
+                    "the actual packaged F2 flow passes exactly the user-selected pixels and typed question to the vision transport");
+                var saved = chats.Current.Data.SelectedNodes.Select(n => n.Message).OfType<UserChatMessage>().Last();
+                check(saved.Attachments is ChatAttachment[] { Length: 1 } && saved.Attachments[0] is FileAttachment { IsImage: true },
+                    "a retained chat contains no mod-defined attachment collection after hot unload");
+                check(chats.Current != before && chats.Current.Data.SelectedNodes[^1].Message is AssistantChatMessage { HasOutputContent: true },
+                    "the packaged editor closes into an answered temporary conversation");
+                await SettleAsync(host, window);
+            }
+            finally
+            {
+                settings.Model.SelectedCustomAssistant = previous;
+                settings.Model.CustomAssistants.Remove(fixture);
+            }
             Click(window, Find<Button>(page, "Quick.Region"));
             await WaitAsync(() => opened.Any(w => w.GetType().Name == "EditorWindow" && w.IsVisible));
             var editor = opened.Last(w => w.GetType().Name == "EditorWindow");
@@ -148,7 +198,7 @@ internal static class HubChecks
             var pin = opened.Last(w => w.GetType().Name == "PinWindow");
             await SettleAsync(host, window);
             check(!editor.IsVisible && pin.IsVisible && Find<Button>(page, "Choose.0").IsVisible,
-                "a real selection result becomes a pin and one recent image in the packaged mod");
+                "a real selection result becomes a pin and a recent image in the packaged mod");
             KeyPress(pin, Key.C);
             await Task.Delay(170);
             Click(window, Find<Button>(page, "Page.Clipboard"));

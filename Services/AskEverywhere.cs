@@ -144,7 +144,10 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
         {
             // FileAttachment in a normal chat turn is projected as a path and requires a tool call.
             // This explicit single-image request carries the actual pixels, even with tools disabled.
-            await BeginVisionAsync(destination, new UserChatMessage(text, [attachment]), prepared!, vision!, token);
+            // An interface-targeted collection expression can synthesize a read-only list
+            // in the mod assembly. Durable chat data must hold only host/runtime types.
+            var attachments = new ChatAttachment[] { attachment };
+            await BeginVisionAsync(destination, new UserChatMessage(text, attachments), prepared!, vision!, token);
         }
         if (ReferenceEquals(chats.Current, destination)) WeakReferenceMessenger.Default.Send(new CloakChatWindowMessage(false));
     }
@@ -175,7 +178,7 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
             try
             {
                 answer = await chatService.AnalyzeImagesAsync(destination, vision.Assistant,
-                    [new ChatImageInput("Framelet.png", image)], message.Content, token);
+                    new[] { new ChatImageInput("Framelet.png", image) }, message.Content, token);
                 token.ThrowIfCancellationRequested();
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { canceled = true; }

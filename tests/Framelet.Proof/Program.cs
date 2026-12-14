@@ -32,10 +32,13 @@ try
     var zip = Path.GetFullPath(Environment.GetEnvironmentVariable("FRAMELET_PROOF_PACKAGE") ??
         $"bin/Release/net11.0/{HostChecks.Id}-{version}.zip");
     if (args.Contains("--integration") || args.Contains("--bundle")) PackageChecks.Run(zip, version, Check);
+    await using var desktop = new OfflineDesktop();
     await ModTestHost.RunAsync(async host =>
     {
         Check(Dispatcher.UIThread.CheckAccess(), "isolated EveryWhere UI thread");
         if (args.Contains("--vision")) { await VisionChecks.RunAsync(host, Check); return; }
+        await desktop.CheckAsync(host, Check);
+        if (args.Contains("--capture")) return;
         PixelChecks.Run(Check);
         StitchChecks.Run(Check);
         ShortcutChecks.Run(Check);
@@ -55,6 +58,7 @@ try
     {
         ShouldAutoLoadStagedMods = false, IsOnlyDevMods = true,
         ConfigureServices = services => services.AddSingleton<Everywhere.Interop.IScreenSelectionService, FixturePicker>()
+            .AddSingleton(_ => desktop.CreateVisualService())
             .AddSingleton<Everywhere.Harness.IModelSessionFactory, OfflineVision>()
     });
     if (args.Contains("--bundle")) await BundleChecks.RunAsync(zip, Check);
