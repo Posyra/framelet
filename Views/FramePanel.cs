@@ -28,6 +28,7 @@ internal sealed class FramePanel : Border, IDisposable
     private readonly Button _plain, _accept;
     private readonly StackPanel _adjustments;
     private readonly Dictionary<Backdrop, Button> _presets = [];
+    private readonly Dictionary<string, Slider> _sliders = [];
     private readonly Grid _layout;
     private readonly Border _preview;
     private readonly ScrollViewer _options;
@@ -70,7 +71,18 @@ internal sealed class FramePanel : Border, IDisposable
             caption.HorizontalAlignment = HorizontalAlignment.Center;
             var tile = kit.Surface(Col(4, fill, caption), name, () =>
             {
+                var firstBackground = _style.Backdrop == Backdrop.Transparent && _style.Padding == 0 && value != Backdrop.Transparent;
                 _style = _style with { Backdrop = value, Enabled = true };
+                if (firstBackground)
+                {
+                    _sliders["Padding"].Value = 56;
+                    _sliders["Shadow"].Value = 38;
+                }
+                if (value == Backdrop.Transparent)
+                {
+                    _sliders["Padding"].Value = 0;
+                    _sliders["Shadow"].Value = 0;
+                }
                 Update();
                 _k.Motion.Enter(_sample, y: 0, scale: .99, duration: 160);
             })
@@ -145,6 +157,7 @@ internal sealed class FramePanel : Border, IDisposable
         var value = _k.Text(initial + unit, 12, _k.Muted, FontWeight.SemiBold);
         var slider = new Slider { Minimum = 0, Maximum = maximum, TickFrequency = 1, IsSnapToTickEnabled = true,
             SmallChange = 1, LargeChange = 10, Value = initial, Height = 24, Foreground = _k.Accent }.Named("Frame" + id);
+        _sliders[id] = slider;
         _k.StyleSlider(slider);
         AutomationProperties.SetName(slider, title);
         slider.PropertyChanged += (_, e) =>

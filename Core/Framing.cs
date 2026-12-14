@@ -9,9 +9,27 @@ internal readonly record struct FrameStyle(bool Enabled, Backdrop Backdrop, int 
     public static FrameStyle From(FrameletSettings settings) => new(settings.HasFrame, settings.Backdrop, settings.FramePadding,
         settings.FrameRadius, settings.FrameShadow, Clip.TryColor(settings.FrameColor, out var color) ? color : SKColor.Parse("#D9E9EE"));
 
+    public static FrameStyle ForCapture(FrameletSettings settings)
+    {
+        var presentation = From(settings);
+        if (settings.HasFrame) return presentation;
+        return presentation with { Enabled = settings.HasRoundedCorners && settings.CaptureRadius > 0,
+            Backdrop = Backdrop.Transparent, Padding = 0, Shadow = 0, Radius = settings.CaptureRadius };
+    }
+
+    public float EffectiveRadius(int width, int height) => Enabled
+        ? Math.Min(Math.Clamp(Radius, 0, 160), Math.Min(width, height) * .5f) : 0;
+
     public void Remember(FrameletSettings settings)
     {
-        settings.HasFrame = Enabled;
+        if (!Enabled || Backdrop == Backdrop.Transparent && Padding == 0)
+        {
+            settings.HasFrame = false;
+            settings.HasRoundedCorners = Enabled && Radius > 0;
+            if (Enabled) settings.CaptureRadius = Radius;
+            return;
+        }
+        settings.HasFrame = true;
         settings.Backdrop = Backdrop;
         settings.FramePadding = Padding;
         settings.FrameRadius = Radius;
@@ -71,7 +89,7 @@ internal readonly record struct FrameStyle(bool Enabled, Backdrop Backdrop, int 
                 using var surface = new SKPaint { Shader = gradient, IsDither = true };
                 canvas.DrawRect(SKRect.Create(size.Width, size.Height), surface);
             }
-            var radius = Math.Min(Math.Clamp(Radius, 0, 160), Math.Min(width, height) * .5f);
+            var radius = EffectiveRadius(width, height);
             if (Shadow > 0 && inset > 0)
             {
                 var sigma = Math.Min(inset * .29f, Math.Min(48, Math.Max(2, height * .045f)));

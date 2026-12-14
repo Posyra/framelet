@@ -5,7 +5,7 @@ namespace Posyra.Framelet.Core;
 /// <summary>The editor and every destination share a single coordinate space and compositing order.</summary>
 internal static class Renderer
 {
-    public static SKBitmap Flatten(SKImage source, Scene scene)
+    public static SKBitmap Flatten(SKImage source, Scene scene, float radius = 0)
     {
         var crop = scene.Crop.Intersect(new(0, 0, source.Width, source.Height));
         if (!crop.HasArea) throw new InvalidOperationException("Select a region before exporting.");
@@ -18,6 +18,15 @@ internal static class Renderer
                 canvas.Translate(-crop.X, -crop.Y);
                 canvas.DrawImage(source, crop.Rect, crop.Rect, Pixels.Sharp);
                 Paint(canvas, source, scene with { Crop = crop });
+                if (radius > 0)
+                {
+                    // Clip the final composition once, including all annotations. Do not
+                    // allocate another full-sized surface for very tall captures.
+                    using var rounded = new SKRoundRect(crop.Rect, radius);
+                    canvas.ClipRoundRect(rounded, SKClipOperation.Difference, true);
+                    using var clear = new SKPaint { BlendMode = SKBlendMode.Clear };
+                    canvas.DrawRect(crop.Rect, clear);
+                }
             }
             output.SetImmutable();
             return output;

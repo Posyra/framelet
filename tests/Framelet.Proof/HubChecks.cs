@@ -219,8 +219,9 @@ internal static class HubChecks
                 var photo = transport.Received!.Contents.OfType<Microsoft.Extensions.AI.DataContent>().Single();
                 using var actual = Pixels.Decode(photo.Data.ToArray());
                 using var original = PixelChecks.Pattern(1280, 720);
-                check(actual.Width == 580 && actual.Height == 350 && actual.GetPixel(0, 0) == original.GetPixel(120, 100) &&
-                    actual.GetPixel(579, 349) == original.GetPixel(699, 449) && transport.Received.Text.Contains("Describe just this frozen image."),
+                check(actual.Width == 580 && actual.Height == 350 && actual.GetPixel(0, 0).Alpha == 0 &&
+                    actual.GetPixel(579, 349).Alpha == 0 && actual.GetPixel(33, 33) == original.GetPixel(153, 133) &&
+                    actual.GetPixel(540, 310) == original.GetPixel(660, 410) && transport.Received.Text.Contains("Describe just this frozen image."),
                     "the actual packaged F2 flow passes exactly the user-selected pixels and typed question to the vision transport");
                 var saved = chats.Current.Data.SelectedNodes.Select(n => n.Message).OfType<UserChatMessage>().Last();
                 check(saved.Attachments is ChatAttachment[] { Length: 1 } && saved.Attachments[0] is FileAttachment { IsImage: true },

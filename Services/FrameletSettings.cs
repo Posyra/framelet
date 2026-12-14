@@ -272,6 +272,14 @@ public sealed partial class FrameletSettings : ObservableObject
     [SettingsItem(Group = LocaleKey.Framelet_Group_Ink)]
     public bool HasHints { get; set => SetProperty(ref field, value); } = true;
 
+    [DynamicLocaleKey(LocaleKey.Framelet_HasRoundedCorners, LocaleKey.Framelet_HasRoundedCorners_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Frame)]
+    public bool HasRoundedCorners { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_CaptureRadius)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Frame, Min = 0, Max = 160)]
+    public int CaptureRadius { get; set => SetProperty(ref field, Math.Clamp(value, 0, 160)); } = 32;
+
     [DynamicLocaleKey(LocaleKey.Framelet_HasFrame, LocaleKey.Framelet_HasFrame_Help)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Frame)]
     public bool HasFrame { get; set => SetProperty(ref field, value); } = false;

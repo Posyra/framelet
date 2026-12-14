@@ -148,11 +148,14 @@
   <data name="Framelet_PinPosition" xml:space="preserve"><value>其他贴图的打开位置</value></data>
   <data name="Framelet_ClipboardPosition" xml:space="preserve"><value>历史选择器的打开位置</value></data>
   <data name="Framelet_Group_Frame" xml:space="preserve"><value>截图美化</value></data>
-  <data name="Framelet_HasFrame" xml:space="preserve"><value>默认美化截图成品</value></data>
-  <data name="Framelet_HasFrame_Help" xml:space="preserve"><value>关闭时保持原始裁剪。编辑器内按 G 可单次预览，或保存为默认样式。</value></data>
+  <data name="Framelet_HasRoundedCorners" xml:space="preserve"><value>截图使用透明圆角</value></data>
+  <data name="Framelet_HasRoundedCorners_Help" xml:space="preserve"><value>不添加留白，选区尺寸不变。PNG 和 WebP 保留透明度，JPEG 使用白底。按 G 可为单张截图选择原图。</value></data>
+  <data name="Framelet_CaptureRadius" xml:space="preserve"><value>截图圆角半径（像素）</value></data>
+  <data name="Framelet_HasFrame" xml:space="preserve"><value>默认使用装饰背景</value></data>
+  <data name="Framelet_HasFrame_Help" xml:space="preserve"><value>装饰背景会优先使用下方的留白、圆角和阴影。关闭后使用上面的透明圆角设置。</value></data>
   <data name="Framelet_Backdrop" xml:space="preserve"><value>背景样式</value></data>
   <data name="Framelet_FramePadding" xml:space="preserve"><value>留白（像素）</value></data>
-  <data name="Framelet_FrameRadius" xml:space="preserve"><value>圆角（像素）</value></data>
+  <data name="Framelet_FrameRadius" xml:space="preserve"><value>装饰背景内圆角（像素）</value></data>
   <data name="Framelet_FrameShadow" xml:space="preserve"><value>阴影强度（%）</value></data>
   <data name="Framelet_FrameColor" xml:space="preserve"><value>纯色背景（#RRGGBB）</value></data>
   <data name="Framelet_Backdrop_Lagoon" xml:space="preserve"><value>海湾</value></data>

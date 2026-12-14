@@ -298,7 +298,7 @@ internal sealed partial class FrameletSession
             catch { initial.Dispose(); throw; }
             finally { _scroll = null; Notify(); }
         }
-        if (assembled is not null) Open(new(assembled));
+        if (assembled is not null) Open(new(assembled), fresh: true);
     }
 
     private sealed class Restore(Action action) : IDisposable

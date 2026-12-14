@@ -11,7 +11,7 @@ namespace Posyra.Framelet.Views;
 /// <summary>One immutable frame for Avalonia's compositor. Its SKImage holds the source pixels across window closure.</summary>
 internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scene scene, int selected, Box hint,
     SKPoint hover, SKColor? sample, bool hasCrosshair, int dim, CopyColor format, bool isFrozen, PaletteChoice palette,
-    int magnification, bool grid) : ICustomDrawOperation
+    int magnification, bool grid, float cornerRadius) : ICustomDrawOperation
 {
     public Rect Bounds { get; } = bounds;
     private SKColor Accent => palette switch
@@ -36,6 +36,9 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scen
         canvas.ClipRect(SKRect.Create(Width, Height));
         var crop = scene.Crop.HasArea ? scene.Crop : hint;
         var rect = view.ToView(crop);
+        var rounded = scene.Crop.HasArea && cornerRadius > 0;
+        var rx = cornerRadius * view.Scale;
+        var ry = cornerRadius * view.ScaleY;
         using (var pixels = new SKAutoCanvasRestore(canvas))
         {
             canvas.Translate(view.X, view.Y);
@@ -47,7 +50,12 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scen
         if (scene.Crop.HasArea || isFrozen)
         {
             using var outside = new SKAutoCanvasRestore(canvas);
-            if (crop.HasArea) canvas.ClipRect(rect, SKClipOperation.Difference);
+            if (rounded)
+            {
+                using var outline = new SKRoundRect(rect, rx, ry);
+                canvas.ClipRoundRect(outline, SKClipOperation.Difference, true);
+            }
+            else if (crop.HasArea) canvas.ClipRect(rect, SKClipOperation.Difference);
             p.Color = new SKColor(11, 24, 43, (byte)((crop.HasArea ? dim : Math.Min(29, dim)) * 255 / 100));
             canvas.DrawRect(SKRect.Create(Width, Height), p);
         }
@@ -92,10 +100,10 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scen
             p.Style = SKPaintStyle.Stroke;
             p.Color = SKColors.Black.WithAlpha(111);
             p.StrokeWidth = 3;
-            canvas.DrawRect(rect, p);
+            if (rounded) canvas.DrawRoundRect(rect, rx, ry, p); else canvas.DrawRect(rect, p);
             p.StrokeWidth = 1.6f;
             p.Color = scene.Crop.HasArea ? Accent : SKColors.White;
-            canvas.DrawRect(rect, p);
+            if (rounded) canvas.DrawRoundRect(rect, rx, ry, p); else canvas.DrawRect(rect, p);
             if (scene.Crop.HasArea) Handles(canvas, p, rect);
             var title = $"{crop.Width} × {crop.Height}";
             var width = title.Length * 7.5f + 31;

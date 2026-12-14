@@ -29,6 +29,11 @@ internal sealed class PixelCanvas : Control, IDisposable
             InvalidateVisual();
         }
     }
+    public FrameStyle Style
+    {
+        get;
+        set { field = value; InvalidateVisual(); }
+    }
     public Box? WindowHint { get; set; }
     public int Selected { get; private set; } = -1;
     public SKPoint Hover => _hover;
@@ -253,7 +258,8 @@ internal sealed class PixelCanvas : Control, IDisposable
         context.Custom(new CanvasDraw(new Rect(Bounds.Size), Snapshot(), View, Scene, Selected, hint, _hover,
             hasLens ? ColorAt(_hover) : null, _settings.HasCrosshair && _hasHover && (!Scene.Crop.HasArea || _drag == Gesture.Select),
             _settings.DimPercent, _settings.ColorFormat, IsFrozen, _settings.Palette, _settings.LensZoom,
-            HasGrid && !IsBlocked && (Tool == Tool.Select || _drag is Gesture.Select or Gesture.Adjust)));
+            HasGrid && !IsBlocked && (Tool == Tool.Select || _drag is Gesture.Select or Gesture.Adjust),
+            Style.EffectiveRadius(Scene.Crop.Width, Scene.Crop.Height)));
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

@@ -81,7 +81,8 @@ internal sealed partial class EditorWindow : Window
         _undo = _k.Button(Glyph.ArrowBackUp, null, Of("撤销  ⌘ / Ctrl + Z", "Undo  ⌘ / Ctrl + Z"), () => _canvas.Undo(), height: 32).Named("Undo");
         _redo = _k.Button(Glyph.ArrowForwardUp, null, Of("重做  ⌘ / Ctrl + Shift + Z", "Redo  ⌘ / Ctrl + Shift + Z"), () => _canvas.Undo(true), height: 32).Named("Redo");
         _zoom = _k.Text("", 11.5, _k.Muted, FontWeight.Medium);
-        _style = FrameStyle.From(settings) with { Enabled = isNewCapture && settings.HasFrame };
+        _style = isNewCapture ? FrameStyle.ForCapture(settings) : FrameStyle.From(settings) with { Enabled = false };
+        _canvas.Style = _style;
         _decorate = _k.Button(Glyph.Polaroid, null, Of("美化截图  G", "Frame your capture  G"), () => Submit(EditorAction.Style), height: 32).Named("Style");
         _bar = Tools();
         _size = _k.Text("", 12, _k.Ink, FontWeight.Medium);
@@ -378,7 +379,7 @@ internal sealed partial class EditorWindow : Window
     {
         _framePanel = new FramePanel(_k, thumb, crop, _style, (value, remember) =>
         {
-            _style = value;
+            _canvas.Style = _style = value;
             if (remember) value.Remember(_settings);
             EndFrame();
         }, EndFrame);
@@ -473,8 +474,10 @@ internal sealed partial class EditorWindow : Window
                 using var snapshot = _canvas.Snapshot();
                 flattened = await Task.Run(() =>
                 {
-                    using var result = Renderer.Flatten(snapshot, scene);
-                    if (!style.Enabled || action == EditorAction.Scroll) return Core.Clip.Picture(result);
+                    var plain = style.Enabled && style.Padding == 0 && style.Backdrop == Backdrop.Transparent;
+                    var radius = plain && action != EditorAction.Scroll ? style.EffectiveRadius(scene.Crop.Width, scene.Crop.Height) : 0;
+                    using var result = Renderer.Flatten(snapshot, scene, radius);
+                    if (plain || !style.Enabled || action == EditorAction.Scroll) return Core.Clip.Picture(result);
                     using var card = style.Render(result);
                     return Core.Clip.Picture(card);
                 }, token);

@@ -102,6 +102,31 @@ internal static class PixelChecks
             using var rendered = Renderer.Flatten(image, new(crop, [mark]));
             check(!rendered.GetPixelSpan().SequenceEqual(result.GetPixelSpan()), $"{tool} changes output pixels");
         }
+        var defaults = new Services.FrameletSettings();
+        var rounded = FrameStyle.ForCapture(defaults);
+        check(rounded is { Enabled: true, Radius: 32, Padding: 0, Shadow: 0, Backdrop: Services.Backdrop.Transparent },
+            "transparent 32px corners require no extra padding or shadow by default");
+        using (var cut = Renderer.Flatten(image, new(crop, []), rounded.EffectiveRadius(crop.Width, crop.Height)))
+        {
+            check(cut.Width == crop.Width && cut.Height == crop.Height && cut.GetPixel(0, 0).Alpha == 0 &&
+                cut.GetPixel(cut.Width - 1, cut.Height - 1).Alpha == 0 && cut.GetPixel(50, 26) == result.GetPixel(50, 26),
+                "transparent rounding clears all outer pixels without affecting the crop's dimensions or center");
+            using var copy = Pixels.ToAvalonia(cut);
+            using var retained = Pixels.FromAvalonia(copy);
+            check(retained.GetPixel(0, 0).Alpha == 0 && retained.GetPixel(40, 20) == cut.GetPixel(40, 20),
+                "alpha survives Avalonia clipboard conversion");
+            foreach (var format in Enum.GetValues<OutputFormat>())
+            {
+                using var bitmap = Pixels.Decode(Pixels.Encode(cut, format));
+                var corner = bitmap.GetPixel(0, 0);
+                check(format == OutputFormat.Jpeg ? corner.Alpha == 255 && corner.Green > 235 : corner.Alpha == 0,
+                    $"{format} retains a transparent corner or flattens JPEG onto white");
+            }
+        }
+        (rounded with { Radius = 16 }).Remember(defaults);
+        check(FrameStyle.ForCapture(defaults).Radius == 16 && !defaults.HasFrame, "transparent radius persists separately from decorative backgrounds");
+        (rounded with { Enabled = false }).Remember(defaults);
+        check(!FrameStyle.ForCapture(defaults).Enabled && !defaults.HasRoundedCorners, "remembering Original disables both treatments");
         var style = new FrameStyle(true, Services.Backdrop.Transparent, 24, 20, 0, SKColors.White);
         using (var presentation = style.Render(masked))
         {
