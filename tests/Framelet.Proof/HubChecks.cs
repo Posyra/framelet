@@ -108,16 +108,27 @@ internal static class HubChecks
     private static Avalonia.Styling.ThemeVariant KitTheme(FrameletSettings settings) => settings.Theme == ThemeChoice.Light ?
         Avalonia.Styling.ThemeVariant.Light : Avalonia.Styling.ThemeVariant.Dark;
 
-    public static async Task ExercisePackageAsync(IModTestContext host, Action<bool, string> check)
+    internal sealed class WindowCounter
+    {
+        public int Active { get; private set; }
+        public void Add(Window window)
+        {
+            Active++;
+            window.Closed += (_, _) => Active--;
+        }
+    }
+
+    public static async Task<WindowCounter> ExercisePackageAsync(IModTestContext host, Action<bool, string> check)
     {
         var main = host.Services.GetRequiredService<MainViewModel>();
         var route = main.Items.Single(i => i.Tag as string == HostChecks.Id).Route;
         var page = (Control)route!;
         var window = new Window { Width = 1050, Height = 765, Content = page };
         var opened = new List<Window>();
+        var counter = new WindowCounter();
         using var hook = Window.WindowOpenedEvent.AddClassHandler<Window>((win, _) =>
         {
-            if (win.GetType().Assembly.GetName().Name == "Framelet") opened.Add(win);
+            if (win.GetType().Assembly.GetName().Name == "Framelet" && !opened.Contains(win)) opened.Add(win);
         }, RoutingStrategies.Direct, true);
         window.Show();
         try
@@ -150,7 +161,19 @@ internal static class HubChecks
             await WaitAsync(() => opened.Count(w => w.GetType().Name == "PinWindow") == 2);
             check(!history.IsVisible && opened.Count(w => w.GetType().Name == "PinWindow" && w.IsVisible) == 2,
                 "the real history picker pins the selected clipboard image");
-            foreach (var item in opened.Where(w => w.IsVisible).ToArray()) item.Close();
+            Click(window, Find<Button>(page, "Quick.Region"));
+            await WaitAsync(() => opened.Any(w => w.GetType().Name == "EditorWindow" && w.IsVisible));
+            await SettleAsync(host, window);
+            Click(window, Find<Button>(page, "OpenPinHistory"));
+            await WaitAsync(() => opened.Any(w => w.GetType().Name == "ClipboardPicker" && w.IsVisible));
+            var looking = opened.Last(w => w.GetType().Name == "ClipboardPicker");
+            await SettleAsync(host, looking);
+            KeyPress(looking, Key.F4);
+            foreach (var item in opened.Where(w => w.IsVisible && w.GetType().Name is "EditorWindow" or "ClipboardPicker" or "PinWindow"))
+                counter.Add(item);
+            check(counter.Active == 4 && Find<Border>(looking, "HistoryPreview").IsVisible,
+                $"two pins, one editor and a live history preview are open before hot unload ({counter.Active} active windows)");
+            return counter;
         }
         finally
         {

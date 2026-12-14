@@ -20,7 +20,14 @@ internal static class HostChecks
         check(host.Mods.IsAvailable(Id), $"real host imports and activates Release ZIP ({result.Status})");
         if (!host.Mods.IsAvailable(Id)) return;
         CheckSettings(host, check);
-        await HubChecks.ExercisePackageAsync(host, check);
+        var windows = await HubChecks.ExercisePackageAsync(host, check);
+        var busyStop = await host.ModManager.SetEnabledAsync(Id, false);
+        foreach (var diagnostic in busyStop.Diagnostics) Console.WriteLine(diagnostic);
+        check(windows.Active == 0 && !host.ModManager.IsRestartRequired && busyStop.Diagnostics.Count == 0,
+            $"active previews, pins and editors retire on disable ({windows.Active} remaining, {busyStop.Status})");
+        var fresh = await host.ModManager.SetEnabledAsync(Id, true);
+        check(host.Mods.IsAvailable(Id) && fresh.Diagnostics.Count == 0, "desktop actions are available again after a busy unload");
+        if (!host.Mods.IsAvailable(Id)) return;
         await ShowcaseChecks.RunAsync(host, output, check);
         var registry = host.Services.GetRequiredService<IModSettingsRegistry>();
         var stop = await host.ModManager.SetEnabledAsync(Id, false);
