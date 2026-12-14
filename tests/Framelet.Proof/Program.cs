@@ -16,7 +16,12 @@ void Check(bool isOk, string name)
 {
     checks++;
     Console.WriteLine((isOk ? "PASS  " : "FAIL  ") + name);
-    if (!isOk) failures++;
+    if (!isOk)
+    {
+        failures++;
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            Console.WriteLine("::error title=Framelet proof::" + name.Replace("%", "%25").Replace("\r", "%0D").Replace("\n", "%0A"));
+    }
 }
 
 try

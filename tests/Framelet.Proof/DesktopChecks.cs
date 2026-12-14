@@ -16,8 +16,16 @@ internal static class DesktopChecks
         {
             if (Environment.GetEnvironmentVariable("FRAMELET_TEST_XVFB") != "isolated" || DesktopPortal.IsWayland)
                 throw new InvalidOperationException("Only run this test in a disposable Xvfb session.");
-            TestKeys(() => new X11Keys(), check);
-            TestSelection(check);
+            // A real desktop always has a connected window manager. Keep an independent
+            // client alive so Xvfb cannot reset when the final key owner disconnects.
+            var desktop = XOpenDisplay(0);
+            if (desktop == 0) throw new InvalidOperationException("Cannot initialize the isolated Xvfb desktop.");
+            try
+            {
+                for (var attempt = 0; attempt < 3; attempt++) TestKeys(() => new X11Keys(), check);
+                TestSelection(check);
+            }
+            finally { XCloseDisplay(desktop); }
             return;
         }
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
