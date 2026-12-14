@@ -91,13 +91,7 @@ internal sealed class QuestionPanel : Border, IDisposable
             "Chat gets just this marked crop. Sending may share it with your configured model provider."), 11.5, kit.Muted, wrap: true);
         var actions = _send.IsVisible ? Columns("*,*", 8, draft, _send) : Columns("*", 0, draft);
         var content = Col(13, heading, imageLine, kit.Divider(), input, notice, actions);
-        Child = Scroll(content);
-        Background = kit.Paper;
-        CornerRadius = new CornerRadius(17);
-        BorderThickness = new Thickness(1);
-        BorderBrush = kit.Line;
-        Padding = new Thickness(17);
-        BoxShadow = BoxShadows.Parse("0 12 32 0 #44021A21");
+        Child = kit.Card(Scroll(content), 17, 17, shadow: true);
         Width = 382;
         this.Named("AskPanel");
         Choose(_recipe, false);

@@ -167,7 +167,7 @@ internal sealed class PixelCanvas : Control, IDisposable
         if (IsFrozen) return Viewport.Fit(w, h, Document.Image);
         // Reserve space for both tool rows even before the first ink selection. Changing brushes must
         // not make the image jump or obstruct the bottom pixels of a small reference image.
-        const float header = 62;
+        const float header = 85;
         var footer = w < 565 ? 179 : w < 940 ? 149 : 114;
         var fit = Viewport.Fit(w, Math.Max(45, h - header - footer), Document.Image, 12);
         return fit with { Y = fit.Y + header };

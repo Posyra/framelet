@@ -83,6 +83,7 @@ internal static class EditorChecks
                     prompt.SelectionStart = prompt.SelectionEnd = prompt.CaretIndex;
                     await SettleAsync(host, editor);
                     Renders.Save(surface, output, "ask" + suffix);
+                    if (chinese) Renders.Save(surface, output, "ask-high", 1.5);
                     Click(editor, Find<Button>(editor, "Draft"));
                     await editor.Pending;
                     check(received?.Question is { IsDraft: true, Target: ChatTarget.Temporary } && received.Question.Text == prompt.Text &&

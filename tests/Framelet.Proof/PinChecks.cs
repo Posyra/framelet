@@ -1,0 +1,94 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Everywhere.I18N;
+using Everywhere.Interop;
+using Everywhere.Modding.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Posyra.Framelet.Core;
+using Posyra.Framelet.Services;
+using Posyra.Framelet.Views;
+using SkiaSharp;
+using static Posyra.Framelet.Proof.PickerChecks;
+
+namespace Posyra.Framelet.Proof;
+
+internal static class PinChecks
+{
+    public static async Task RunAsync(IModTestContext host, string output, Action<bool, string> check)
+    {
+        var original = LocaleManager.CurrentLocale;
+        using var bitmap = Pixels.Decode(await File.ReadAllBytesAsync("tests/fixtures/coast.png"));
+        using var small = Pixels.Shrink(bitmap, 660);
+        var clip = Clip.Picture(small);
+        try
+        {
+            foreach (var chinese in new[] { false, true })
+            {
+                LocaleManager.CurrentLocale = chinese ? LocaleName.ZhHans : LocaleName.En;
+                var settings = new FrameletSettings { PinLimit = 3, Theme = chinese ? ThemeChoice.Dark : ThemeChoice.Light };
+                using var board = new PinBoard(settings, host.Services.GetRequiredService<IWindowHelper>());
+                var action = (PinAction?)null;
+                board.Requested += (_, request) => action = request;
+                var pin = await board.AddAsync(clip, default);
+                await SettleAsync(host, pin);
+                var surface = Find<Border>(pin, "PinSurface");
+                pin.MouseMove(new Point(120, 135));
+                await SettleAsync(host, pin);
+                var more = Find<Button>(pin, "PinMore");
+                check(pin.IsVisible && pin.Topmost && more.IsEffectivelyVisible, "pin opens independently on top with contextual controls");
+                Renders.Save(surface, output, chinese ? "pin-toolbar.zh-Hans" : "pin-toolbar");
+                Click(pin, more);
+                await SettleAsync(host, pin);
+                Renders.Save(surface, output, chinese ? "pin.zh-Hans" : "pin");
+                Renders.Save(surface, output, chinese ? "pin-high.zh-Hans" : "pin-high", 2);
+                using var doubleScale = Pixels.Decode(await File.ReadAllBytesAsync(Path.Combine(output, chinese ? "pin-high.zh-Hans.png" : "pin-high.png")));
+                var contrasting = 0;
+                for (var y = 45; y < 84; y++)
+                    for (var x = doubleScale.Width - 457; x < doubleScale.Width - 300; x++)
+                    {
+                        var colorSample = doubleScale.GetPixel(x, y);
+                        if (chinese ? colorSample.Red > 160 : colorSample.Red < 120) contrasting++;
+                    }
+                check(contrasting > 50, "2x menu labels are painted inside the pin, not beyond its border");
+                KeyPress(pin, Key.Escape);
+                KeyPress(pin, Key.D2);
+                await SettleAsync(host, pin);
+                var rotated = await pin.GetImageAsync(default);
+                using var rotatedBitmap = rotated.Open(22);
+                check(pin.Turns == 1 && pin.Height > pin.Width && rotated.Width == small.Height &&
+                    rotatedBitmap.GetPixel(small.Height - 1, 0) == small.GetPixel(0, 0), "pin rotation swaps geometry and transforms the exported pixels");
+                KeyPress(pin, Key.D3);
+                KeyPress(pin, Key.D4);
+                KeyPress(pin, Key.OemOpenBrackets);
+                KeyPress(pin, Key.OemPlus);
+                check(pin.IsFlippedX && pin.IsFlippedY && pin.Opacity < 1, "pin supports both mirrors and adjustable opacity");
+                KeyPress(pin, Key.D0);
+                var initial = pin.Width;
+                KeyPress(pin, Key.M);
+                check(pin.IsThumbnail && pin.Width < initial, "thumbnail has a smaller footprint");
+                KeyPress(pin, Key.M);
+                check(!pin.IsThumbnail && pin.Width == initial && (await pin.GetImageAsync(default)).Id == clip.Id, "restore preserves full-resolution original");
+                KeyPress(pin, Key.Space);
+                check(action == PinAction.Edit, "Space routes the visible image to the annotation editor");
+                KeyPress(pin, Key.A);
+                check(action == PinAction.Ask, "a pin has an independent route to ask with its image");
+                var note = await board.AddAsync(Clip.Plain("Last train 18:20"), default);
+                var color = await board.AddAsync(Clip.Plain("#336A5B"), default);
+                check(note.Original.Kind == ClipKind.Text && color.Original.Kind == ClipKind.Color && board.Pins.Count == 3, "text, swatch and image pins coexist");
+                try { await board.AddAsync(clip, default); check(false, "pin limit"); }
+                catch (UserNotice) { check(board.Pins.Count == 3, "pin limit refuses a new image without evicting references"); }
+                board.ToggleAll();
+                check(board.Pins.All(p => !p.IsVisible), "hide all retains references");
+                board.ToggleAll();
+                pin.SetThrough(true);
+                board.ToggleAll();
+                check(board.Pins.All(p => p.IsVisible && !p.IsThrough), "global restore recovers even a click-through pin");
+                board.CloseAll();
+                check(board.Pins.Count == 0 && pin.IsClosed && note.IsClosed && color.IsClosed, "closing all releases every pin, including hidden windows");
+            }
+        }
+        finally { LocaleManager.CurrentLocale = original; }
+    }
+}
