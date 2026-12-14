@@ -249,7 +249,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             token.ThrowIfCancellationRequested();
             if (IsCapturing) return;
             _picker = new ClipboardPicker(Clipboard, Settings, mode, pointer,
-                !_isIsolated && OperatingSystem.IsMacOS() ? PointerLocation.MacPressCount : null, Pointer);
+                !_isIsolated && OperatingSystem.IsMacOS() ? _services.GetService<IOverlayInputWatcher>() : null);
             _picker.Show();
             _windows.BringToForeground(_picker);
             var choice = await _picker.Completion;

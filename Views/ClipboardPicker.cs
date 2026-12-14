@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Everywhere.Interop;
 using Posyra.Framelet.Core;
 using Posyra.Framelet.Services;
 using Posyra.Framelet.Ui;
@@ -27,14 +28,12 @@ internal sealed class ClipboardPicker : Window
     private readonly ClipboardBrowser _browser;
     private ClipChoice? _choice;
     private PopupDismissal? _dismissal;
-    private readonly Func<uint>? _presses;
-    private readonly Func<PixelPoint?>? _pointer;
+    private readonly IOverlayInputWatcher? _watcher;
 
     public ClipboardPicker(ClipboardShelf shelf, FrameletSettings settings, ClipAction action, PixelPoint? pointer = null,
-        Func<uint>? presses = null, Func<PixelPoint?>? currentPointer = null)
+        IOverlayInputWatcher? watcher = null)
     {
-        _presses = presses;
-        _pointer = currentPointer;
+        _watcher = watcher;
         var kit = Kit.For(settings);
         Title = Of("帧贴 · 剪贴板历史", "Framelet · Clipboard history");
         var placement = FloatingPlacement.Choose(Screens, settings.ClipboardPosition, pointer);
@@ -83,7 +82,7 @@ internal sealed class ClipboardPicker : Window
 
     public void SetDismissal(bool enabled)
     {
-        if (enabled && IsVisible) _dismissal ??= new PopupDismissal(this, () => _browser.HasComposition, _presses, _pointer);
+        if (enabled && IsVisible) _dismissal ??= new PopupDismissal(this, () => _browser.HasComposition, _watcher);
         else { _dismissal?.Dispose(); _dismissal = null; }
     }
 

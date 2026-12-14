@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
 using Everywhere.I18N;
+using Everywhere.Interop;
 using Everywhere.Modding.Testing;
 using Posyra.Framelet.Core;
 using Posyra.Framelet.Platform;
@@ -235,46 +236,55 @@ internal static class PickerChecks
     private static async Task DismissalAsync(Window owner, ClipboardShelf shelf, FrameletSettings settings,
         IModTestContext host, Action<bool, string> check)
     {
-        uint down = 0;
-        var reads = 0;
-        PixelPoint? pointer = null;
+        var watcher = new PressWatcher();
         ClipboardPicker Open()
         {
-            var popup = new ClipboardPicker(shelf, settings, ClipAction.Paste, presses: () => { reads++; return down; }, currentPointer: () => pointer);
+            var popup = new ClipboardPicker(shelf, settings, ClipAction.Paste, watcher: watcher);
             popup.Show();
             return popup;
         }
         var first = Open();
         await SettleAsync(host, first);
-        pointer = first.PointToScreen(new Point(28, 70));
-        down++;
+        var inside = first.PointToScreen(new Point(28, 70));
+        var outside = first.PointToScreen(new Point(-35, 70));
+        watcher.Press(inside);
+        watcher.Move(outside);
+        watcher.Key();
         await Task.Delay(125);
-        check(settings.ShouldDismissClipboard && first.IsVisible, "a click inside the floating history leaves it open");
+        check(settings.ShouldDismissClipboard && watcher.Running && first.IsVisible,
+            "click inside then immediately move outside and type without dismissing history");
         first.Position += new PixelPoint(80, 30);
-        pointer = first.PointToScreen(new Point(first.ClientSize.Width - 15, 105));
-        down++;
-        await Task.Delay(125);
-        check(first.IsVisible, "dismissal uses current coordinates after a move");
+        inside = first.PointToScreen(new Point(first.ClientSize.Width - 15, 105));
+        watcher.Press(inside);
+        watcher.Scroll(inside);
+        await host.DrainUIAsync();
+        check(first.IsVisible, "dismissal uses event coordinates after a move and permits scrolling inside");
+        first.Width += 80;
+        first.PlatformImpl!.Resize(new Size(first.ClientSize.Width + 80, first.ClientSize.Height), Avalonia.Controls.WindowResizeReason.User);
+        await SettleAsync(host, first);
+        watcher.Press(first.PointToScreen(new Point(first.ClientSize.Width - 4, 70)));
+        watcher.Move(outside);
+        await host.DrainUIAsync();
+        check(first.IsVisible, "the hit rectangle grows with a resized picker before the next press");
         var input = Find<TextBox>(first, "SearchHistory").GetVisualDescendants().OfType<TextPresenter>().First();
         input.PreeditText = "wen";
-        pointer = first.PointToScreen(new Point(-12, 82));
-        down++;
-        await Task.Delay(125);
+        watcher.Press(outside);
+        await host.DrainUIAsync();
         check(first.IsVisible, "a non-activating IME click during composition does not cancel the picker");
         input.PreeditText = null;
-        down++;
-        check(await first.Completion.WaitAsync(TimeSpan.FromSeconds(2)) is null, "an outside press dismisses without selecting or pasting");
-        var closed = reads;
-        await Task.Delay(125);
-        check(reads == closed, "mouse counters retire immediately after dismissal");
+        watcher.Press(outside);
+        watcher.Move(inside);
+        check(await first.Completion.WaitAsync(TimeSpan.FromSeconds(2)) is null,
+            "a genuine outside press followed by moving back inside dismisses without selecting or pasting");
+        check(!watcher.Running, "event observation retires immediately after dismissal");
         settings.ShouldDismissClipboard = false;
         var persistent = Open();
         await SettleAsync(host, persistent);
-        down++;
+        watcher.Press(outside);
         owner.MouseDown(new Point(6, 10), MouseButton.Left);
         owner.MouseUp(new Point(6, 10), MouseButton.Left);
         await Task.Delay(125);
-        check(persistent.IsVisible && reads == closed, "disabling outside dismissal does not monitor presses or close on other windows");
+        check(persistent.IsVisible && !watcher.Running, "disabling outside dismissal does not monitor presses or close on other windows");
         settings.ShouldDismissClipboard = true;
         persistent.SetDismissal(true);
         var outsideClicks = 0;
@@ -283,6 +293,18 @@ internal static class PickerChecks
         owner.MouseUp(new Point(6, 10), MouseButton.Left);
         check(await persistent.Completion.WaitAsync(TimeSpan.FromSeconds(2)) is null && outsideClicks == 1,
             "outside clicks still reach their intended window after the preference changes");
+    }
+
+    private sealed class PressWatcher : OverlayInputWatcherBase
+    {
+        public override bool IsSupported => true;
+        public bool Running { get; private set; }
+        protected override void StartWatching() => Running = true;
+        protected override void StopWatching() => Running = false;
+        public void Press(PixelPoint point) => HandlePointerPressed(point);
+        public void Move(PixelPoint point) => UpdatePointerPosition(point);
+        public void Scroll(PixelPoint point) => HandlePointerScrolled(point);
+        public void Key() => HandleKeyPressed(false);
     }
 
     private sealed class Focus : PasteTarget

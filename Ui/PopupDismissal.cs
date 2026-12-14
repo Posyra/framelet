@@ -3,56 +3,64 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Everywhere.Interop;
 
 namespace Posyra.Framelet.Ui;
 
-/// <summary>Observe other windows without taking pointer capture or consuming the user's click.</summary>
+/// <summary>Let the original target receive the click. Never infer a press from a later cursor position.</summary>
 internal sealed class PopupDismissal : IDisposable
 {
     private readonly Window _owner;
     private readonly IDisposable _local;
-    private readonly Func<bool> _isComposing;
-    private readonly Func<uint>? _readPresses;
-    private readonly Func<PixelPoint?>? _pointer;
-    private readonly DispatcherTimer? _sample;
-    private uint _last;
+    private readonly FocusedInput _input;
+    private IOverlayInputWatch? _watch;
     private bool _disposed;
 
-    public PopupDismissal(Window owner, Func<bool> isComposing, Func<uint>? readPresses = null, Func<PixelPoint?>? pointer = null)
+    public PopupDismissal(Window owner, Func<bool> isComposing, IOverlayInputWatcher? watcher)
     {
         _owner = owner;
-        _isComposing = isComposing;
-        _readPresses = readPresses;
-        _pointer = pointer;
+        _input = new(owner, isComposing);
         _owner.Deactivated += Blur;
         _local = InputElement.PointerPressedEvent.AddClassHandler<Window>(Pressed, RoutingStrategies.Tunnel, handledEventsToo: true);
-        if (_readPresses is null || _pointer is null) return;
-        // A click on macOS system chrome or a non-activating panel may not cause a
-        // deactivation. Only sample aggregate mouse counters while this popup exists.
-        _last = _readPresses();
-        _sample = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(55) };
-        _sample.Tick += Sample;
-        _sample.Start();
+        if (watcher?.IsSupported != true) return;
+        try
+        {
+            // System chrome and non-activating panels may not cause a blur. The host
+            // hit-tests the actual event's coordinates before queuing this callback.
+            _watch = watcher.Watch(Bounds(), () => Dispatcher.UIThread.Post(OutsideInput), static _ => { });
+            UpdateBounds();
+            owner.PositionChanged += Moved;
+            owner.SizeChanged += Resized;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // Native observation is optional. Blur and local presses still work.
+            _watch?.Dispose();
+            _watch = null;
+        }
     }
 
-    private void Blur(object? sender, EventArgs e) => Dismiss();
+    private PixelRect Bounds()
+    {
+        var start = _owner.PointToScreen(default);
+        var end = _owner.PointToScreen(new Point(_owner.ClientSize.Width, _owner.ClientSize.Height));
+        return new PixelRect(start.X, start.Y, Math.Max(1, end.X - start.X), Math.Max(1, end.Y - start.Y));
+    }
 
+    private void UpdateBounds() => _watch?.Update(Bounds(), inputCapture: _input);
+    private void Moved(object? sender, PixelPointEventArgs e) => UpdateBounds();
+    private void Resized(object? sender, SizeChangedEventArgs e) => UpdateBounds();
+    private void Blur(object? sender, EventArgs e) => Dismiss();
     private void Pressed(Window window, PointerPressedEventArgs e)
     {
-        if (window != _owner) { Dismiss(); return; }
-        // A drag can move the pointer a long way before the next tick.
-        if (_readPresses is not null) _last = _readPresses();
+        if (window != _owner) Dismiss();
     }
 
-    private void Sample(object? sender, EventArgs e)
+    private void OutsideInput()
     {
-        if (_disposed || _readPresses is null) return;
-        var now = _readPresses();
-        if (now == _last) return;
-        _last = now;
-        if (_isComposing() || !_owner.IsVisible || _pointer?.Invoke() is not { } screen) return;
-        var point = _owner.PointToClient(screen);
-        if (!new Rect(_owner.ClientSize).Contains(point)) Dismiss();
+        if (_disposed || !_owner.IsVisible) return;
+        if (_input.IsComposing) UpdateBounds();
+        else Dismiss();
     }
 
     private void Dismiss()
@@ -65,9 +73,22 @@ internal sealed class PopupDismissal : IDisposable
         if (_disposed) return;
         _disposed = true;
         _owner.Deactivated -= Blur;
+        _owner.PositionChanged -= Moved;
+        _owner.SizeChanged -= Resized;
         _local.Dispose();
-        if (_sample is null) return;
-        _sample.Stop();
-        _sample.Tick -= Sample;
+        _watch?.Dispose();
+        _watch = null;
+        _input.Dispose();
+    }
+
+    // A focusable picker already owns native text input. Advertise its editing
+    // lifetime so the host keeps search keys, navigation and internal scrolling local.
+    private sealed class FocusedInput(Window owner, Func<bool> composing) : IWindowInputCapture
+    {
+        private bool _disposed;
+        public bool IsActive => !_disposed && owner.IsActive;
+        public bool IsComposing => !_disposed && composing();
+        public event EventHandler? Lost { add => owner.Deactivated += value; remove => owner.Deactivated -= value; }
+        public void Dispose() => _disposed = true;
     }
 }
