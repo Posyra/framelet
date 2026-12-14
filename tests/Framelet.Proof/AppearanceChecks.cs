@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using Avalonia;
+using Avalonia.Headless;
 using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -37,10 +39,18 @@ internal static class AppearanceChecks
                     (mode == MotionChoice.Off ? surface.Opacity == 1 && button.Transitions is null : surface.Opacity is > 0 and < 1),
                     $"{mode} motion respects reduced movement and immediate visibility");
             }
-            await Task.Delay(300);
-            await host.DrainUIAsync();
-            check(row.Children.All(child => Math.Abs(child.Opacity - 1) < .00001 && (child.RenderTransform?.Value.IsIdentity ?? true)),
-                "entry transitions settle without leftover opacity, scale or displacement");
+            // CI can schedule the Loaded callback and the first compositor tick after the
+            // nominal duration. Exercise the actual render clock, not a wall-clock delay.
+            var elapsed = Stopwatch.StartNew();
+            bool Ready() => row.Children.All(child => Math.Abs(child.Opacity - 1) < .00001 && (child.RenderTransform?.Value.IsIdentity ?? true));
+            while (!Ready() && elapsed.Elapsed < TimeSpan.FromSeconds(3))
+            {
+                await host.DrainUIAsync();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                await Task.Delay(16);
+            }
+            check(Ready(), $"entry transitions settle without leftover opacity, scale or displacement ({elapsed.ElapsedMilliseconds} ms)");
+            if (!Ready()) foreach (var surface in row.Children) Console.WriteLine($"opacity {surface.Opacity}, transform {surface.RenderTransform?.Value}");
         }
         finally { window.Close(); }
     }
