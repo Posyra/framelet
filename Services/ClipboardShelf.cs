@@ -1,0 +1,240 @@
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Posyra.Framelet.Core;
+using Posyra.Framelet.Platform;
+
+namespace Posyra.Framelet.Services;
+
+/// <summary>Lifetime-scoped clipboard collection. No file paths, history files, HTML or clipboard contents in diagnostics.</summary>
+internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings settings, Func<long?> sequence, Func<bool> isPrivate) : IAsyncDisposable
+{
+    public ClipList History { get; } = new();
+    public bool IsPaused { get; private set; }
+    public bool IsEnabled => settings.IsClipboardEnabled;
+    public bool HasReadError { get; private set; }
+    public event Action? StatusChanged;
+
+    private readonly DispatcherTimer _timer = new(DispatcherPriority.Background);
+    private readonly CancellationTokenSource _stop = new();
+    private Task _scan = Task.CompletedTask;
+    private long? _stamp;
+    private string? _lastId;
+    private DateTimeOffset _nextExpiry;
+    private DateTimeOffset _nextImage;
+    private Bitmap? _ownedBitmap;
+    private int _generation;
+    private bool _isStarted;
+    private bool _isDisposed;
+    private bool _isWriting;
+    private bool _skipUnstamped;
+
+    public void Start()
+    {
+        if (_isStarted) return;
+        _isStarted = true;
+        _timer.Tick += Tick;
+        Configure();
+    }
+
+    public void Configure()
+    {
+        var now = DateTimeOffset.Now;
+        History.Configure(IsEnabled ? settings.ClipboardCount : 0, settings.ClipboardMB * 1024L * 1024L,
+            TimeSpan.FromMinutes(settings.ClipboardMinutes), now);
+        History.RemoveWhere(i => i.Kind == ClipKind.Image ? !settings.CanRememberImages :
+            !settings.CanRememberText || settings.IsPrivateFilterEnabled && ClipPrivacy.LooksSensitive(i.Text ?? ""));
+        _generation++;
+        if (!_isStarted || _isDisposed) return;
+        if (!IsEnabled || IsPaused)
+        {
+            _timer.Stop();
+            if (!IsEnabled) { _lastId = null; IsPaused = false; }
+        }
+        else if (!_timer.IsEnabled)
+        {
+            // Do not retroactively collect anything copied before enabling or while paused.
+            _stamp = sequence();
+            _skipUnstamped = _stamp is null;
+            _timer.Interval = TimeSpan.FromMilliseconds(_stamp is null ? 700 : 310);
+            _timer.Start();
+        }
+        StatusChanged?.Invoke();
+    }
+
+    public void SetPaused(bool paused)
+    {
+        IsPaused = paused;
+        Configure();
+    }
+
+    public void Clear()
+    {
+        _generation++;
+        _stamp = sequence();
+        _skipUnstamped = _stamp is null;
+        History.Clear();
+    }
+
+    private void Tick(object? sender, EventArgs args)
+    {
+        if (DateTimeOffset.Now >= _nextExpiry)
+        {
+            _nextExpiry = DateTimeOffset.Now.AddSeconds(15);
+            History.Prune(DateTimeOffset.Now);
+        }
+        if (_scan.IsCompleted && !_isWriting) _scan = ScanAsync();
+    }
+
+    public async Task RefreshAsync()
+    {
+        if (!IsEnabled || IsPaused || _isDisposed || _isWriting) return;
+        await _scan;
+        if (!_scan.IsCompleted || IsPaused || _isDisposed || _isWriting) return;
+        _scan = ScanAsync();
+        await _scan;
+    }
+
+    private async Task ScanAsync()
+    {
+        var generation = _generation;
+        try
+        {
+            if (!IsEnabled || _isDisposed || IsPaused) return;
+            var stamp = sequence();
+            if (stamp is not null && stamp == _stamp) return;
+            if (isPrivate()) { _stamp = stamp; _lastId = null; _skipUnstamped = false; return; }
+            var entry = await ReadAsync(false, _stop.Token);
+            if (generation != _generation || _isWriting || _isDisposed || stamp != sequence() || isPrivate()) return;
+            _stamp = stamp;
+            if (HasReadError) { HasReadError = false; StatusChanged?.Invoke(); }
+            if (entry is null) { _skipUnstamped = false; return; }
+            var repeating = stamp is null && entry.Id == _lastId;
+            _lastId = entry.Id;
+            if (_skipUnstamped) { _skipUnstamped = false; return; }
+            if (!repeating) History.Remember(entry);
+        }
+        catch (OperationCanceledException) when (_isDisposed) { }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // Another application can own the clipboard temporarily. Retry without logging data or filenames.
+            if (!HasReadError) { HasReadError = true; StatusChanged?.Invoke(); }
+        }
+    }
+
+    public Task<Clip?> LatestAsync(CancellationToken token) => ReadAsync(true, token);
+
+    private async Task<Clip?> ReadAsync(bool isExplicit, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        using var source = await clipboard.TryGetDataAsync().WaitAsync(token);
+        if (source is null) return null;
+        var formats = source.Formats;
+        if (!isExplicit && formats.Any(f => ClipPrivacy.IsExcludedFormat(f.Identifier))) return null;
+        if (formats.Contains(DataFormat.Bitmap) && (isExplicit || settings.CanRememberImages))
+        {
+            if (!isExplicit && sequence() is null)
+            {
+                if (_nextImage > DateTimeOffset.Now) return null;
+                _nextImage = DateTimeOffset.Now.AddSeconds(2);
+            }
+            // In-process clipboard objects are borrowed. The same Bitmap can be returned on the next read.
+            var image = await source.TryGetBitmapAsync().WaitAsync(token);
+            if (image is not null)
+            {
+                var size = image.PixelSize;
+                if (!isExplicit && (long)size.Width * size.Height > 14_000_000) return null;
+                return await Task.Run(() =>
+                {
+                    using var pixels = Pixels.FromAvalonia(image);
+                    return Clip.Picture(pixels);
+                }, token);
+            }
+        }
+        // Never open clipboard file references automatically. F3 can explicitly pin a single local image.
+        if (isExplicit && formats.Contains(DataFormat.File))
+        {
+            var file = await source.TryGetFileAsync().WaitAsync(token) as IStorageFile;
+            if (file?.TryGetLocalPath() is { } path && IsImage(path)) return await ImageFileAsync(path, token);
+        }
+        if (!formats.Contains(DataFormat.Text) || !isExplicit && !settings.CanRememberText) return null;
+        var value = await source.TryGetTextAsync().WaitAsync(token);
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 256_000 || (!isExplicit && settings.IsPrivateFilterEnabled && ClipPrivacy.LooksSensitive(value))) return null;
+        return Clip.Plain(value);
+    }
+
+    private static bool IsImage(string path)
+    {
+        return Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".gif";
+    }
+
+    public static async Task<Clip> ImageFileAsync(string path, CancellationToken token)
+    {
+        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (file.Length is <= 0 or > Pixels.MaxBytes) throw new InvalidDataException("Invalid image file size.");
+        var bytes = new byte[(int)file.Length];
+        await file.ReadExactlyAsync(bytes, token);
+        return await Task.Run(() =>
+        {
+            using var bitmap = Pixels.Decode(bytes);
+            return Clip.Picture(bitmap);
+        }, token);
+    }
+
+    public async Task WriteAsync(Clip clip, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (_isWriting || _isDisposed) throw new InvalidOperationException("Clipboard busy.");
+        _isWriting = true;
+        _generation++;
+        Bitmap? bitmap = null;
+        try
+        {
+            if (clip.Png is not null)
+            {
+                bitmap = await Task.Run(() =>
+                {
+                    using var pixels = Pixels.Decode(clip.Png);
+                    return Pixels.ToAvalonia(pixels);
+                }, token);
+                token.ThrowIfCancellationRequested();
+                await clipboard.SetBitmapAsync(bitmap);
+            }
+            else await clipboard.SetTextAsync(clip.Text);
+            // Some backends serve an image lazily to requesting clients. Keep ownership through the next write.
+            _ownedBitmap?.Dispose();
+            _ownedBitmap = bitmap;
+            bitmap = null;
+            _stamp = sequence();
+            _lastId = clip.Id;
+            _skipUnstamped = false;
+            if (IsEnabled && !IsPaused && !_isDisposed && (clip.Kind == ClipKind.Image ? settings.CanRememberImages :
+                settings.CanRememberText && (!settings.IsPrivateFilterEnabled || !ClipPrivacy.LooksSensitive(clip.Text ?? ""))))
+                History.Remember(clip with { Time = DateTimeOffset.Now });
+        }
+        finally
+        {
+            bitmap?.Dispose();
+            _isWriting = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_isDisposed) return;
+        _isDisposed = true;
+        _timer.Stop();
+        _timer.Tick -= Tick;
+        _generation++;
+        _stop.Cancel();
+        await _scan;
+        _stop.Dispose();
+        // A delayed system clipboard request may still retain this bitmap after the mod unloads.
+        // It contains no code or references owned by the mod. Release our reference only.
+        _ownedBitmap = null;
+        History.Clear();
+        StatusChanged = null;
+    }
+}

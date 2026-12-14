@@ -1,0 +1,193 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using SkiaSharp;
+
+namespace Posyra.Framelet.Core;
+
+internal enum ClipKind { Text, Image, Color }
+
+/// <summary>One self-contained clipboard item, never a pointer into another app or a path to its files.</summary>
+internal sealed record Clip
+{
+    public required string Id { get; init; }
+    public required DateTimeOffset Time { get; init; }
+    public required ClipKind Kind { get; init; }
+    public string? Text { get; init; }
+    public SKColor Color { get; init; }
+    public byte[]? Png { get; init; }
+    public byte[]? Thumbnail { get; init; }
+    public int Width { get; init; }
+    public int Height { get; init; }
+    public long Bytes => (Png?.Length ?? 0L) + (Thumbnail?.Length ?? 0L) + (Text?.Length ?? 0L) * 2;
+    public string Dimensions => $"{Width} × {Height}";
+    public string Preview => Text is { } text ? text[..Math.Min(text.Length, 220)].ReplaceLineEndings(" ").Trim() : Dimensions;
+
+    public static Clip Plain(string text, DateTimeOffset? timestamp = null)
+    {
+        var isColor = TryColor(text, out var color);
+        return new Clip
+        {
+            Kind = isColor ? ClipKind.Color : ClipKind.Text, Text = text, Color = color,
+            Time = timestamp ?? DateTimeOffset.Now, Id = "t" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))
+        };
+    }
+
+    public static Clip Picture(SKBitmap bitmap, DateTimeOffset? timestamp = null)
+    {
+        var png = Pixels.Encode(bitmap);
+        if (png.Length > Pixels.MaxBytes) throw new InvalidDataException("Image exceeds the encoded image budget.");
+        using var thumb = Pixels.Shrink(bitmap, 360);
+        return new Clip
+        {
+            Kind = ClipKind.Image, Time = timestamp ?? DateTimeOffset.Now, Width = bitmap.Width, Height = bitmap.Height,
+            Id = "i" + Convert.ToHexString(SHA256.HashData(png)), Png = png, Thumbnail = Pixels.Encode(thumb)
+        };
+    }
+
+    public bool Matches(string query, ClipKind? kind)
+    {
+        if (kind is not null && kind != Kind) return false;
+        var term = query.Trim();
+        return term.Length == 0 || (Text ?? Dimensions).Contains(term, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool TryColor(string text, out SKColor color)
+    {
+        color = default;
+        if (text.Length > 40) return false;
+        var input = text.Trim();
+        if (input.StartsWith('#') && input.Length is 4 or 7 && input.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0)
+            return SKColor.TryParse(input, out color);
+        if (!input.StartsWith("rgb(", StringComparison.OrdinalIgnoreCase) || !input.EndsWith(')')) return false;
+        var rgb = input[4..^1].Split(',', StringSplitOptions.TrimEntries);
+        if (rgb.Length != 3 || !byte.TryParse(rgb[0], out var r) || !byte.TryParse(rgb[1], out var g) || !byte.TryParse(rgb[2], out var b)) return false;
+        color = new SKColor(r, g, b);
+        return true;
+    }
+
+    public SKBitmap Open(int size)
+    {
+        if (Png is { } image) return Pixels.Decode(image);
+        if (Kind == ClipKind.Color) return ColorCard(Color, size);
+        return Note(Text ?? string.Empty, size);
+    }
+
+    private static SKBitmap ColorCard(SKColor color, int size)
+    {
+        var unit = Math.Clamp(size, 18, 42);
+        var bitmap = Pixels.New(unit * 16, unit * 9);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            canvas.Clear(color);
+            var foreground = LabelLayout.Contrast(color);
+            LabelLayout.Layout(Pixels.Hex(color), unit * 1.9f, canvas, new(unit, unit * 4.2f), foreground, false);
+            LabelLayout.Layout(Pixels.Rgb(color), unit * .87f, canvas, new(unit, unit * 6.8f), foreground.WithAlpha(218), false);
+        }
+        bitmap.SetImmutable();
+        return bitmap;
+    }
+
+    private static SKBitmap Note(string text, int size)
+    {
+        var maxColumns = 52;
+        var maxRows = 36;
+        var buffer = new StringBuilder();
+        var columns = 0;
+        var row = 1;
+        var graphemes = StringInfo.GetTextElementEnumerator(text.ReplaceLineEndings("\n").Replace("\t", "    "));
+        while (graphemes.MoveNext())
+        {
+            var value = graphemes.GetTextElement();
+            var width = value[0] > 255 ? 2 : 1;
+            if (value == "\n" || columns + width > maxColumns)
+            {
+                if (++row > maxRows) { buffer.Append('…'); break; }
+                buffer.Append('\n');
+                columns = 0;
+                if (value == "\n") continue;
+            }
+            buffer.Append(value);
+            columns += width;
+            if (buffer.Length > 10_000) { buffer.Append('…'); break; }
+        }
+        var body = buffer.ToString();
+        var bounds = LabelLayout.Bounds(default, body, size);
+        var padding = Math.Max(16, size);
+        var bitmap = Pixels.New(Math.Max(200, bounds.Width + 2 * padding), Math.Max(80, bounds.Height + 2 * padding));
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            canvas.Clear(new SKColor(255, 247, 206));
+            using var accent = new SKPaint { Color = new SKColor(239, 180, 55) };
+            canvas.DrawRect(SKRect.Create(0, 0, 5, bitmap.Height), accent);
+            LabelLayout.Layout(body, size, canvas, new(padding, padding), new SKColor(38, 42, 48), false);
+        }
+        bitmap.SetImmutable();
+        return bitmap;
+    }
+}
+
+/// <summary>Newest first. Keys are content-based so repeated copies only promote an existing value.</summary>
+internal sealed class ClipList
+{
+    public IReadOnlyList<Clip> Items => _items;
+    public long Bytes { get; private set; }
+    public event Action? Changed;
+
+    private readonly List<Clip> _items = [];
+    private int _count;
+    private long _bytes;
+    private TimeSpan _lifetime;
+
+    public void Configure(int count, long bytes, TimeSpan lifetime, DateTimeOffset now)
+    {
+        _count = Math.Max(0, count);
+        _bytes = Math.Max(0, bytes);
+        _lifetime = lifetime;
+        Prune(now);
+    }
+
+    public bool Remember(Clip clip)
+    {
+        if (_count == 0 || clip.Bytes > _bytes) return false;
+        var index = _items.FindIndex(i => i.Id == clip.Id);
+        if (index >= 0) RemoveAt(index);
+        _items.Insert(0, clip);
+        Bytes += clip.Bytes;
+        Trim(clip.Time);
+        Changed?.Invoke();
+        return true;
+    }
+
+    public void Prune(DateTimeOffset now)
+    {
+        var count = _items.Count;
+        Trim(now);
+        if (count != _items.Count) Changed?.Invoke();
+    }
+
+    public void Forget(string id) => RemoveWhere(item => item.Id == id);
+    public void Clear() => RemoveWhere(_ => true);
+
+    public void RemoveWhere(Predicate<Clip> predicate)
+    {
+        var before = _items.Count;
+        for (var i = before - 1; i >= 0; i--)
+            if (predicate(_items[i])) RemoveAt(i);
+        if (before != _items.Count) Changed?.Invoke();
+    }
+
+    private void Trim(DateTimeOffset now)
+    {
+        if (_lifetime > TimeSpan.Zero)
+            for (var i = _items.Count - 1; i >= 0; i--)
+                if (now - _items[i].Time >= _lifetime) RemoveAt(i);
+        while (_items.Count > _count || Bytes > _bytes) RemoveAt(_items.Count - 1);
+    }
+
+    private void RemoveAt(int index)
+    {
+        Bytes -= _items[index].Bytes;
+        _items.RemoveAt(index);
+    }
+}

@@ -1,0 +1,90 @@
+using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Posyra.Framelet.Core;
+using Posyra.Framelet.Services;
+using SkiaSharp;
+
+namespace Posyra.Framelet.Proof;
+
+internal static class ClipboardChecks
+{
+    public static async Task RunAsync(Action<bool, string> check)
+    {
+        var now = DateTimeOffset.Now;
+        var list = new ClipList();
+        list.Configure(2, 32, TimeSpan.FromMinutes(3), now);
+        var first = Clip.Plain("first", now);
+        var second = Clip.Plain("second", now.AddSeconds(10));
+        list.Remember(first);
+        list.Remember(second);
+        list.Remember(first with { Time = now.AddSeconds(20) });
+        check(list.Items is [{ Text: "first" }, { Text: "second" }] && list.Bytes == 22, "duplicate copies promote in place and charge memory once");
+        check(!list.Remember(Clip.Plain(new string('a', 17))) && list.Items.Count == 2, "one oversized entry cannot evict the list");
+        list.Remember(Clip.Plain("longer text", now.AddSeconds(40)));
+        check(list.Bytes == 32 && list.Items.Count == 2 && list.Items[1] == (first with { Time = now.AddSeconds(20) }), "count and byte budgets evict the oldest entries");
+        list.Prune(now.AddMinutes(3).AddSeconds(25));
+        check(list.Items is [{ Text: "longer text" }], "retention expires individual entries");
+        check(Clip.Plain("#f75").Kind == ClipKind.Color && Clip.Plain("rgb(42, 71, 255)").Color == new SKColor(42,71,255) &&
+            Clip.Plain("#Q6AB3").Kind == ClipKind.Text, "HEX and RGB colors pin as swatches, ordinary notes remain text");
+        var note = Clip.Plain("line 1\n第二行\n\t🚋");
+        using var noteBitmap = note.Open(23);
+        using var swatch = Clip.Plain("#347abc").Open(23);
+        check(noteBitmap.Height > 100 && swatch.GetPixel(10, 10) == new SKColor(52,122,188), "multiline note rendering and swatch color are correct");
+        check(ClipPrivacy.IsExcludedFormat("org.nspasteboard.ConcealedType") && ClipPrivacy.IsExcludedFormat("application/x-kde-passwordManagerHint") &&
+            ClipPrivacy.IsExcludedFormat("ExcludeClipboardContentFromMonitorProcessing"), "platform history-exclusion and concealment hints are honored");
+        check(ClipPrivacy.LooksSensitive("651204") && ClipPrivacy.LooksSensitive("verification code for demo") &&
+            !ClipPrivacy.LooksSensitive("A short ordinary clipboard note") && !ClipPrivacy.LooksSensitive("#12AB46"), "heuristics exclude codes without losing plain text and swatches");
+        var window = new Window();
+        window.Show();
+        try
+        {
+            var clipboard = window.Clipboard ?? throw new InvalidOperationException("No isolated clipboard.");
+            var sequence = 1L;
+            var isExcluded = false;
+            var settings = new FrameletSettings();
+            await clipboard.SetTextAsync("Before startup");
+            await using var shelf = new ClipboardShelf(clipboard, settings, () => sequence, () => isExcluded);
+            shelf.Start();
+            await shelf.RefreshAsync();
+            check(shelf.History.Items.Count == 0, "startup does not collect preexisting clipboard data");
+            async Task CopyAsync(string text)
+            {
+                await clipboard.SetTextAsync(text);
+                sequence++;
+                await shelf.RefreshAsync();
+            }
+            await CopyAsync("First text");
+            await CopyAsync("#39B69C");
+            await CopyAsync("468201");
+            isExcluded = true;
+            await CopyAsync("Hidden by platform");
+            isExcluded = false;
+            check(shelf.History.Items is [{ Kind: ClipKind.Color }, { Text: "First text" }], "history observes text and colors, skips sensitive and excluded items");
+            shelf.SetPaused(true);
+            await CopyAsync("Copied while paused");
+            shelf.SetPaused(false);
+            await shelf.RefreshAsync();
+            check(shelf.History.Items.Count == 2 && (await shelf.LatestAsync(default))?.Text == "Copied while paused", "F3 reads the current clipboard independently of paused history");
+            var selected = shelf.History.Items.Last();
+            await shelf.WriteAsync(selected, default);
+            check(await clipboard.TryGetTextAsync() == "First text" && shelf.History.Items[0].Id == selected.Id, "history selection writes exactly the chosen text");
+            using var pixels = PixelChecks.Pattern(41, 33);
+            var picture = Clip.Picture(pixels);
+            await shelf.WriteAsync(picture, default);
+            var latest = await shelf.LatestAsync(default);
+            check(latest?.Id == picture.Id && shelf.History.Items[0].Kind == ClipKind.Image, "image pin and history share a lossless PNG round trip");
+            check((await shelf.LatestAsync(default))?.Id == picture.Id, "repeated F3 reads leave clipboard ownership intact");
+            settings.CanRememberImages = false;
+            shelf.Configure();
+            check(shelf.History.Items.All(c => c.Kind != ClipKind.Image), "disabling an entry type forgets its existing contents");
+            shelf.Clear();
+            await shelf.RefreshAsync();
+            check(shelf.History.Items.Count == 0 && shelf.History.Bytes == 0, "clear does not immediately recollect the old clipboard");
+            await CopyAsync("One final entry");
+            settings.IsClipboardEnabled = false;
+            shelf.Configure();
+            check(shelf.History.Items.Count == 0 && (await shelf.LatestAsync(default))?.Text == "One final entry", "turning off monitoring clears history without changing the current clipboard");
+        }
+        finally { window.Close(); }
+    }
+}

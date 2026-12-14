@@ -25,6 +25,7 @@ try
         Check(Dispatcher.UIThread.CheckAccess(), "isolated EveryWhere UI thread");
         PixelChecks.Run(Check);
         ShortcutChecks.Run(Check);
+        await ClipboardChecks.RunAsync(Check);
         Renders.Icon(output, Check);
         await host.DrainUIAsync();
         var version = typeof(FrameletMod).Assembly.GetName().Version?.ToString(3);
