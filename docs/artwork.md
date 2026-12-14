@@ -1,6 +1,6 @@
 # Framelet artwork
 
-The three original images below were generated with the built-in OpenAI image generation tool. The light and dark banners are promotional illustrations. The coastal railway scene is a synthetic test fixture. The other screenshots in `docs/images` come from the actual Avalonia controls in the isolated test host.
+The three original images below were generated with the built-in OpenAI image generation tool. The light and dark banners are promotional illustrations. The coastal railway scene is a synthetic test fixture. The other screenshots in `docs/images` and `docs/examples` come from the actual Avalonia controls in the isolated test host.
 
 ## Light banner · `docs/images/intro.png`
 

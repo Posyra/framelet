@@ -11,7 +11,7 @@ An independent EveryWhere mod by [Posyra](https://github.com/Posyra). Open Frame
 ## Clipboard history
 
 - While typing, press **Ctrl+Shift+V** or **⌘⇧V** on Mac. Search, use the arrow keys and press **Enter** to paste into the original field. If the target cannot be confirmed or the OS prevents automatic paste, the selected item stays on the clipboard for manual paste.
-- Press **Shift+F3** to choose a past item to pin. In the picker, **Shift+Enter** switches between paste and pin for one action. **Ctrl+C** or **⌘C** copies only.
+- Press **Shift+F3** to choose a past item to pin. Use **F4** to preview and **Ctrl/⌘+S** to favorite. Favorites expire with the original entry. In the picker, **Shift+Enter** switches between paste and pin for one action. **Ctrl+C** or **⌘C** copies only.
 - Recording keeps up to 50 items, 48 MiB or four hours in memory by default. Pause, delete, clear or disable history at any time. Sensitive-content filtering is imperfect. Pause recording before handling private information.
 
 ## Longer images and export

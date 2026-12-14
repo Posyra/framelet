@@ -58,7 +58,7 @@ A pin from a frozen selection opens in its original position at the same apparen
 
 Drag to move a pin, scroll to zoom or hold `Ctrl/⌘` while scrolling to adjust opacity. Double-click for a thumbnail by default. Keys `1` and `2` rotate, `3` and `4` flip, `0` resets, `L` locks, `T` toggles topmost and `P` enables click-through. Recover a click-through window in **Framelet → Pins**. Press `Space` to edit, `A` to ask, `C` to copy and `Esc` to close the menu or pin.
 
-Filter history by type, or search as you type. `Ctrl/⌘+1…9` picks a result directly, `Shift+Enter` reverses the paste/pin action once, `Ctrl/⌘+C` copies only and `Esc` clears the search or closes the list. Selecting Paste writes the chosen plain text or image to the system clipboard. If the original target can’t be confirmed, return to it and press `Ctrl/⌘+V`. Opening the list from the workspace has no external paste target.
+Filter history by type, or search as you type. Press `F4` to [preview an image, long note or color](docs/examples/look.png). Browse with `↑` `↓`. Star an entry with `Ctrl/⌘+S` and use the star filter to find it again. A favorite still expires and disappears when you delete or clear its entry. `Ctrl/⌘+1…9` picks a result directly, `Shift+Enter` reverses the paste/pin action once, `Ctrl/⌘+C` copies only and `Esc` clears the search or closes the list. Selecting Paste writes the chosen plain text or image to the system clipboard. If the original target can’t be confirmed, return to it and press `Ctrl/⌘+V`. Opening the list from the workspace has no external paste target.
 
 ### Ask EveryWhere
 

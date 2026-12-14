@@ -25,7 +25,10 @@ internal static class Renders
         foreach (var file in files)
             if (new FileInfo(Path.Combine(output, file)).Length < 10000) throw new InvalidDataException(file);
         foreach (var file in files) File.Copy(Path.Combine(output, file), Path.Combine(destination, file), true);
-        Console.WriteLine($"Refreshed {files.Length} example screenshots.");
+        var supplemental = Directory.CreateDirectory("docs/examples").FullName;
+        foreach (var file in new[] { "look.png", "look.zh-Hans.png" })
+            File.Copy(Path.Combine(output, file), Path.Combine(supplemental, file), true);
+        Console.WriteLine($"Refreshed {files.Length} gallery screenshots and 2 clipboard previews.");
     }
 
     public static void Icon(string output, Action<bool, string> check)
