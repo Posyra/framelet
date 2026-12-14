@@ -72,3 +72,9 @@ If a fix has landed on `main` and the version is still unpublished, use **Run wo
 ## Optional macOS shortcut check
 
 Run `./proof.sh --native-mac` from an interactive Mac session with F1, F2 and F3 available. This short test registers and releases the three real Carbon shortcuts, routes synthetic hotkey events only inside its own process, checks that a foreign ID is ignored and reacquires each key. It does not send keyboard input to other apps, sample the desktop or read the user’s clipboard. This check runs separately from the isolated suite so CI and routine test runs leave desktop shortcuts alone.
+
+The GitHub-hosted jobs also run `--native-desktop` in a fresh process. The Windows check uses an unshown Avalonia HWND and tests registration, conflicting grabs and cleanup. The Linux test runs in a separate Xvfb server and exercises XCB key grabs and XFixes change notifications, including repeat copies from one owner. On macOS this is the same Carbon test described above. The Linux check changes the virtual display’s selection owner, so run it only in the isolated server below.
+
+```sh
+xvfb-run -a env FRAMELET_TEST_XVFB=isolated ./proof.sh --native-desktop
+```

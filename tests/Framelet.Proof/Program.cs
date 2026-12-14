@@ -21,10 +21,11 @@ void Check(bool isOk, string name)
 
 try
 {
-    if (args.Contains("--native-mac"))
+    if (args.Contains("--native-mac") || args.Contains("--native-desktop"))
     {
-        MacShortcutChecks.Run(Check);
-        Console.WriteLine($"{checks} macOS checks, {failures} failures");
+        if (args.Contains("--native-mac")) MacShortcutChecks.Run(Check);
+        else DesktopChecks.Run(Check);
+        Console.WriteLine($"{checks} desktop checks, {failures} failures");
         return failures == 0 ? 0 : 1;
     }
     var version = typeof(FrameletMod).Assembly.GetName().Version?.ToString(3);

@@ -78,9 +78,14 @@ def run(host: Path, candidate: str | None) -> None:
     for key in list(env):
         if key.startswith('FRAMELET_') and key != 'FRAMELET_PROOF_PACKAGE':
             del env[key]
-    switches = ['--integration', '--bundle']
-    subprocess.run(['dotnet', PROOF / 'bin/Debug/net11.0/Framelet.Proof.dll', 'proof-out', *switches],
-                   env=env, check=True)
+    suite = ['dotnet', PROOF / 'bin/Debug/net11.0/Framelet.Proof.dll', 'proof-out']
+    subprocess.run([*suite, '--integration', '--bundle'], env=env, check=True)
+    # The platform checks run in a separate process, only on the disposable GitHub-hosted desktops.
+    if os.getenv('GITHUB_ACTIONS') == 'true' and os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted':
+        native = [*suite, '--native-desktop']
+        if sys.platform == 'linux':
+            native = ['xvfb-run', '-a', 'env', 'FRAMELET_TEST_XVFB=isolated', *native]
+        subprocess.run(native, env=env, check=True, timeout=45)
     verify_assets(folder, version, revision, candidate)
     print(f'Verified {package.name} on {runtime()} with EveryWhere {HOST_VERSION} (SHA-256 {candidate})')
     if 'GITHUB_OUTPUT' in os.environ:
