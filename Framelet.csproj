@@ -39,6 +39,7 @@
     </EverywhereModLocalization>
     <EmbeddedResource Update="I18N/Strings.resx" LogicalName="$(EverywhereI18NNamespace).Strings.resources" />
     <EmbeddedResource Include="Assets/Icon.svg" LogicalName="$(RootNamespace).Icon.svg" />
+    <EmbeddedResource Include="Assets/Workspace/*.svg" LogicalName="$(RootNamespace).Workspace.%(Filename).svg" />
     <Content Include="LICENSE;NOTICE" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="docs/images/*.png" TargetPath="docs/images/%(Filename)%(Extension)" />
     <Content Include="docs/mod/README*.md" TargetPath="%(Filename)%(Extension)" />

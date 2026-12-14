@@ -26,6 +26,7 @@ internal sealed record Swatch(IBrush Ink, IBrush Tint, IBrush Solid, IBrush Acti
 internal sealed partial class Kit
 {
     public bool IsDark { get; } = isDark;
+    public ThemeChoice SourceTheme { get; init; }
     public Motion Motion { get; } = new(motion);
     public Swatch Main { get; } = Swatch.From(palette, isDark);
     public Swatch Sky { get; } = Swatch.From(PaletteChoice.Sky, isDark);
@@ -49,7 +50,7 @@ internal sealed partial class Kit
     public IBrush Scrim { get; } = Brush(isDark ? "#A5091528" : "#8417263C");
     public IBrush Glass { get; } = Brush(isDark ? "#F5233247" : "#F8FCFEFF");
 
-    public bool Matches(FrameletSettings settings) => IsDark == Dark(settings) && palette == settings.Palette && motion == settings.Motion;
+    public bool Matches(FrameletSettings settings) => SourceTheme == settings.Theme && IsDark == Dark(settings) && palette == settings.Palette && motion == settings.Motion;
 
     public static LinearGradientBrush Wash(IBrush from, IBrush to) => new()
     {

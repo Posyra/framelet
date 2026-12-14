@@ -51,6 +51,12 @@ internal sealed class Motion(MotionChoice preference)
         };
     }
 
+    public void Outline(Border border)
+    {
+        if (Mode != MotionChoice.Off)
+            border.Transitions = [new BrushTransition { Property = Border.BorderBrushProperty, Duration = Ms(145), Easing = Ease }];
+    }
+
     public void Fade(Control element, int duration = 105)
     {
         if (Mode != MotionChoice.Off)

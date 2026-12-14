@@ -28,13 +28,19 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
 
     private readonly FrameletSession _session;
     private readonly Action _settings;
-    private readonly StackPanel _root = Col(18);
+    private readonly StackPanel _root = Col(16);
     private readonly ScrollViewer _scroll;
     private readonly Border _body = new();
     private readonly WrapPanel _tabs = new();
-    private readonly List<Bitmap> _previews = [];
+    private readonly Dictionary<string, Bitmap> _previews = [];
+    private readonly HashSet<string> _visibleImages = [];
+    private readonly Dictionary<Section, Button> _tabButtons = [];
+    private readonly Border _tabStrip = new();
+    private string? _commandKey;
+    private int _pinCount = -1;
     private readonly List<string> _selected = [];
-    private readonly List<Control> _tiles = [];
+    private readonly Grid _navigation;
+    private readonly Border _appearance = new();
     private readonly Border _commands = new();
     private Kit _k;
     private Section _section;
@@ -50,10 +56,11 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         RouteKey = route;
         _session = session;
         _settings = openSettings;
+        _navigation = Columns("*,Auto", 8, _tabStrip, _appearance);
         _k = Kit.For(session.Settings);
         _scroll = Scroll(_root);
         Child = _scroll;
-        _root.Margin = new Thickness(21, 20, 21, 25);
+        _root.Margin = new Thickness(23, 22, 23, 26);
         _root.MaxWidth = 1450;
         AttachedToVisualTree += Attached;
         DetachedFromVisualTree += Detached;
@@ -89,18 +96,35 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
     {
         if (!_isAttached || _isDisposed) return;
         _k = Kit.For(_session.Settings);
-        Background = _k.Ground;
+        Background = Wash(_k.Ground, _k.IsDark ? Brush("#152030") : Brush("#F4F9F8"));
         _root.Children.Clear();
+        _tabButtons.Clear();
+        _commandKey = null;
         var options = _k.Button(Glyph.Adjustments, null, Of("模组选项", "Mod preferences"), _settings, Tone.Soft, 36, 19).Named("Settings");
         var open = _k.Button(Glyph.FolderOpen, Of("打开图片", "Open image"), Of("从文件导入并编辑", "Annotate an image file"), () =>
         {
             if (TopLevel.GetTopLevel(this) is Window owner) _session.OpenFile(owner);
         }, Tone.Soft, 36).Named("Import");
-        var title = Row(11, Brand.Mark(41), Col(2, _k.Text(Title, 24, _k.Ink, FontWeight.SemiBold),
-            _k.Text("Framelet  /  EveryWhere", 11.5, _k.Muted, FontWeight.Medium)));
+        var brand = _k.Text(Of("Framelet  ·  EveryWhere", "EveryWhere  ·  Workspace"), 11.5, _k.Muted, FontWeight.Medium);
+        var title = Columns("Auto,*", 12, Brand.Mark(43), Col(3, _k.Text(Title, 23.5, _k.Ink, FontWeight.SemiBold), brand));
+        open.CornerRadius = options.CornerRadius = new CornerRadius(11);
+        open.BorderThickness = options.BorderThickness = new Thickness(1);
+        open.BorderBrush = options.BorderBrush = _k.Line;
         var heading = Columns("*,Auto,Auto", 8, title, open, options);
-        _root.Children.AddRange([heading, _commands, _tabs, _body]);
+        _tabStrip.CornerRadius = new CornerRadius(13);
+        _tabStrip.Background = _k.Paper;
+        _tabStrip.BorderThickness = new Thickness(1);
+        _tabStrip.BorderBrush = _k.Line;
+        _tabStrip.Child = _tabs;
+        _tabStrip.HorizontalAlignment = HorizontalAlignment.Left;
+        _tabStrip.Padding = new Thickness(3);
+        _appearance.Child = Appearance();
+        _root.Children.AddRange([heading, _commands, _navigation, _body]);
         Refresh();
+        _k.Motion.Enter(heading, y: -4, duration: 215);
+        _k.Motion.Enter(_commands, y: 8, delay: 20, duration: 275);
+        _k.Motion.Enter(_navigation, y: 7, delay: 48, duration: 275);
+        _k.Motion.Enter(_body, y: 9, delay: 70, duration: 290);
     }
 
     private void Queue()
@@ -118,59 +142,112 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
     private void Resize(object? sender, SizeChangedEventArgs args)
     {
         if (_isDisposed || !_isAttached || !args.WidthChanged) return;
-        if (_isStacked != (Bounds.Width < 710) || _columns != ColumnCount) Queue();
-        else SizeTiles();
+        _appearance.IsVisible = Bounds.Width >= 682;
+        if (_isStacked != (Bounds.Width < 790) || _columns != ColumnCount) Queue();
     }
 
     private int ColumnCount => Math.Clamp((int)((Bounds.Width - 35) / 268), 1, 4);
 
-    private void SizeTiles()
+    private Control Appearance()
     {
-        var width = Math.Max(210, Math.Floor((Math.Min(1450, Bounds.Width - 52) + 1) / Math.Max(1, _columns)) - 12);
-        foreach (var tile in _tiles) tile.Width = width;
+        var options = _session.Settings;
+        var row = Row(3);
+        foreach (var value in Enum.GetValues<PaletteChoice>())
+        {
+            var (name, hex) = value switch
+            {
+                PaletteChoice.Sky => (Of("晴空蓝", "Morning sky"), "#71BDF0"),
+                PaletteChoice.Iris => (Of("鸢尾紫", "Soft iris"), "#A898F0"),
+                PaletteChoice.Peach => (Of("蜜桃粉", "Peach blossom"), "#F793A6"),
+                _ => (Of("薄荷青", "Fresh mint"), "#55D3B3")
+            };
+            var dot = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), Background = Brush(hex) }.Center();
+            if (options.Palette == value) dot.Child = _k.Icon(Glyph.Check, 12, Brush("#172B46"));
+            var button = _k.Surface(dot, name, () => options.Palette = value).Named("Palette." + value);
+            button.BorderBrush = options.Palette == value ? _k.Accent : Brushes.Transparent;
+            button.BorderThickness = new Thickness(1.25);
+            button.Width = button.Height = 25;
+            button.CornerRadius = new CornerRadius(13);
+            ToolTip.SetTip(button, name);
+            row.Children.Add(button);
+        }
+        var (icon, tip) = options.Theme switch
+        {
+            ThemeChoice.Dark => (Glyph.Moon, Of("深色 · 切换为跟随系统", "Dark · Follow system")),
+            ThemeChoice.Light => (Glyph.Sun, Of("浅色 · 切换为深色", "Light · Use dark theme")),
+            _ => (Glyph.SunMoon, Of("跟随宿主 · 切换为浅色", "Follow EveryWhere · Use light theme"))
+        };
+        row.Children.Add(_k.Divider(true));
+        row.Children.Add(_k.Button(icon, null, tip, () => options.Theme = options.Theme switch
+        {
+            ThemeChoice.Light => ThemeChoice.Dark, ThemeChoice.Dark => ThemeChoice.System, _ => ThemeChoice.Light
+        }, height: 30, iconSize: 16).Named("CycleTheme"));
+        return row.Center();
     }
 
     private void Refresh()
     {
-        _isStacked = Bounds.Width < 710;
+        _appearance.IsVisible = Bounds.Width >= 682;
+        var stack = Bounds.Width < 790;
+        var rebuildTabs = _isStacked != stack || _tabButtons.Count == 0 || _pinCount != _session.Board.Pins.Count;
+        _isStacked = stack;
         _columns = ColumnCount;
-        _commands.Child = Commands();
-        _tabs.Children.Clear();
-        foreach (var section in Enum.GetValues<Section>())
+        var commandKey = $"{stack}/{_session.CanRepeat}/{_session.Recent.HasStorageError}/" +
+            string.Join('|', _session.Keys.Bindings.Values.Select(b => $"{b.Command}/{b.Label}/{b.State}"));
+        if (_commandKey != commandKey)
         {
-            var (icon, name) = section switch
-            {
-                Section.Recent => (Glyph.History, Of("最近截图", "Recents")),
-                Section.Pins => (Glyph.Pinned, Of("贴图", "Pins") + $"  {_session.Board.Pins.Count}"),
-                Section.Clipboard => (Glyph.ClipboardList, Of("剪贴板", "Clipboard")),
-                _ => (Glyph.Keyboard, Of("快捷键", "Shortcuts"))
-            };
-            var tab = _k.Button(icon, name, name, () => Switch(section), section == _section ? Tone.Accent : Tone.Plain, 33, 16).Named("Page." + section);
-            tab.Margin = new Thickness(0, 0, 5, 3);
-            _tabs.Children.Add(tab);
+            _commandKey = commandKey;
+            _commands.Child = Commands();
         }
+        if (rebuildTabs)
+        {
+            _pinCount = _session.Board.Pins.Count;
+            _tabs.Children.Clear();
+            _tabButtons.Clear();
+            foreach (var section in Enum.GetValues<Section>())
+            {
+                var (icon, name) = section switch
+                {
+                    Section.Recent => (Glyph.History, Of("最近截图", "Recents")),
+                    Section.Pins => (Glyph.Pinned, Of("贴图", "Pins") + $"  {_pinCount}"),
+                    Section.Clipboard => (Glyph.ClipboardList, Of("剪贴板", "Clipboard")),
+                    _ => (Glyph.Keyboard, Of("快捷键", "Shortcuts"))
+                };
+                var tab = _k.Button(icon, name, name, () => Switch(section), section == _section ? Tone.Accent : Tone.Plain, 33, 16).Named("Page." + section);
+                tab.CornerRadius = new CornerRadius(10);
+                tab.Padding = new Thickness(stack ? 8 : 13, 0);
+                tab.Margin = new Thickness(1, 0);
+                _tabs.Children.Add(tab);
+                _tabButtons.Add(section, tab);
+            }
+        }
+        foreach (var (key, button) in _tabButtons) _k.SetTone(button, key == _section ? Tone.Accent : Tone.Plain);
         _body.Child = null;
-        ReleaseImages();
+        _visibleImages.Clear();
         _body.Child = _section switch
         {
             Section.Pins => Pins(), Section.Clipboard => ClipboardPage(), Section.Keys => Keys(), _ => Recents()
         };
-        SizeTiles();
+        foreach (var id in _previews.Keys.Where(id => !_visibleImages.Contains(id)).ToArray())
+            if (_previews.Remove(id, out var released)) released.Dispose();
     }
 
     private void Switch(Section section)
     {
+        if (section == _section) return;
+        var direction = section > _section ? 1 : -1;
         _section = section;
         _confirmPins = _confirmClear = false;
         _selected.Clear();
         Refresh();
+        _k.Motion.Enter(_body, y: 0, x: direction * 11, duration: 215);
     }
 
     private Control Commands()
     {
-        var grab = Launch(Command.Capture, Glyph.Crop, Of("截图标注", "Capture"), Of("框选、标注与保存", "Select, mark up and save"), true);
-        var ask = Launch(Command.Ask, Glyph.Sparkles, Of("截图提问", "Ask EveryWhere"), Of("读图、翻译或提取文字", "Explain, translate or read text"));
-        var pin = Launch(Command.Pin, Glyph.Pin, Of("快捷贴图", "Pin clipboard"), Of("贴出最新图片、文字或颜色", "Latest image, note or color"));
+        var grab = Launch(Command.Capture, _k.Main, Of("截图标注", "Capture"), Of("框选、标注和保存", "Select and annotate"));
+        var ask = Launch(Command.Ask, _k.Iris, Of("截图提问", "Ask EveryWhere"), Of("读图、提取文字和翻译", "Explain or translate"));
+        var pin = Launch(Command.Pin, _k.Sky, Of("快捷贴图", "Pin clipboard"), Of("贴出最新图片、文字或颜色", "Image, text or color"));
         var cards = _isStacked ? Rows("Auto,Auto,Auto", 7, grab, ask, pin) : Columns("*,*,*", 12, grab, ask, pin);
         var row = new WrapPanel();
         void Mode(string key, Glyph icon, string label, Action action, bool enabled = true)
@@ -189,7 +266,8 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         Mode("Countdown", Glyph.Clock, Of("延时 3 秒", "3 s timer"), () => _session.Capture(_session.Settings.Capture, true, delay: 3));
         Mode("Repeat", Glyph.Refresh, Of("重截上次区域", "Repeat area"), () => _session.Execute(Command.Repeat, true), _session.CanRepeat);
         Mode("Annotate", Glyph.PhotoEdit, Of("编辑剪贴板", "Edit clipboard"), _session.EditClipboard);
-        var content = Col(11, cards, _k.Card(row, 13, 4));
+        row.HorizontalAlignment = HorizontalAlignment.Center;
+        var content = Col(11, cards, _k.Card(row, 14, 5));
         if (_session.Keys.Bindings.Values.Any(k => k.HasProblem || k.State == BindingState.Fallback))
         {
             var details = Of("有快捷键需要处理，点击查看分配状态", "A shortcut needs attention. Review bindings");
@@ -200,26 +278,42 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         return content;
     }
 
-    private Button Launch(Command command, Glyph icon, string title, string subtitle, bool primary = false)
+    private Button Launch(Command command, Swatch colors, string title, string subtitle)
     {
         var active = _session.Keys.Bindings.GetValueOrDefault(command);
-        var key = _k.Keycap(active.Label ?? "—", true);
-        var text = primary ? _k.OnSolid : _k.Ink;
-        var symbol = _k.Icon(icon, _isStacked ? 21 : 23, primary ? _k.OnSolid : _k.Accent);
-        var name = _k.Text(title, 16, text, FontWeight.SemiBold);
-        var hint = _k.Text(subtitle, 12, primary ? _k.OnSolid : _k.Muted);
-        hint.Opacity = .88;
-        var body = _isStacked ? (Control)Columns("Auto,*,Auto", 10, symbol, name, key) : Col(13, Columns("*,Auto", 0, Row(0, symbol), key), Col(5, name, hint));
-        var button = _k.Surface(body, title, () => _session.Execute(command, true), primary ? Tone.Solid : Tone.Plain).Named("Launch." + command);
-        button.Padding = new Thickness(16, _isStacked ? 10 : 15);
-        button.CornerRadius = new CornerRadius(15);
-        if (!primary)
+        var label = active.Label ?? "—";
+        var key = _k.Keycap(label);
+        key.Background = _k.IsDark ? Brush("#55384158") : colors.Tint;
+        key.BorderBrush = _k.IsDark ? Brush("#36FFFFFF") : Brush("#150F6583");
+        key.CornerRadius = new CornerRadius(7);
+        key.HorizontalAlignment = HorizontalAlignment.Left;
+        key.MaxWidth = _isStacked ? 112 : 135;
+        if (key.Child is TextBlock text) text.Foreground = colors.Ink;
+        ToolTip.SetTip(key, label);
+        var name = _k.Text(title, _isStacked ? 15 : 17, _k.Ink, FontWeight.SemiBold);
+        var hint = _k.Text(subtitle, 12, _k.Muted, FontWeight.Normal, wrap: true);
+        hint.MaxLines = 2;
+        var picture = Brand.Illustration(command.ToString(), _isStacked ? 52 : 100).Named("Art." + command);
+        var shape = new Panel();
+        var button = _k.Surface(shape, title, () => _session.Execute(command, true)).Named("Launch." + command);
+        button.Classes.Add("framelet-lift");
+        var fill = Wash(_k.IsDark ? _k.Paper : _k.Glass, colors.Tint);
+        var textArea = _isStacked ? Col(3, name, hint) : Col(13, key, Col(5, name, hint));
+        textArea.VerticalAlignment = VerticalAlignment.Center;
+        var content = _isStacked ? Columns("Auto,*,Auto", 12, picture, textArea, key) : Columns("*,Auto", 4, textArea, picture);
+        content.Margin = _isStacked ? new Thickness(12, 7, 14, 7) : new Thickness(17, 14, 12, 14);
+        var wash = new Border { Background = fill, CornerRadius = new CornerRadius(17), Child = content, ClipToBounds = true };
+        var frame = new Border { BorderThickness = new Thickness(1.25), BorderBrush = _k.IsDark ? colors.Tint : _k.Line, CornerRadius = new CornerRadius(17), IsHitTestVisible = false };
+        shape.Children.AddRange([wash, frame]);
+        button.CornerRadius = new CornerRadius(17);
+        _k.Motion.Outline(frame);
+        button.PointerEntered += (_, _) => frame.BorderBrush = colors.Solid;
+        button.PointerExited += (_, _) => frame.BorderBrush = _k.IsDark ? colors.Tint : _k.Line;
+        button.SizeChanged += (_, e) =>
         {
-            button.BorderThickness = new Thickness(1);
-            button.BorderBrush = _k.Line;
-            button.Background = _k.Paper;
-            button.PointerExited += (_, _) => button.Background = _k.Paper;
-        }
+            if (!_isStacked) picture.Width = Math.Clamp((e.NewSize.Width - 165) * .72, 61, 108);
+            picture.Height = picture.Width * 112 / 136;
+        };
         return button;
     }
 
@@ -304,7 +398,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         }, _confirmClear ? Tone.Warning : Tone.Plain, 28, 15);
         var content = Col(11, Columns("*,Auto", 8, caption, clear));
         if (_selected.Count != 0) content.Children.Add(CombineBar(items));
-        var tiles = new WrapPanel();
+        var tiles = Tiles();
         foreach (var entry in items.Take(_visibleCount))
         {
             var order = _selected.IndexOf(entry.Id);
@@ -312,7 +406,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
             {
                 if (!_selected.Remove(entry.Id) && _selected.Count < 20) _selected.Add(entry.Id);
                 Refresh();
-            }, order >= 0 ? Tone.Accent : Tone.Soft, 26, 15).Named("Choose." + _tiles.Count);
+            }, order >= 0 ? Tone.Accent : Tone.Soft, 26, 15).Named("Choose." + tiles.Children.Count);
             tick.HorizontalAlignment = HorizontalAlignment.Left;
             tick.VerticalAlignment = VerticalAlignment.Top;
             tick.Margin = new Thickness(7);
@@ -326,8 +420,14 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
                 Small(Glyph.PhotoEdit, Of("标注", "Annotate"), () => _session.Use(entry, PinAction.Edit)),
                 Small(Glyph.Sparkles, Of("提问", "Ask"), () => _session.Use(entry, PinAction.Ask), Tone.Accent));
             var actions = Columns("*,Auto", 4, commands, Small(Glyph.Trash, Of("移除", "Remove"), () => _session.Recent.History.Forget(entry.Id)));
-            var card = _k.Card(Col(9, image, line.Margin(3), actions), 14, 9);
-            if (order >= 0) card.BorderBrush = _k.Accent;
+            var card = _k.Card(Col(8, image, line.Margin(3), actions), 15, 9);
+            if (order >= 0) { card.BorderBrush = _k.Accent; card.Background = _k.Tint; }
+            else
+            {
+                _k.Motion.Outline(card);
+                card.PointerEntered += (_, _) => card.BorderBrush = _k.Accent;
+                card.PointerExited += (_, _) => card.BorderBrush = _k.Line;
+            }
             AddTile(tiles, card);
         }
         content.Children.Add(tiles);
@@ -371,7 +471,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
             _confirmPins = !_confirmPins;
             Queue();
         }, _confirmPins ? Tone.Warning : Tone.Soft);
-        var tiles = new WrapPanel();
+        var tiles = Tiles();
         foreach (var pin in board.Pins)
         {
             var restore = pin.IsThrough || !pin.IsVisible;
@@ -389,11 +489,20 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         return Col(12, Row(7, toggle, clear), tiles);
     }
 
-    private void AddTile(WrapPanel tiles, Control card)
+    private Grid Tiles() => new Grid
     {
-        card.Margin = new Thickness(0, 0, 12, 12);
+        ColumnDefinitions = new ColumnDefinitions(string.Join(',', Enumerable.Repeat("*", _columns))),
+        RowSpacing = 12, ColumnSpacing = 12
+    }.Named("Tiles");
+
+    private void AddTile(Grid tiles, Control card)
+    {
+        var index = tiles.Children.Count;
+        var column = index % _columns;
+        if (column == 0) tiles.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        Grid.SetColumn(card, column);
+        Grid.SetRow(card, index / _columns);
         tiles.Children.Add(card);
-        _tiles.Add(card);
     }
 
     private Border Visual(Clip entry, double height, double? width = null)
@@ -402,10 +511,14 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         if (width is { } fixedWidth) panel.Width = fixedWidth;
         if (entry.Thumbnail is { } bytes)
         {
-            using var stream = new MemoryStream(bytes, false);
-            var thumbnail = new Bitmap(stream);
-            _previews.Add(thumbnail);
-            panel.Child = new Image { Source = thumbnail, Stretch = Stretch.Uniform };
+            _visibleImages.Add(entry.Id);
+            if (!_previews.TryGetValue(entry.Id, out var thumbnail))
+            {
+                using var stream = new MemoryStream(bytes, false);
+                thumbnail = new Bitmap(stream);
+                _previews.Add(entry.Id, thumbnail);
+            }
+            panel.Child = new Image { Source = thumbnail, Stretch = Stretch.Uniform }.Named("HubPreview");
         }
         else if (entry.Kind == ClipKind.Color) panel.Background = Brush(entry.Color);
         else panel.Child = _k.Icon(Glyph.ClipboardText, 20, _k.Muted);
@@ -417,15 +530,23 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         var caption = _k.Text(hint, 13, _k.Muted, wrap: true);
         caption.MaxWidth = 410;
         caption.TextAlignment = TextAlignment.Center;
-        return _k.Card(Col(11, _k.Icon(icon, 33, _k.Accent).Center(), _k.Text(title, 16, _k.Ink, FontWeight.SemiBold).Center(), caption.Center()).Margin(10, 26));
+        var art = icon == Glyph.PhotoScan ? (Control)Brand.Illustration("Capture", 104) : icon == Glyph.Pin ? Brand.Illustration("Pin", 96) : _k.Icon(icon, 36, _k.Accent);
+        var stack = Col(10, art.Center(), _k.Text(title, 16, _k.Ink, FontWeight.SemiBold).Center(), caption.Center());
+        if (icon == Glyph.PhotoScan || icon == Glyph.Pin)
+        {
+            var label = icon == Glyph.PhotoScan ? Of("开始截图", "Start a capture") : Of("贴出剪贴板", "Pin clipboard");
+            stack.Children.Add(_k.Button(icon == Glyph.PhotoScan ? Glyph.Screenshot : Glyph.Pin, label, label,
+                () => _session.Execute(icon == Glyph.PhotoScan ? Command.Capture : Command.Pin, true), Tone.Solid, 36).Center().Margin(0, 6));
+        }
+        return _k.Card(stack.Margin(10, 22), 18, 12);
     }
 
     private Button Small(Glyph icon, string name, Action action, Tone tone = Tone.Plain) => _k.Button(icon, null, name, action, tone, 30, 16);
 
     private void ReleaseImages()
     {
-        _tiles.Clear();
-        foreach (var bitmap in _previews) bitmap.Dispose();
+        _visibleImages.Clear();
+        foreach (var bitmap in _previews.Values) bitmap.Dispose();
         _previews.Clear();
     }
 

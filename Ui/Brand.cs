@@ -10,6 +10,7 @@ namespace Posyra.Framelet.Ui;
 internal static class Brand
 {
     private static SvgImage? _picture;
+    private static readonly Dictionary<string, SvgImage> Artwork = [];
 
     public static Image Mark(double size)
     {
@@ -25,9 +26,26 @@ internal static class Brand
         return image;
     }
 
+    public static Image Illustration(string name, double width)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        if (!Artwork.TryGetValue(name, out var picture))
+        {
+            using var stream = typeof(FrameletMod).Assembly.GetManifestResourceStream($"Posyra.Framelet.Workspace.{name}.svg")
+                ?? throw new InvalidOperationException("Missing workspace illustration.");
+            picture = new SvgImage { Source = SvgSource.LoadFromStream(stream) };
+            Artwork.Add(name, picture);
+        }
+        var image = new Image { Source = picture, Width = width, Height = width * 112 / 136, Stretch = Stretch.Uniform, IsHitTestVisible = false };
+        AutomationProperties.SetAccessibilityView(image, AccessibilityView.Raw);
+        return image;
+    }
+
     public static void Release()
     {
         _picture?.Source?.Dispose();
         _picture = null;
+        foreach (var svg in Artwork.Values) svg.Source?.Dispose();
+        Artwork.Clear();
     }
 }

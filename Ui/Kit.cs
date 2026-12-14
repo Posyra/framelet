@@ -25,7 +25,7 @@ internal sealed partial class Kit(bool isDark, PaletteChoice palette, MotionChoi
 
     private static bool Dark(FrameletSettings settings) => settings.Theme == ThemeChoice.Dark ||
         settings.Theme == ThemeChoice.System && Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
-    public static Kit For(FrameletSettings settings) => new(Dark(settings), settings.Palette, settings.Motion);
+    public static Kit For(FrameletSettings settings) => new(Dark(settings), settings.Palette, settings.Motion) { SourceTheme = settings.Theme };
     public static IBrush Brush(string hex) => new ImmutableSolidColorBrush(Color.Parse(hex));
     public static IBrush Brush(SkiaSharp.SKColor color) => new ImmutableSolidColorBrush(Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue));
 

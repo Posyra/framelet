@@ -37,6 +37,7 @@ try
     await ModTestHost.RunAsync(async host =>
     {
         Check(Dispatcher.UIThread.CheckAccess(), "isolated EveryWhere UI thread");
+        if (args.Contains("--hub")) { await HubChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--editor")) { await EditorChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--picker")) { await PickerChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--vision")) { await VisionChecks.RunAsync(host, Check); return; }

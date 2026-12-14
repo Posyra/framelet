@@ -82,11 +82,22 @@ internal static class HubChecks
                 {
                     await SettleAsync(host, window);
                     var suffix = chinese ? ".zh-Hans" : "";
+                    await Task.Delay(440);
+                    await SettleAsync(host, window);
                     Renders.Save(page, output, "home" + suffix);
                     check(Find<Button>(page, "Launch.Capture").Bounds.Width > 265 && Find<Button>(page, "Choose.5").IsEffectivelyVisible,
                         "launch page presents real capture actions and six thumbnails");
+                    var launch = Find<Button>(page, "Launch.Capture");
+                    var tiles = Find<Grid>(page, "Tiles");
+                    var edge = tiles.Children[2].TranslatePoint(new Point(tiles.Children[2].Bounds.Width, 0), page);
+                    var last = Find<Button>(page, "Launch.Pin");
+                    check(edge is { } right && Math.Abs(right.X - last.TranslatePoint(new Point(last.Bounds.Width, 0), page)!.Value.X) <= 1 &&
+                        Find<Image>(page, "Art.Ask").Bounds.Width > 70, "workspace illustrations render and the gallery aligns with the action grid");
+                    var before = Find<Image>(page, "HubPreview").Source;
                     Click(window, Find<Button>(page, "Choose.0"));
                     await SettleAsync(host, window);
+                    check(ReferenceEquals(launch, Find<Button>(page, "Launch.Capture")) && ReferenceEquals(before, Find<Image>(page, "HubPreview").Source),
+                        "join selection retains launcher controls and decoded thumbnails");
                     Click(window, Find<Button>(page, "Choose.1"));
                     await SettleAsync(host, window);
                     check(page.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == Of("已选 2 张", "2 selected")), "manual join bar reflects selection order");
@@ -95,9 +106,21 @@ internal static class HubChecks
                     {
                         Click(window, Find<Button>(page, "Page." + tab));
                         await SettleAsync(host, window);
+                        await Task.Delay(225);
                         Renders.Save(page, output, "hub-" + tab.ToLowerInvariant() + suffix);
                     }
+                    Click(window, Find<Button>(page, "Palette.Peach"));
+                    await SettleAsync(host, window);
+                    check(settings.Palette == PaletteChoice.Peach && !ReferenceEquals(launch, Find<Button>(page, "Launch.Capture")),
+                        "quick palette control applies preferences to the current workspace");
+                    var firstTheme = settings.Theme;
+                    Click(window, Find<Button>(page, "CycleTheme"));
+                    await SettleAsync(host, window);
+                    check(settings.Theme != firstTheme, "the day, night and host-theme switch updates live preferences");
+                    settings.Theme = firstTheme;
+                    settings.Palette = PaletteChoice.Mint;
                     window.Width = 472;
+                    await Task.Delay(465);
                     await SettleAsync(host, window);
                     Renders.Save(page, output, "home-narrow" + suffix);
                     var first = Find<Button>(page, "Launch.Capture");
