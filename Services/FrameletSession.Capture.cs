@@ -55,7 +55,7 @@ internal sealed partial class FrameletSession
     private async Task CountdownAsync(int seconds, CancellationTokenSource scope)
     {
         if (seconds <= 0) return;
-        var timer = new Feedback(Settings, _windows, Label(seconds), false, scope.Cancel);
+        var timer = new Feedback(Settings, _windows, Label(seconds), false, scope.Cancel, Pointer());
         try
         {
             timer.Show();

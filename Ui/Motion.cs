@@ -63,6 +63,18 @@ internal sealed class Motion(MotionChoice preference)
             element.Transitions = [new DoubleTransition { Property = Visual.OpacityProperty, Duration = Ms(duration), Easing = Ease }];
     }
 
+    public void Leave(Control element)
+    {
+        if (Mode == MotionChoice.Off) { element.Opacity = 0; return; }
+        element.Transitions = [new DoubleTransition { Property = Visual.OpacityProperty, Duration = Ms(120), Easing = Ease }];
+        if (Mode == MotionChoice.Full)
+        {
+            element.Transitions.Add(new TransformOperationsTransition { Property = Visual.RenderTransformProperty, Duration = Ms(135), Easing = Ease });
+            element.RenderTransform = Transform(0, -3, .978);
+        }
+        element.Opacity = 0;
+    }
+
     // A presentation container owns the transition. Its child buttons keep their own
     // hit targets, keyboard focus and independent pointer/press feedback throughout.
     public void Enter(Control surface, double y = 6, double x = 0, double scale = 1, int delay = 0, int duration = 210)

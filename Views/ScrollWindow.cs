@@ -26,6 +26,8 @@ internal sealed class ScrollWindow : Window
     private readonly Kit _k;
     private readonly TextBlock _summary, _guide;
     private readonly Button _pause;
+    private readonly Border _dot;
+    private readonly int _limit;
     private readonly TimeSpan _interval;
     private readonly bool _overlaps;
     private bool _isPaused, _isFinishing, _isClosed;
@@ -36,7 +38,8 @@ internal sealed class ScrollWindow : Window
     {
         _sampling = CancellationTokenSource.CreateLinkedTokenSource(token);
         _sampling.CancelAfter(TimeSpan.FromMinutes(4));
-        _join = new ScrollJoiner(first, settings.MaxScrollFrames);
+        _limit = settings.MaxScrollFrames;
+        _join = new ScrollJoiner(first, _limit);
         _grab = grab;
         _interval = TimeSpan.FromMilliseconds(settings.ScrollInterval);
         _k = Kit.For(settings);
@@ -71,12 +74,17 @@ internal sealed class ScrollWindow : Window
         _pause = _k.Button(Glyph.PlayerPause, null, Of("暂停或继续", "Pause or resume"), TogglePause, Tone.Soft, 32).Named("PauseScroll");
         var finish = _k.Button(Glyph.Check, Of("完成", "Finish"), Of("编辑长截图", "Edit stitched image"), () => Stop(true), Tone.Solid, 32).Named("FinishScroll");
         var cancel = _k.Button(Glyph.X, null, Of("取消", "Discard"), () => Stop(false), height: 32).Named("CancelScroll");
-        var label = Col(4, _summary, _guide).CenterLeft();
-        Content = _k.Card(Columns("Auto,*,Auto,Auto,Auto", 7, Brand.Mark(30).Center(), label, _pause, finish, cancel), 15, 10).Named("ScrollStatus");
+        _dot = new Border { Background = _k.Solid, Width = 8, Height = 8, CornerRadius = new CornerRadius(5) }.Center().Named("ScrollIndicator");
+        var label = Col(4, Columns("Auto,*", 6, _dot, _summary), _guide).CenterLeft();
+        var art = new Border { Child = _k.Icon(Glyph.ArrowsUpDown, 21, _k.Accent), Width = 38, Height = 40,
+            Background = _k.Tint, CornerRadius = new CornerRadius(12), VerticalAlignment = VerticalAlignment.Center };
+        var bar = _k.Card(Columns("Auto,*,Auto,Auto,Auto", 8, art, label, _pause, finish, cancel), 17, 11, _k.Glass).Named("ScrollStatus");
+        Content = bar;
         State(Of("在选区内缓慢向下滚动", "Scroll down slowly in the selected area"));
         Opened += (_, _) =>
         {
             helper.SetWindowProperties(this, WindowInputMode.NonActivating, layer: WindowLayer.Overlay);
+            _k.Motion.Enter(bar, y: 5, scale: .985, duration: 155);
             _worker = SampleAsync();
         };
         Closed += (_, _) =>
@@ -103,7 +111,9 @@ internal sealed class ScrollWindow : Window
 
     private void State(string text)
     {
-        _summary.Text = Of($"长截图  ·  {_join.Count} 帧  ·  {_join.Width} × {_join.Height}", $"Scroll  ·  {_join.Count} frames  ·  {_join.Width} × {_join.Height}");
+        _summary.Text = Of($"长截图   {_join.Count}/{_limit}   ·   {_join.Width} × {_join.Height}", $"Scroll   {_join.Count}/{_limit}   ·   {_join.Width} × {_join.Height}");
+        _dot.Background = _isPaused ? _k.Peach.Solid : _k.Solid;
+        if (_guide.Text != text && IsVisible) _k.Motion.Enter(_guide, y: 2, duration: 135);
         _guide.Text = text;
     }
 
@@ -139,9 +149,10 @@ internal sealed class ScrollWindow : Window
                         case JoinState.Uncertain: State(Of("重叠不足，请向上回滚一小段", "Not enough overlap. Scroll back slightly.")); break;
                         case JoinState.Resized:
                         case JoinState.Limit:
-                            State(Of("已达上限 · 点击完成或取消", "Limit reached · Finish or cancel"));
                             _pause.IsEnabled = false;
                             _isPaused = true;
+                            State(result == JoinState.Resized ? Of("选区尺寸已变化，请完成或取消", "Area changed. Finish or cancel.") :
+                                Of("已达上限 · 点击完成或取消", "Limit reached · Finish or cancel"));
                             break;
                     }
                 }

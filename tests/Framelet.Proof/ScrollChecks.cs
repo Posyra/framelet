@@ -24,6 +24,18 @@ internal static class ScrollChecks
         var clipped = Region.ToSource(desktop, image, new PixelRect(-10, -140, 100, 70));
         check(clipped == new Box(3820, 0, 20, 120), "window hints are clipped to the active display");
         var settings = new FrameletSettings { ScrollInterval = 300, MaxScrollFrames = 6 };
+        var canceled = false;
+        var countdown = new Feedback(settings, host.Services.GetRequiredService<IWindowHelper>(), "3", false, () => canceled = true);
+        countdown.Show();
+        try
+        {
+            countdown.SetMessage("2");
+            await SettleAsync(host, countdown);
+            check(!countdown.ShowActivated && Find<TextBlock>(countdown, "FeedbackText").Text == "2", "countdown updates without taking foreground focus");
+            Click(countdown, Find<Button>(countdown, "AbortCountdown"));
+            check(canceled, "the countdown can be canceled during its opening transition");
+        }
+        finally { countdown.Close(); }
         var first = PixelChecks.Pattern(310, 250);
         var region = new Region(new PixelRect(0, 0, 1280, 720), new Box(0, 0, 1280, 720), new Box(10, 70, 310, 250));
         var events = 0;

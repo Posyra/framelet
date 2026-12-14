@@ -385,7 +385,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     {
         if (_isStopping || _lifetime.IsCancellationRequested || !error && !Settings.HasNotifications) return;
         _feedback?.Close();
-        var window = new Feedback(Settings, _windows, text, error);
+        var window = new Feedback(Settings, _windows, text, error, pointer: Pointer());
         _feedback = window;
         window.Closed += (_, _) => { if (ReferenceEquals(_feedback, window)) _feedback = null; };
         window.Show();

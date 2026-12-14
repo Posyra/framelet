@@ -17,11 +17,14 @@ internal sealed class Feedback : Window
 {
     private readonly TextBlock _message;
     private readonly DispatcherTimer _timer = new();
+    private readonly Kit _kit;
+    private readonly Border _card;
+    private bool _leaving;
 
-    public Feedback(FrameletSettings settings, IWindowHelper helper, string message, bool isError, Action? abort = null)
+    public Feedback(FrameletSettings settings, IWindowHelper helper, string message, bool isError, Action? abort = null, PixelPoint? pointer = null)
     {
-        var k = Kit.For(settings);
-        Title = TrTitle();
+        var k = _kit = Kit.For(settings);
+        Title = Core.Tr.Title;
         RequestedThemeVariant = k.Theme;
         WindowDecorations = WindowDecorations.None;
         Background = Brushes.Transparent;
@@ -31,29 +34,46 @@ internal sealed class Feedback : Window
         CanResize = false;
         ShowActivated = false;
         SizeToContent = SizeToContent.WidthAndHeight;
-        _message = k.Text(message, 13, k.Ink, FontWeight.Medium, true);
+        _message = k.Text(message, 13, k.Ink, FontWeight.Medium, true).Named("FeedbackText");
         _message.MaxWidth = 364;
         var icon = isError ? Glyph.InfoCircle : abort is null ? Glyph.CircleCheck : Glyph.Camera;
-        var content = Row(9, k.Icon(icon, 18, isError ? k.Danger : k.Accent), _message);
-        if (abort is not null) content.Children.Add(k.Button(Glyph.X, null, Of("取消倒计时", "Cancel countdown"), abort, height: 27));
-        Content = k.Card(content, 12, 11);
+        var badge = new Border { Background = isError ? k.Warm : k.Tint, CornerRadius = new CornerRadius(10), Width = 31, Height = 31,
+            VerticalAlignment = VerticalAlignment.Center, Child = k.Icon(icon, 19, isError ? k.Danger : k.Accent) };
+        var content = Row(10, badge, _message);
+        if (abort is not null) content.Children.Add(k.Button(Glyph.X, null, Of("取消倒计时", "Cancel countdown"), abort, height: 27).Named("AbortCountdown"));
+        else _message.Margin = new Thickness(0, 0, 5, 0);
+        Content = _card = k.Card(content, 16, 9, k.Glass).Named("Feedback");
         WindowStartupLocation = WindowStartupLocation.Manual;
+        var place = FloatingPlacement.Choose(Screens, FloatingPosition.Display, pointer);
+        void CenterToast()
+        {
+            if (!IsVisible) return;
+            Position = new PixelPoint(place.Work.Center.X - (int)(ClientSize.Width * place.Density / 2), place.Work.Y + (int)(26 * place.Density));
+        }
+        SizeChanged += (_, _) => CenterToast();
         Opened += (_, _) =>
         {
             helper.SetWindowProperties(this, WindowInputMode.NonActivating, abort is not null, WindowLayer.Overlay);
-            if (Screens.Primary?.WorkingArea is { } screen)
-            {
-                var scale = OperatingSystem.IsMacOS() ? 1 : RenderScaling;
-                Position = new PixelPoint(screen.Center.X - (int)(ClientSize.Width * scale / 2), screen.Y + (int)(30 * scale));
-            }
+            CenterToast();
+            k.Motion.Enter(_card, y: -4, scale: .965, duration: 175);
             if (abort is not null) return;
             _timer.Interval = TimeSpan.FromMilliseconds(isError ? 4300 : 1550);
             _timer.Start();
         };
-        _timer.Tick += (_, _) => Close();
+        _timer.Tick += (_, _) =>
+        {
+            if (_leaving || k.Motion.Mode == MotionChoice.Off) { Close(); return; }
+            _leaving = true;
+            k.Motion.Leave(_card);
+            _timer.Interval = TimeSpan.FromMilliseconds(145);
+        };
         Closed += (_, _) => _timer.Stop();
     }
 
-    public void SetMessage(string value) => _message.Text = value;
-    private static string TrTitle() => Core.Tr.Title;
+    public void SetMessage(string value)
+    {
+        if (_message.Text == value) return;
+        _message.Text = value;
+        _kit.Motion.Enter(_message, y: 3, duration: 145);
+    }
 }
