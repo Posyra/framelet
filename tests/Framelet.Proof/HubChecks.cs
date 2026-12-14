@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Automation;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
@@ -199,8 +200,29 @@ internal static class HubChecks
             await SettleAsync(host, window);
             check(!editor.IsVisible && pin.IsVisible && Find<Button>(page, "Choose.0").IsVisible,
                 "a real selection result becomes a pin and a recent image in the packaged mod");
+            var clipboard = window.Clipboard ?? throw new InvalidOperationException("Expected the isolated test clipboard.");
+            await clipboard.ClearAsync();
             KeyPress(pin, Key.C);
-            await Task.Delay(170);
+            for (var i = 0; i < 100 && await clipboard.TryGetBitmapAsync() is null; i++) await Task.Delay(25);
+            check(await clipboard.TryGetBitmapAsync() is { PixelSize.Width: 620 }, "the pin's copy action writes the captured image into the isolated clipboard");
+            // The SDK sandbox deliberately leaves automatic history off. Change the live clipboard
+            // outside the mod, then show that the two global command paths select different items.
+            await clipboard.SetTextAsync("#096D65");
+            await SettleAsync(host, window);
+            Click(window, Find<Button>(page, "Launch.Pin"));
+            await WaitAsync(() => opened.Count(w => w.GetType().Name == "PinWindow") == 2);
+            var swatch = opened.Last(w => w.GetType().Name == "PinWindow");
+            await SettleAsync(host, swatch);
+            var pinSurface = Find<Border>(swatch, "PinSurface");
+            using (var render = new RenderTargetBitmap(PixelSize.FromSize(pinSurface.Bounds.Size, 1), new Vector(96, 96)))
+            {
+                render.Render(pinSurface);
+                using var card = Pixels.FromAvalonia(render);
+                check(card.GetPixel(25, 30) == SKColor.Parse("#096D65") && await clipboard.TryGetTextAsync() == "#096D65",
+                    "F3 pins the live clipboard color, not the first image in history");
+            }
+            swatch.Close();
+            await SettleAsync(host, window);
             Click(window, Find<Button>(page, "Page.Clipboard"));
             await SettleAsync(host, window);
             Click(window, Find<Button>(page, "OpenPinHistory"));
@@ -208,9 +230,10 @@ internal static class HubChecks
             var history = opened.Last(w => w.GetType().Name == "ClipboardPicker");
             await SettleAsync(host, history);
             KeyPress(history, Key.Enter);
-            await WaitAsync(() => opened.Count(w => w.GetType().Name == "PinWindow") == 2);
-            check(!history.IsVisible && opened.Count(w => w.GetType().Name == "PinWindow" && w.IsVisible) == 2,
-                "the real history picker pins the selected clipboard image");
+            await WaitAsync(() => opened.Count(w => w.GetType().Name == "PinWindow" && w.IsVisible) == 2);
+            var previousPin = opened.Last(w => w.GetType().Name == "PinWindow");
+            check(!history.IsVisible && previousPin.Width == pin.Width && previousPin.Height == pin.Height &&
+                await clipboard.TryGetTextAsync() == "#096D65", "Shift+F3 pins the selected older image and leaves the current clipboard untouched");
             Click(window, Find<Button>(page, "Quick.Region"));
             await WaitAsync(() => opened.Any(w => w.GetType().Name == "EditorWindow" && w.IsVisible));
             await SettleAsync(host, window);
