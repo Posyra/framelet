@@ -27,14 +27,25 @@ class DocumentationTests(unittest.TestCase):
             readme = (ROOT / f'README{lang}.md').read_text(encoding='utf-8')
             for name in ('F1', 'F2', 'F3', 'Ctrl+Shift+V', 'Shift+F3', '⌘⇧V', 'posyra.framelet'):
                 self.assertIn(name, readme)
-            for name in ('home', 'select', 'editor', 'ask', 'pin', 'clipboard', 'look', 'frame'):
-                directory = 'examples' if name in ('look', 'frame') else 'images'
+            for name in ('home', 'select', 'editor', 'ask', 'pin', 'clipboard', 'look', 'frame', 'detailed'):
+                directory = 'examples' if name in ('look', 'frame', 'detailed') else 'images'
                 file = f'docs/{directory}/{name}{lang}.png'
                 with self.subTest(file=file):
                     self.assertIn(file, readme)
                     w, h = self.png_size(ROOT / file)
                     self.assertGreaterEqual(min(w, h), 350)
                     self.assertGreater(max(w, h), 620)
+
+    def test_interaction_preview(self):
+        path = 'docs/examples/walkthrough.zh-Hans.mp4'
+        for lang in ('', '.zh-Hans'):
+            self.assertIn(path, (ROOT / f'README{lang}.md').read_text(encoding='utf-8'))
+        with (ROOT / path).open('rb') as video:
+            self.assertEqual(video.read(8)[4:], b'ftyp')
+        for file in ('Ask', 'Capture', 'Pin'):
+            icon = ET.parse(ROOT / f'Assets/Workspace/{file}.svg').getroot()
+            self.assertEqual(icon.get('viewBox'), '0 0 136 112')
+            self.assertFalse(any(e.tag.rsplit('}', 1)[-1] in ('script', 'image', 'foreignObject') for e in icon.iter()))
 
     def test_brand_resources(self):
         icon = ET.parse(ROOT / 'Assets/Icon.svg').getroot()

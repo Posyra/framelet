@@ -53,16 +53,16 @@ internal sealed class ShowcaseView
     [
         new("home", Of("帧贴工作台", "Workspace"), Of("从侧栏打开帧贴。选择多张最近截图，按选择顺序横拼或竖拼。",
             "Launch Framelet from the sidebar. Select recent captures in order and join them across or down.")),
-        new("select", Of("框选与取色", "Capture & sample"), Of("按 F1 冻结画面。放大镜显示指针附近的原始像素，按 C 复制颜色。",
-            "Freeze the screen with F1. Inspect individual pixels in the loupe and press C to copy the color.")),
+        new("select", Of("框选与取色", "Capture & sample"), Of("按 F1 冻结完整屏幕，框选前点副屏可切换。按 C 取色，F5 切换构图线。",
+            "Freeze the full display with F1. Click another screen before drawing to switch. C copies a color, F5 toggles guides.")),
         new("editor", Of("标注与遮盖", "Annotate & redact"), Of("添加矩形、编号、箭头和文字。分享前用实色遮盖敏感信息。",
             "Add a rectangle, a numbered step, an arrow or a label. Cover sensitive details with an opaque block before sharing.")),
-        new("ask", Of("带图提问", "Ask EveryWhere"), Of("按 F2 框选，检查预览并修改问题。可以直接发送，或将图片和问题放入一份新草稿。",
-            "Select an area with F2. Check the preview and edit your question, then send or open a new draft.")),
+        new("ask", Of("带图提问", "Ask EveryWhere"), Of("按 F2 框选，点预览放大检查。中文选词后按 Ctrl/⌘+Enter 提交，也可以只放入草稿。",
+            "Select with F2, click the image for a closer look and edit the question. Send with Ctrl/⌘+Enter or create a draft.")),
         new("pin", Of("置顶贴图", "Floating pins"), Of("按 F3 贴出当前剪贴板内容。拖动贴图、滚轮缩放，右键打开更多操作。",
             "Press F3 to pin the current clipboard. Drag to move, scroll to zoom or right-click for more actions.")),
-        new("clipboard", Of("剪贴板历史", "Clipboard history"), Of("用 Shift+F3 选择历史贴图。在输入框中按 Ctrl+Shift+V（Mac 用 ⌘⇧V）选择历史内容粘贴。",
-            "Use Shift+F3 to pin a previous item. When typing, press Ctrl+Shift+V (⌘⇧V on Mac) to choose an item to paste."))
+        new("clipboard", Of("剪贴板历史", "Clipboard history"), Of("Shift+F3 选择历史贴图，Ctrl+Shift+V（Mac 用 ⌘⇧V）选择粘贴。Ctrl/⌘+E 展开详情，点击外部关闭。",
+            "Shift+F3 pins from history. Ctrl+Shift+V (⌘⇧V on Mac) opens the paste picker. Ctrl/⌘+E expands it. Click outside to close."))
     ];
     private readonly string _suffix = IsChinese ? ".zh-Hans.png" : ".png";
     private readonly string _directory;

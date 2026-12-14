@@ -11,11 +11,13 @@ By [Posyra](https://github.com/Posyra)　·　English / [简体中文](README.zh
 
 [**Download Framelet**](https://github.com/Posyra/framelet/releases/latest)　·　[Release notes](https://github.com/Posyra/framelet/releases)　·　[Platform checks](https://github.com/Posyra/framelet/actions/workflows/release.yml)　·　[Verify a download](docs/releasing.md#verify-a-download)
 
+[Watch a 24-second walkthrough](docs/examples/walkthrough.zh-Hans.mp4) · Workspace, annotations, image questions, clipboard history and translucent pins. The demo uses the Chinese interface.
+
 ## Five shortcuts
 
 | Default | What it does |
 | --- | --- |
-| `F1` | Freeze the display under the pointer. Drag to capture, annotate or sample a pixel. |
+| `F1` | Freeze the whole display under the pointer, including system bars. Drag to capture, annotate or sample a pixel. |
 | `F2` | Select an area to ask about, or use the selection already in the editor. Inspect the image and edit the prompt before sending. |
 | `F3` | Pin the **current clipboard** image, text or color directly. In the editor, pin the current selection. |
 | `Shift+F3` | **Pin from history**. Choose a previous item and keep the clipboard unchanged by default. |
@@ -44,9 +46,15 @@ Click any screenshot to enlarge it. With the mod enabled, the same gallery is av
 
 ## From capture to handoff
 
+### Choose colors and motion
+
+Use the four dots in the workspace to switch between fresh mint, morning sky, soft iris and peach blossom. The adjacent button cycles through light, dark and the EveryWhere theme. In narrow windows use **Mods → Framelet → Settings → Appearance and motion**. System motion respects reduced motion on Mac and Windows. Choose fades only or turn motion off entirely. Capture pixels stay still while the interface moves.
+
 ### Select, annotate and stitch
 
-- **Select** a region on the display under the pointer. Drag its handles to refine the crop, press `W` for window selection, `D` for element selection or `Ctrl/⌘+A` for the whole image. The workspace also offers full display, the native picker, a timer and repeat area.
+- **Select** a region on the display under the pointer. Drag its handles to refine the crop, press `W` for window selection, `D` for element selection or `Ctrl/⌘+A` for the whole image. The workspace also offers full display, the native picker, a timer and repeat area. The initial 100% view matches the desktop footprint. Press `0` to reset after zooming in.
+- **Multiple displays** · Other displays receive a dim overlay by default. Click another screen before drawing to capture that screen instead. This is optional and each selection stays on one screen. If the active monitor disconnects, your crop and annotations move into an ordinary editor window.
+- **Move controls** by dragging the top logo or the toolbar grip. Double-click to reset. Set the annotation bar to follow the selection or stay at the top or bottom. Press `F5` to toggle composition guides. Lens magnification is adjustable from 5× to 18×. Guides and controls stay out of the export.
 - **Mark up** with `R` rectangle, `O` ellipse, `A` arrow, `L` line, `P` pen, `H` highlighter, `T` text, `N` numbered step, `S` spotlight or `U` pixel ruler. Press `I` to sample ink, `[` and `]` to adjust size, `V` to select and move, `E` to erase, `Ctrl/⌘+Z` to undo and add `Shift` to redo.
 - **Review before sharing.** `K` applies an opaque cover. Extend it over the entire sensitive area and inspect the result. `M` mosaic and `B` blur can leave recognizable information.
 - **Scroll** by selecting a fixed region, then moving down slowly with some overlap between views. Framelet looks for shared rows and appends new content. Pause and check the result on repetitive pages, fast movement or animations. Alternatively, select images in Recents to join them across or down in selection order.
@@ -57,11 +65,15 @@ Click any screenshot to enlarge it. With the mod enabled, the same gallery is av
 
 A pin from a frozen selection opens in its original position at the same apparent size by default. Other pins and the clipboard picker open near the pointer when the OS supplies its location. Each can be centered on the current or primary display instead.
 
-Drag to move a pin, scroll to zoom or hold `Ctrl/⌘` while scrolling to adjust opacity. Double-click for a thumbnail by default. Keys `1` and `2` rotate, `3` and `4` flip, `0` resets, `L` locks, `T` toggles topmost and `P` enables click-through. Recover a click-through window in **Framelet → Pins**. Press `Space` to edit, `A` to ask, `C` to copy and `Esc` to close the menu or pin.
+Drag to move a pin, scroll to zoom or hold `Ctrl/⌘` while scrolling to adjust opacity. Double-click for a thumbnail by default. Right-click to adjust picture opacity while the controls remain fully visible. Small pins open the menu beside the image. Keys `1` and `2` rotate, `3` and `4` flip, `0` resets, `L` locks, `T` toggles topmost and `P` enables click-through. Recover a click-through window in **Framelet → Pins**. Press `Space` to edit, `A` to ask, `C` to copy and `Esc` to close the menu or pin.
+
+**Compact popup** · The default 376 × 373 panel shows seven rows. Click outside or switch apps to dismiss without choosing anything. Drag the logo to reposition. Hover a row to star, copy or delete. Use `Ctrl/⌘+E` or the expand button to [switch to details](docs/examples/detailed.png) with your search and selection intact. Under **Mods → Framelet → Settings → Clipboard history** you can disable outside dismissal, open details by default, adjust density or set a popup width of 320–680 logical pixels and 4–14 rows.
 
 Filter history by type, or search as you type. Press `F4` to [preview an image, long note or color](docs/examples/look.png). Browse with `↑` `↓`. Star an entry with `Ctrl/⌘+S` and use the star filter to find it again. A favorite still expires and disappears when you delete or clear its entry. `Ctrl/⌘+1…9` picks a result directly, `Shift+Enter` reverses the paste/pin action once, `Ctrl/⌘+C` copies only and `Esc` clears the search or closes the list. Selecting Paste writes the chosen plain text or image to the system clipboard. If the original target can’t be confirmed, return to it and press `Ctrl/⌘+V`. Opening the list from the workspace has no external paste target.
 
 ### Ask EveryWhere
+
+Press `F2` for a side-by-side preview and editable question. Narrow windows put a thumbnail next to the assistant name. Click the preview to inspect it and press `Esc` to return one step at a time. `Ctrl/⌘+Enter` submits after input composition ends. Each recipe retains its edits while you work on the same image. Changing the exported image or closing the editor starts a fresh question.
 
 Configure a vision-capable assistant in EveryWhere. For text-only chat models, explicitly assign a vision-capable assistant to Image Understanding under System Assistants. The preview names the assistant that will receive the image. Ask for an explanation, text extraction, translation, a table, troubleshooting, a summary or your own prompt. Set the target language, extra instructions, longest image edge and default recipe. Custom prompts understand `{language}`, `{width}` and `{height}`. Recognition and translation use the selected model. Its provider’s billing and data policies apply.
 

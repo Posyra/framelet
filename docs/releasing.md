@@ -9,13 +9,13 @@ Download both files from the [same release](https://github.com/Posyra/framelet/r
 On macOS or Linux, run the following in that folder.
 
 ```sh
-shasum -a 256 -c posyra.framelet-1.0.0.zip.sha256
+shasum -a 256 -c posyra.framelet-1.1.0.zip.sha256
 ```
 
 On Windows, use PowerShell.
 
 ```powershell
-$zip = 'posyra.framelet-1.0.0.zip'
+$zip = 'posyra.framelet-1.1.0.zip'
 $expected = (Get-Content -LiteralPath "$zip.sha256" -Raw).Split(' ')[0]
 if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 ```
@@ -23,7 +23,7 @@ if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { thr
 To check the origin of the ZIP, use the [GitHub CLI](https://cli.github.com/) with the repository and workflow identity. The release notes also link to the tested source commit.
 
 ```sh
-gh attestation verify posyra.framelet-1.0.0.zip --repo Posyra/framelet --signer-workflow Posyra/framelet/.github/workflows/release.yml --source-ref refs/heads/main --deny-self-hosted-runners
+gh attestation verify posyra.framelet-1.1.0.zip --repo Posyra/framelet --signer-workflow Posyra/framelet/.github/workflows/release.yml --source-ref refs/heads/main --deny-self-hosted-runners
 ```
 
 ## Prepare a version commit
@@ -68,6 +68,12 @@ git push origin main
 Inspect the [workflow run](https://github.com/Posyra/framelet/actions/workflows/release.yml) first. Retry transient failures on that run. If the candidate has expired, rerun all jobs. A matching draft can resume an interrupted upload. An already published tag with identical files is left untouched. Conflicting tags, changed drafts or unexpected assets require review.
 
 If a fix has landed on `main` and the version is still unpublished, use **Run workflow** on `main` and enable **Publish the tested version on main after a failed release**. The default is test only. The manual run still requires all three host checks. Use a new version to correct a public release.
+
+## Native window and upgrade checks
+
+Run `./proof.sh --native-overlay` on macOS or on a disposable Windows desktop. On Linux run `xvfb-run -a env FRAMELET_TEST_XVFB=isolated ./proof.sh --native-overlay`. The test opens a non-activating, transparent editor with synthetic high-DPI pixels. It verifies display bounds, mapping at the far corner, a late resize and the F2 and Escape layer changes. It never reads the physical screen. Native geometry and composition checks complement a manual test with an installed input method and multiple physical monitors.
+
+To exercise an upgrade, pack the current version and supply the verified previous ZIP in `FRAMELET_UPGRADE_PACKAGE`. Run `./proof.sh --upgrade-only`. The disposable dev host changes a shortcut, pin opacity and list density on the old installation. It upgrades in place, flushes the settings, checks both old choices and new defaults, and exercises disable, enable and uninstall.
 
 ## Optional macOS shortcut check
 
