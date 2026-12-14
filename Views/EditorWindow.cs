@@ -87,33 +87,12 @@ internal sealed partial class EditorWindow : Window
         _fill = _k.Button(Glyph.Paint, null, Of("切换填充或文字描边", "Toggle fill or text outline"), FillOrOutline, height: 26, iconSize: 15).Named("Fill");
         _hex = _k.Input("#RRGGBB").Named("Hex");
         _palette = Palette();
-        var title = Row(6, Brand.Mark(24), _k.Text(Of("帧贴", "Framelet"), 13, _k.Ink, FontWeight.SemiBold), _k.Divider(true));
-        var top = Row(3, title, _k.Button(Glyph.ZoomOut, null, Of("缩小", "Zoom out"), () => _canvas.Zoom(.8), height: 28, iconSize: 16),
-            _zoom, _k.Button(Glyph.ZoomIn, null, Of("放大", "Zoom in"), () => _canvas.Zoom(1.25), height: 28, iconSize: 16),
-            _k.Button(Glyph.Maximize, null, Of("适应窗口  0", "Fit  0"), _canvas.ResetZoom, height: 28, iconSize: 16));
-        if (frozen)
-        {
-            _screenTools.Children.AddRange([_k.Divider(true),
-                _k.Button(Glyph.DeviceDesktop, null, Of("整屏  ⌘ / Ctrl + A", "Whole display  ⌘ / Ctrl + A"), SelectAll, height: 28).Named("Full"),
-                _k.Button(Glyph.LayoutNavbar, null, Of("切换至窗口选择  W", "Switch to window picker  W"), () => Switch(CaptureMode.Window), height: 28).Named("Window"),
-                _k.Button(Glyph.Scan, null, Of("切换至控件选择  D", "Switch to element picker  D"), () => Switch(CaptureMode.Element), height: 28).Named("Element")]);
-            top.Children.Add(_screenTools);
-        }
-        top.Children.Add(_k.Divider(true));
-        top.Children.Add(_k.Button(Glyph.X, null, Of("取消  Esc", "Cancel  Esc"), Cancel, height: 28).Named("Cancel"));
-        _top = _k.Card(top, 12, 5, shadow: true).Named("Header");
-        _top.HorizontalAlignment = HorizontalAlignment.Left;
-        _top.VerticalAlignment = VerticalAlignment.Top;
-        _top.Margin = new Thickness(14);
-        _hints = _k.Card(Row(9, _k.Icon(_askFirst ? Glyph.Sparkles : Glyph.Crop, 17, _k.Accent),
-            _k.Text(_askFirst ? Of("框选后提问", "Select an area to ask about") : _scrollFirst ? Of("框选滚动区域", "Select a scrolling area") :
-                Of("拖动框选", "Drag to capture"), 13, _k.Ink, FontWeight.SemiBold),
-            _k.Divider(true), _k.Keycap("C"), _k.Text(Of("取色", "Color"), 12, _k.Muted), _k.Keycap("Esc"), _k.Text(Of("取消", "Cancel"), 12, _k.Muted)), 12, 9, shadow: true);
-        _hints.HorizontalAlignment = HorizontalAlignment.Center;
-        _hints.VerticalAlignment = VerticalAlignment.Bottom;
-        _hints.Margin = new Thickness(8, 16);
-        _floating.Children.AddRange([_bar, _palette]);
-        _layers = new Panel { ClipToBounds = true, Children = { _canvas, _top, _hints, _floating, _status } };
+        _guide = _k.Button(Glyph.Grid3x3, null, Of("三分构图线  F5", "Rule of thirds  F5"), _canvas.ToggleGuides, height: 29, iconSize: 16).Named("Guides");
+        _smaller = _k.Button(Glyph.ZoomOut, null, Of("缩小", "Zoom out"), () => _canvas.Zoom(.8), height: 28, iconSize: 16).Named("ZoomOut");
+        _top = Header(frozen);
+        _hints = Hints();
+        _floating.Children.AddRange([_top, _bar, _palette]);
+        _layers = new Panel { ClipToBounds = true, Children = { _canvas, _hints, _floating, _status } };
         Content = _layers.Named("Editor");
         _statusTimer.Tick += (_, _) => { _statusTimer.Stop(); _status.IsVisible = false; };
         _canvas.Changed += RefreshTools;
@@ -135,6 +114,8 @@ internal sealed partial class EditorWindow : Window
         {
             _canvas.Focus();
             RefreshTools();
+            _k.Motion.Enter(_top, y: -5, scale: .985, duration: 180);
+            if (_hints.IsVisible) _k.Motion.Enter(_hints, y: 5, delay: 24, duration: 195);
             if (!frozen && (_askFirst || _isNewCapture)) Dispatcher.UIThread.Post(Selected);
         };
         SizeChanged += (_, _) => Reposition();
@@ -310,6 +291,7 @@ internal sealed partial class EditorWindow : Window
                 case Key.F3: Shortcut(CommandKey.Pin); break;
                 case Key.Space: _canvas.IsPanning = true; break;
                 case Key.G: Submit(EditorAction.Style); break;
+                case Key.F5: _canvas.ToggleGuides(); break;
                 case Key.F4: _isChromeHidden = !_isChromeHidden; RefreshTools(); break;
                 case Key.C: Submit(EditorAction.Color); break;
                 case Key.W when _desktop is not null: Switch(CaptureMode.Window); break;
@@ -349,6 +331,7 @@ internal sealed partial class EditorWindow : Window
         Place(_textEditor, Math.Clamp(origin.X - 8, 10, Math.Max(10, ClientSize.Width - _textEditor.Width - 10)),
             Math.Clamp(origin.Y + 10, 10, Math.Max(10, ClientSize.Height - 160)));
         _floating.Children.Add(_textEditor);
+        _k.Motion.Enter(_textEditor, y: 4, scale: .988, duration: 160);
         _canvas.IsBlocked = true;
         RefreshTools();
         SetInputLayer(true);
@@ -515,6 +498,7 @@ internal sealed partial class EditorWindow : Window
         _status.Margin = new Thickness(12, 68, 12, 0);
         _status.MaxWidth = 440;
         _status.IsVisible = true;
+        _k.Motion.Enter(_status, y: -4, duration: 150);
         _statusTimer.Stop();
         _statusTimer.Start();
     }

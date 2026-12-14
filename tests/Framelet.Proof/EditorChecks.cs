@@ -49,6 +49,7 @@ internal static class EditorChecks
                     var canvas = Find<PixelCanvas>(editor, "Canvas");
                     editor.MouseMove(new Point(340, 333));
                     await SettleAsync(host, editor);
+                    await Task.Delay(210);
                     Renders.Save(surface, output, "select" + suffix);
                     Drag(editor, new(128, 104), new(1004, 521));
                     await SettleAsync(host, editor);
@@ -58,6 +59,11 @@ internal static class EditorChecks
                     var toolbar = tools.TranslatePoint(default, surface);
                     check(tools.IsVisible && toolbar?.Y >= 520 && toolbar?.X + tools.Bounds.Width <= 1254,
                         $"editor actions fit below the selection ({toolbar?.X:0}, {toolbar?.Y:0}, {tools.Bounds.Width:0} × {tools.Bounds.Height:0})");
+                    KeyPress(editor, Key.F5);
+                    await SettleAsync(host, editor);
+                    check(canvas.HasGrid && !settings.HasThirds && !canvas.Document.Current.Marks.Any(),
+                        "F5 toggles non-exported guides for the current image only");
+                    KeyPress(editor, Key.F5);
                     Click(editor, Find<Button>(editor, "Tool.Rectangle"));
                     Drag(editor, new(195, 208), new(610, 476));
                     KeyPress(editor, Key.N);
@@ -82,6 +88,7 @@ internal static class EditorChecks
                     await SettleAsync(host, editor);
                     check(canvas.Scene.Marks is [{ Tool: Tool.Rectangle }, { Tool: Tool.Step }, { Tool: Tool.Text }, { Tool: Tool.Arrow }],
                         "mouse toolbar and keyboard tools commit four visible annotations");
+                    await Task.Delay(175);
                     Renders.Save(surface, output, "editor" + suffix);
                     Click(editor, Find<Button>(editor, "Ask"));
                     await editor.Pending;
@@ -215,6 +222,30 @@ internal static class EditorChecks
                 "a full, non-activating mask targets the selected negative-origin monitor");
             var canvas = Find<PixelCanvas>(editor, "Canvas");
             canvas.Select(new(28, 34, 360, 220));
+            var original = editor.Selection;
+            var tools = Find<Border>(editor, "Tools");
+            var grip = Find<Border>(editor, "ToolGrip");
+            var header = Find<Border>(editor, "Header");
+            await Task.Delay(260);
+            var start = grip.TranslatePoint(new Point(9, 12), editor) ?? throw new InvalidOperationException();
+            Drag(editor, start, new(1265, 10));
+            await SettleAsync(host, editor);
+            var end = tools.TranslatePoint(default, editor) ?? throw new InvalidOperationException();
+            check(end.X > 100 && end.Y <= 15 && end.X + tools.Bounds.Width <= 1280 && header.Bounds.Top > 600 && editor.Selection == original,
+                $"dragging the toolbar to the edge clamps it and moves header out of the way ({end}; header {header.Bounds.Top})");
+            KeyPress(editor, Key.F4);
+            check(!tools.IsVisible && !header.IsVisible && canvas.IsVisible, "F4 hides all chrome without dropping the overlay");
+            KeyPress(editor, Key.F4);
+            canvas.Select(default);
+            foreach (var dock in new[] { ToolbarDock.Top, ToolbarDock.Bottom, ToolbarDock.Auto })
+            {
+                settings.Dock = dock;
+                canvas.Select(original);
+                await SettleAsync(host, editor);
+                var y = Canvas.GetTop(tools);
+                check(dock switch { ToolbarDock.Top => y is >= 0 and < 24, ToolbarDock.Bottom => y > 600, _ => y is > 75 and < 550 },
+                    $"toolbar placement follows the {dock} preference after a fresh selection ({y})");
+            }
             canvas.SetText(new SKPoint(36, 80), -1, "Keep this note");
             editor.SwitchDisplay(top.Center);
             check(requests.Count == 1 && canvas.Scene.Marks.Length == 1, "another display cannot discard a selection or its annotations");

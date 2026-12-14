@@ -54,8 +54,12 @@ internal sealed partial class EditorWindow
 
     private Border Tools()
     {
+        var handle = new Border { Width = 18, Height = 32, Child = _k.Icon(Glyph.GripVertical, 15, _k.Faint), Background = Brushes.Transparent }.Named("ToolGrip");
+        AttachGrip(handle, true);
+        _toolRow.Children.Add(handle);
         foreach (var (tool, icon, key, label) in Definitions())
         {
+            if (tool is Tool.Pen or Tool.Mosaic or Tool.Ruler) _toolRow.Children.Add(_k.Divider(true));
             var button = _k.Button(icon, null, $"{label}   {key}", () => Choose(tool), height: 32, iconSize: 18).Named("Tool." + tool);
             _tools.Add(tool, button);
             _toolRow.Children.Add(button);
@@ -77,7 +81,7 @@ internal sealed partial class EditorWindow
         _toolLayout.Children.Add(_toolRow);
         _toolLayout.Children.Add(_actions);
         Grid.SetColumn(_actions, 1);
-        return _k.Card(_toolLayout, 13, 6, shadow: true).Named("Tools");
+        return _k.Card(_toolLayout, 16, 7, _k.Glass, shadow: true).Named("Tools");
     }
 
     private Border Palette()
@@ -109,7 +113,7 @@ internal sealed partial class EditorWindow
         _inkOptions.Children.AddRange([swatches, _hex, _k.Divider(true), scale, _fill]);
         _inkOptions.Orientation = Orientation.Horizontal;
         _inkOptions.Spacing = 6;
-        return _k.Card(_inkOptions, 11, 6, shadow: true).Named("Ink");
+        return _k.Card(_inkOptions, 14, 6, _k.Glass, shadow: true).Named("Ink");
     }
 
     private void ApplyColor()
@@ -166,7 +170,17 @@ internal sealed partial class EditorWindow
         _palette.IsVisible = _bar.IsVisible && tool is not (Tool.Select or Tool.Cover or Tool.Eraser or Tool.Picker);
         _top.IsVisible = idle;
         _hints.IsVisible = idle && !crop.HasArea && _settings.HasHints;
+        _smaller.IsEnabled = !_canvas.IsFrozen || _canvas.DisplayZoom > 1.001f;
+        _k.SetTone(_guide, _canvas.HasGrid ? Tone.Accent : Tone.Plain);
         _zoom.Text = $"{Math.Round(_canvas.DisplayZoom * 100)}%";
+        if (!crop.HasArea) { _hasShownTools = false; _manualBar = null; }
+        if (_bar.IsVisible && !_hasShownTools)
+        {
+            _hasShownTools = true;
+            _k.Motion.Enter(_bar, y: 5, scale: .993, duration: 180);
+        }
+        if (_palette.IsVisible && !_hadPalette) _k.Motion.Enter(_palette, y: 3, scale: .99, duration: 150);
+        if (idle) _hadPalette = _palette.IsVisible;
         _undo.IsEnabled = _canvas.Document.CanUndo;
         _redo.IsEnabled = _canvas.Document.CanRedo;
         _k.SetTone(_decorate, _style.Enabled ? Tone.Accent : Tone.Plain);
@@ -188,7 +202,7 @@ internal sealed partial class EditorWindow
         var w = ClientSize.Width;
         var h = ClientSize.Height;
         if (w <= 0 || h <= 0 || _isClosed) return;
-        var stacked = w < 980;
+        var stacked = w < 1040;
         if (_hasStacked != stacked)
         {
             _hasStacked = stacked;
@@ -203,17 +217,7 @@ internal sealed partial class EditorWindow
         _bar.Measure(new Size(_bar.MaxWidth, h));
         _palette.Measure(new Size(w, h));
         var box = _canvas.View.ToView(_canvas.Scene.Crop);
-        var barWidth = _bar.DesiredSize.Width;
-        var paletteHeight = _palette.IsVisible ? _palette.DesiredSize.Height + 6 : 0;
-        var total = _bar.DesiredSize.Height + paletteHeight;
-        var x = Math.Clamp(box.MidX - barWidth / 2, 10, Math.Max(10, w - barWidth - 10));
-        var below = box.Bottom + 13;
-        var hasRoom = _canvas.IsFrozen && below + total < h - 8;
-        var y = hasRoom ? below : _canvas.IsFrozen && box.Top - total > 68 ? box.Top - total - 12 : h - total - 14;
-        y = Math.Max(8, y);
-        var paletteBelow = hasRoom && _palette.IsVisible;
-        Place(_bar, x, y + (paletteBelow ? 0 : paletteHeight));
-        Place(_palette, Math.Clamp(x, 10, Math.Max(10, w - _palette.DesiredSize.Width - 10)), y + (paletteBelow ? _bar.DesiredSize.Height + 6 : 0));
+        DockControls(w, h);
         if (_ask is not null)
         {
             _ask.MaxHeight = Math.Max(160, h - 32);

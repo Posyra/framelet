@@ -17,8 +17,18 @@ internal sealed class PixelCanvas : Control, IDisposable
     public float DisplayZoom => IsFrozen ? View.Scale / Fit().Scale : View.Scale;
     public bool IsDragging => _drag != Gesture.None;
     public bool IsPanning { get; set; }
+    public bool HasGrid { get; private set; }
     public bool IsFrozen { get; private set; }
-    public bool IsBlocked { get; set; }
+    public bool IsBlocked
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            InvalidateVisual();
+        }
+    }
     public Box? WindowHint { get; set; }
     public int Selected { get; private set; } = -1;
     public SKPoint Hover => _hover;
@@ -53,6 +63,7 @@ internal sealed class PixelCanvas : Control, IDisposable
         _source = source;
         source.SetImmutable();
         IsFrozen = isFrozen;
+        HasGrid = settings.HasThirds;
         Document = new(source.Width, source.Height, !isFrozen, settings.UndoLimit);
         var color = Core.Clip.TryColor(settings.PenColor, out var ink) ? ink : new SKColor(244, 84, 65);
         Ink = new(color, settings.StrokeWidth, settings.TextSize, settings.BlockSize, false, settings.HasTextOutline);
@@ -156,6 +167,12 @@ internal sealed class PixelCanvas : Control, IDisposable
         ResetZoom();
     }
 
+    public void ToggleGuides()
+    {
+        HasGrid = !HasGrid;
+        Notify();
+    }
+
     public void ResetZoom()
     {
         _viewport = null;
@@ -209,7 +226,8 @@ internal sealed class PixelCanvas : Control, IDisposable
         var hint = Scene.Crop.HasArea || _drag != Gesture.None || !_hasHover || WindowHint is not { } area || !area.Contains(_hover) ? default : area;
         context.Custom(new CanvasDraw(new Rect(Bounds.Size), Snapshot(), View, Scene, Selected, hint, _hover,
             hasLens ? ColorAt(_hover) : null, _settings.HasCrosshair && _hasHover && (!Scene.Crop.HasArea || _drag == Gesture.Select),
-            _settings.DimPercent, _settings.ColorFormat, IsFrozen));
+            _settings.DimPercent, _settings.ColorFormat, IsFrozen, _settings.Palette, _settings.LensZoom,
+            HasGrid && !IsBlocked && (Tool == Tool.Select || _drag is Gesture.Select or Gesture.Adjust)));
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

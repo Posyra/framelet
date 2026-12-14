@@ -57,6 +57,13 @@ public enum MotionChoice
     [DynamicLocaleKey(LocaleKey.Framelet_Motion_Off)] Off,
 }
 
+public enum ToolbarDock
+{
+    [DynamicLocaleKey(LocaleKey.Framelet_Dock_Auto)] Auto,
+    [DynamicLocaleKey(LocaleKey.Framelet_Dock_Top)] Top,
+    [DynamicLocaleKey(LocaleKey.Framelet_Dock_Bottom)] Bottom,
+}
+
 public enum FloatingPosition
 {
     [DynamicLocaleKey(LocaleKey.Framelet_Position_Pointer)] Pointer,
@@ -183,6 +190,14 @@ public sealed partial class FrameletSettings : ObservableObject
     [SettingsItem(Group = LocaleKey.Framelet_Group_Grab)]
     public bool HasLens { get; set => SetProperty(ref field, value); } = true;
 
+    [DynamicLocaleKey(LocaleKey.Framelet_HasThirds, LocaleKey.Framelet_HasThirds_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Grab)]
+    public bool HasThirds { get; set => SetProperty(ref field, value); }
+
+    [DynamicLocaleKey(LocaleKey.Framelet_LensZoom)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Grab, Min = 5, Max = 18)]
+    public int LensZoom { get; set => SetProperty(ref field, Math.Clamp(value, 5, 18)); } = 10;
+
     [DynamicLocaleKey(LocaleKey.Framelet_HasCrosshair)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Grab)]
     public bool HasCrosshair { get; set => SetProperty(ref field, value); } = true;
@@ -210,6 +225,10 @@ public sealed partial class FrameletSettings : ObservableObject
     [DynamicLocaleKey(LocaleKey.Framelet_Motion, LocaleKey.Framelet_Motion_Help)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Appearance)]
     public MotionChoice Motion { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : MotionChoice.System); }
+
+    [DynamicLocaleKey(LocaleKey.Framelet_Dock, LocaleKey.Framelet_Dock_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Appearance)]
+    public ToolbarDock Dock { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : ToolbarDock.Auto); }
 
     [DynamicLocaleKey(LocaleKey.Framelet_PenColor)]
     [SettingsStringItem(Group = LocaleKey.Framelet_Group_Ink)]
@@ -458,6 +477,7 @@ public sealed partial class FrameletSettings : ObservableObject
 [JsonSerializable(typeof(ThemeChoice))]
 [JsonSerializable(typeof(PaletteChoice))]
 [JsonSerializable(typeof(MotionChoice))]
+[JsonSerializable(typeof(ToolbarDock))]
 [JsonSerializable(typeof(PinDoubleClick))]
 [JsonSerializable(typeof(ChatTarget))]
 [JsonSerializable(typeof(Recipe))]

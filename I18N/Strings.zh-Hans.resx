@@ -182,4 +182,12 @@
   <data name="Framelet_ClipboardPopupRows" xml:space="preserve"><value>轻量浮窗可见行数</value></data>
   <data name="Framelet_ShadeOtherDisplays" xml:space="preserve"><value>截图时遮罩其他显示器</value></data>
   <data name="Framelet_ShadeOtherDisplays_Help" xml:space="preserve"><value>框选前点另一块屏幕即可切换。其他屏幕只加遮罩，点击切换后才读取该屏幕的画面。</value></data>
+  <data name="Framelet_HasThirds" xml:space="preserve"><value>框选时显示三分构图线</value></data>
+  <data name="Framelet_HasThirds_Help" xml:space="preserve"><value>按 F5 临时切换，构图线只在调整选区时显示，不会写进导出图片。</value></data>
+  <data name="Framelet_LensZoom" xml:space="preserve"><value>取色放大镜倍率（5–18 倍）</value></data>
+  <data name="Framelet_Dock" xml:space="preserve"><value>标注工具条位置</value></data>
+  <data name="Framelet_Dock_Help" xml:space="preserve"><value>拖动手柄可以临时挪开工具条，双击手柄恢复默认位置。</value></data>
+  <data name="Framelet_Dock_Auto" xml:space="preserve"><value>跟随选区</value></data>
+  <data name="Framelet_Dock_Top" xml:space="preserve"><value>顶部</value></data>
+  <data name="Framelet_Dock_Bottom" xml:space="preserve"><value>底部</value></data>
 </root>

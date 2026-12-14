@@ -10,11 +10,16 @@ namespace Posyra.Framelet.Views;
 
 /// <summary>One immutable frame for Avalonia's compositor. Its SKImage holds the source pixels across window closure.</summary>
 internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scene scene, int selected, Box hint,
-    SKPoint hover, SKColor? sample, bool hasCrosshair, int dim, CopyColor format, bool isFrozen) : ICustomDrawOperation
+    SKPoint hover, SKColor? sample, bool hasCrosshair, int dim, CopyColor format, bool isFrozen, PaletteChoice palette,
+    int magnification, bool grid) : ICustomDrawOperation
 {
     public Rect Bounds { get; } = bounds;
-    private static SKColor Accent => new(83, 246, 207);
-    private static SKColor Ink => new(10, 32, 38, 241);
+    private SKColor Accent => palette switch
+    {
+        PaletteChoice.Iris => new(200, 183, 255), PaletteChoice.Peach => new(255, 166, 185),
+        PaletteChoice.Sky => new(126, 213, 255), _ => new(105, 244, 205)
+    };
+    private static SKColor Ink => new(20, 37, 56, 243);
     private float Width => (float)Bounds.Width;
     private float Height => (float)Bounds.Height;
 
@@ -43,21 +48,49 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scen
         {
             using var outside = new SKAutoCanvasRestore(canvas);
             if (crop.HasArea) canvas.ClipRect(rect, SKClipOperation.Difference);
-            p.Color = new SKColor(4, 12, 22, (byte)((crop.HasArea ? dim : Math.Min(29, dim)) * 255 / 100));
+            p.Color = new SKColor(11, 24, 43, (byte)((crop.HasArea ? dim : Math.Min(29, dim)) * 255 / 100));
             canvas.DrawRect(SKRect.Create(Width, Height), p);
         }
         var location = view.ToView(hover);
         if (hasCrosshair)
         {
-            p.Color = SKColors.White.WithAlpha(165);
-            p.StrokeWidth = 1;
-            canvas.DrawLine(0, location.Y, Width, location.Y, p);
-            canvas.DrawLine(location.X, 0, location.X, Height, p);
+            p.Color = SKColors.White.WithAlpha(145);
+            p.StrokeWidth = .8f;
+            canvas.DrawLine(0, location.Y, location.X - 7, location.Y, p);
+            canvas.DrawLine(location.X + 7, location.Y, Width, location.Y, p);
+            canvas.DrawLine(location.X, 0, location.X, location.Y - 7, p);
+            canvas.DrawLine(location.X, location.Y + 7, location.X, Height, p);
+            p.Style = SKPaintStyle.Stroke;
+            p.Color = Ink;
+            p.StrokeWidth = 2.5f;
+            canvas.DrawCircle(location, 5, p);
+            p.Color = Accent;
+            p.StrokeWidth = 1.35f;
+            canvas.DrawCircle(location, 5, p);
         }
         if (crop.HasArea)
         {
+            if (grid && scene.Crop.HasArea && rect.Width >= 86 && rect.Height >= 72)
+            {
+                using var guides = new SKAutoCanvasRestore(canvas);
+                canvas.ClipRect(rect);
+                p.Style = SKPaintStyle.Stroke;
+                foreach (var ratio in new[] { 1f / 3, 2f / 3 })
+                {
+                    var gx = rect.Left + rect.Width * ratio;
+                    var gy = rect.Top + rect.Height * ratio;
+                    p.StrokeWidth = 1.8f;
+                    p.Color = Ink.WithAlpha(95);
+                    canvas.DrawLine(gx, rect.Top, gx, rect.Bottom, p);
+                    canvas.DrawLine(rect.Left, gy, rect.Right, gy, p);
+                    p.StrokeWidth = .85f;
+                    p.Color = SKColors.White.WithAlpha(203);
+                    canvas.DrawLine(gx, rect.Top, gx, rect.Bottom, p);
+                    canvas.DrawLine(rect.Left, gy, rect.Right, gy, p);
+                }
+            }
             p.Style = SKPaintStyle.Stroke;
-            p.Color = SKColors.Black.WithAlpha(120);
+            p.Color = SKColors.Black.WithAlpha(111);
             p.StrokeWidth = 3;
             canvas.DrawRect(rect, p);
             p.StrokeWidth = 1.6f;
@@ -65,13 +98,15 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scen
             canvas.DrawRect(rect, p);
             if (scene.Crop.HasArea) Handles(canvas, p, rect);
             var title = $"{crop.Width} × {crop.Height}";
-            var width = title.Length * 7.5f + 20;
+            var width = title.Length * 7.5f + 31;
             var x = Math.Clamp(rect.Left, 5, Math.Max(5, Width - width - 5));
             var y = Math.Clamp(rect.Top >= 34 ? rect.Top - 32 : rect.Top + 9, 4, Math.Max(4, Height - 30));
             p.Style = SKPaintStyle.Fill;
             p.Color = Ink;
-            canvas.DrawRoundRect(SKRect.Create(x, y, width, 24), 7, 7, p);
-            Write(canvas, p, title, x + width / 2, y + 16, 12.5f, SKColors.White);
+            canvas.DrawRoundRect(SKRect.Create(x, y, width, 24), 9, 9, p);
+            p.Color = Accent;
+            canvas.DrawCircle(x + 12, y + 12, 3, p);
+            Write(canvas, p, title, x + width / 2 + 6, y + 16, 12, SKColors.White);
         }
         if ((uint)selected < (uint)scene.Marks.Length)
         {
@@ -88,56 +123,69 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scen
         if (sample is { } color) Magnifier(canvas, p, location, color);
     }
 
-    private static void Handles(SKCanvas canvas, SKPaint p, SKRect r)
+    private void Handles(SKCanvas canvas, SKPaint p, SKRect r)
     {
         p.Style = SKPaintStyle.Fill;
         SKPoint[] points = [new(r.Left, r.Top), new(r.Right, r.Top), new(r.Left, r.Bottom), new(r.Right, r.Bottom),
             new(r.MidX, r.Top), new(r.MidX, r.Bottom), new(r.Left, r.MidY), new(r.Right, r.MidY)];
         foreach (var point in points)
         {
-            p.Color = new SKColor(0, 88, 76);
-            canvas.DrawCircle(point, 4.6f, p);
+            p.Color = Ink.WithAlpha(204);
+            canvas.DrawCircle(point, 5.2f, p);
             p.Color = SKColors.White;
-            canvas.DrawCircle(point, 3.4f, p);
+            canvas.DrawCircle(point, 4.1f, p);
+            p.Color = Accent;
+            canvas.DrawCircle(point, 2.5f, p);
         }
     }
 
     private void Magnifier(SKCanvas canvas, SKPaint p, SKPoint location, SKColor color)
     {
-        const int w = 150, h = 144, unit = 10;
-        var x = Math.Clamp(location.X + w + 32 < Width ? location.X + 23 : location.X - w - 23, 3, Math.Max(3, Width - w - 3));
-        var y = Math.Clamp(location.Y + h + 36 < Height ? location.Y + 26 : location.Y - h - 26, 3, Math.Max(3, Height - h - 3));
+        const int w = 162, h = 151;
+        var unit = magnification;
+        var x = Math.Clamp(location.X + w + 31 < Width ? location.X + 21 : location.X - w - 21, 3, Math.Max(3, Width - w - 3));
+        var y = Math.Clamp(location.Y + h + 34 < Height ? location.Y + 23 : location.Y - h - 23, 3, Math.Max(3, Height - h - 3));
         var px = Math.Clamp((int)hover.X, 0, image.Width - 1);
         var py = Math.Clamp((int)hover.Y, 0, image.Height - 1);
         p.Style = SKPaintStyle.Fill;
         p.Color = Ink;
         var lens = SKRect.Create(x, y, w, h);
-        canvas.DrawRoundRect(lens, 12, 12, p);
+        canvas.DrawRoundRect(lens, 15, 15, p);
+        p.Style = SKPaintStyle.Stroke;
+        p.Color = SKColors.White.WithAlpha(96);
+        p.StrokeWidth = 1;
+        canvas.DrawRoundRect(lens, 15, 15, p);
         using (var mask = new SKAutoCanvasRestore(canvas))
         {
-            using var round = new SKRoundRect(SKRect.Create(x + 5, y + 5, w - 10, 90), 7);
+            using var round = new SKRoundRect(SKRect.Create(x + 5, y + 5, w - 10, 91), 10);
             canvas.ClipRoundRect(round, SKClipOperation.Intersect, true);
-            var center = new SKPoint(x + w / 2, y + 50);
+            var center = new SKPoint(x + w / 2f, y + 50.5f);
             canvas.DrawImage(image, SKRect.Create(center.X - (px + .5f) * unit, center.Y - (py + .5f) * unit,
                 image.Width * unit, image.Height * unit), Pixels.Sharp);
-            p.Color = SKColors.Black.WithAlpha(55);
-            p.StrokeWidth = 1;
-            for (var i = 0; i <= w; i += unit) canvas.DrawLine(x + i, y, x + i, y + 95, p);
-            for (var i = 5; i <= 95; i += unit) canvas.DrawLine(x, y + i, x + w, y + i, p);
-            p.Style = SKPaintStyle.Stroke;
-            p.Color = SKColors.Black;
-            p.StrokeWidth = 3;
-            var focus = SKRect.Create(center.X - 5, center.Y - 5, unit, unit);
+            p.Color = SKColors.Black.WithAlpha(58);
+            p.StrokeWidth = .8f;
+            for (var i = -w / (2 * unit); i <= w / (2 * unit); i++)
+            {
+                var offset = (i + .5f) * unit;
+                canvas.DrawLine(center.X + offset, y, center.X + offset, y + 97, p);
+                canvas.DrawLine(x, center.Y + offset, x + w, center.Y + offset, p);
+            }
+            p.Color = Ink;
+            p.StrokeWidth = 3.5f;
+            var focus = SKRect.Create(center.X - unit * .5f, center.Y - unit * .5f, unit, unit);
             canvas.DrawRect(focus, p);
             p.StrokeWidth = 1.5f;
             p.Color = SKColors.White;
             canvas.DrawRect(focus, p);
         }
         p.Style = SKPaintStyle.Fill;
+        p.Color = SKColors.White.WithAlpha(216);
+        canvas.DrawRoundRect(SKRect.Create(x + 11, y + 106, 31, 32), 8, 8, p);
         p.Color = color;
-        canvas.DrawCircle(x + 16, y + 111, 6, p);
-        Write(canvas, p, format == CopyColor.Hex ? Pixels.Hex(color) : Pixels.Rgb(color), x + 82, y + 115, 12, SKColors.White);
-        Write(canvas, p, $"{px}, {py}    ·    C", x + 75, y + 133, 11, Accent);
+        canvas.DrawRoundRect(SKRect.Create(x + 12, y + 107, 29, 30), 7, 7, p);
+        var hex = format == CopyColor.Hex;
+        Write(canvas, p, hex ? Pixels.Hex(color) : Pixels.Rgb(color), x + 100, y + 117, hex ? 13 : 10.5f, SKColors.White);
+        Write(canvas, p, $"{px}, {py}   ·   C", x + 100, y + 135, 11, Accent);
     }
 
     private static void Write(SKCanvas canvas, SKPaint paint, string text, float x, float y, float size, SKColor color)
