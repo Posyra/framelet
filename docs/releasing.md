@@ -9,21 +9,21 @@ Download both files from the [same release](https://github.com/Posyra/framelet/r
 On macOS or Linux, run the following in that folder.
 
 ```sh
-shasum -a 256 -c posyra.framelet-1.1.0.zip.sha256
+shasum -a 256 -c posyra.framelet-1.2.0.zip.sha256
 ```
 
 On Windows, use PowerShell.
 
 ```powershell
-$zip = 'posyra.framelet-1.1.0.zip'
+$zip = 'posyra.framelet-1.2.0.zip'
 $expected = (Get-Content -LiteralPath "$zip.sha256" -Raw).Split(' ')[0]
 if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 ```
 
-To check the origin of the ZIP, use the [GitHub CLI](https://cli.github.com/) with the repository and workflow identity. The release notes also link to the tested source commit.
+To check the origin of the ZIP, use the [GitHub CLI](https://cli.github.com/) with the repository and workflow identity. Each release includes a ready-to-run command with `--source-digest` set to the tested commit. Use it to verify the exact revision as well.
 
 ```sh
-gh attestation verify posyra.framelet-1.1.0.zip --repo Posyra/framelet --signer-workflow Posyra/framelet/.github/workflows/release.yml --source-ref refs/heads/main --deny-self-hosted-runners
+gh attestation verify posyra.framelet-1.2.0.zip --repo Posyra/framelet --signer-workflow Posyra/framelet/.github/workflows/release.yml --source-ref refs/heads/main --deny-self-hosted-runners
 ```
 
 ## Prepare a version commit

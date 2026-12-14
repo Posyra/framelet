@@ -80,6 +80,8 @@ class PublishTests(unittest.TestCase):
         self.assertIn('v1.2.2...v1.2.3', self.release['body'])
         self.assertIn('/download/v1.2.3/posyra.framelet-1.2.3.zip', self.release['body'])
         self.assertIn(self.digest, self.release['body'])
+        self.assertIn(f'--source-ref refs/heads/main --source-digest {self.sha}', self.release['body'])
+        self.assertIn('--deny-self-hosted-runners', self.release['body'])
         self.operations.clear()
         self.publish()
         self.assertFalse(self.operations)
