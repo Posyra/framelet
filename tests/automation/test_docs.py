@@ -32,7 +32,7 @@ class DocumentationTests(unittest.TestCase):
             self.assertTrue(versions.endswith(',2.0.0)'))
             self.assertIn('>=' + versions[1:].split(',')[0], readme)
             self.assertIn('<2.0.0', readme)
-            extras = ('look', 'frame', 'detailed', 'assistants', 'ask-empty', 'seam')
+            extras = ('look', 'frame', 'detailed', 'assistants', 'ask-empty', 'seam', 'margins')
             for name in ('home', 'select', 'editor', 'ask', 'pin', 'clipboard', *extras):
                 directory = 'examples' if name in extras else 'images'
                 file = f'docs/{directory}/{name}{lang}.png'
@@ -41,6 +41,15 @@ class DocumentationTests(unittest.TestCase):
                     w, h = self.png_size(ROOT / file)
                     self.assertGreaterEqual(min(w, h), 350)
                     self.assertGreater(max(w, h), 620)
+
+    def test_live_previews(self):
+        for lang in ('', '.zh-Hans'):
+            readme = (ROOT / f'README{lang}.md').read_text(encoding='utf-8')
+            for name, size in (('scroll', (496, 496)), ('scroll-small', (828, 120))):
+                file = f'docs/examples/{name}{lang}.png'
+                with self.subTest(file=file):
+                    self.assertIn(file, readme)
+                    self.assertEqual(self.png_size(ROOT / file), size)
 
     def test_interaction_preview(self):
         path = 'docs/examples/walkthrough.zh-Hans.mp4'

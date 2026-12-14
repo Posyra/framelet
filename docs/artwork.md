@@ -26,7 +26,7 @@ The workspace embeds three original vector illustrations for [capture](../Assets
 
 `./proof.sh --examples` captures English and Simplified Chinese views from the real Avalonia controls with fixtures. Only the six named gallery views and the two covers enter the ZIP. The supplemental examples and the [walkthrough](examples/walkthrough.zh-Hans.mp4) stay in this repository.
 
-The [recorder](../tests/Framelet.Proof/Walkthrough.cs) drives the controls with synthetic pointer events, sample clipboard items and test assistants. It adds a cursor, dimming and a shadow to make separate windows easier to follow. No personal screen, clipboard, chat, global key binding or model account is used. Allow about 4 GB for temporary 1280 × 720 BGRA frames at 30 fps. The optional macOS encoder expects a fresh destination file.
+The [recorder](../tests/Framelet.Proof/Walkthrough.cs) drives the controls with synthetic pointer events, sample clipboard items and test assistants. It adds a cursor, dimming and a shadow to make separate windows easier to follow. No personal screen, clipboard, chat, global key binding or model account is used. The long screenshot uses five overlapping movements inside the illustration. Both the small overview and the sharp detail are rendered from the stitched pixels. Allow about 5 GB for temporary 1280 × 720 BGRA frames at 30 fps. The optional macOS encoder expects a fresh destination file.
 
 ```sh
 ./proof.sh --walkthrough

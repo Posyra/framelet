@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Posyra.Framelet.Core;
 using Posyra.Framelet.Services;
+using Posyra.Framelet.Ui;
 using Posyra.Framelet.Views;
 using SkiaSharp;
 using static Posyra.Framelet.Proof.PickerChecks;
@@ -92,6 +93,19 @@ internal sealed class Walkthrough(IModTestContext host, Stream output, string fo
                 check(canvas.Selected == 1 && Math.Abs(canvas.View.ToView(canvas.Scene.Marks[1].B).X - 642) < 2,
                     "walkthrough redirected the arrow using a real endpoint grip");
                 await Sequence(surface, 11);
+                await PressAsync(surface, editor, "Style");
+                await editor.Pending;
+                await Sequence(surface, 24);
+                var shadow = Find<Slider>(editor, "FrameShadow");
+                var margin = Find<Slider>(editor, "FramePadding");
+                check(shadow.Value == 32 && margin.Value > 0 && Find<Button>(editor, "AutoPadding").Tag is Tone.Accent,
+                    "walkthrough shows the automatic margin and transparent shadow");
+                await PressAsync(surface, editor, "Original");
+                await Sequence(surface, 15);
+                await PressAsync(surface, editor, "Original");
+                await Sequence(surface, 15);
+                await PressAsync(surface, editor, "ApplyFrame");
+                await Sequence(surface, 10);
                 await PressAsync(surface, editor, "Ask");
                 await editor.Pending;
                 await Sequence(surface, 20);
@@ -162,30 +176,47 @@ internal sealed class Walkthrough(IModTestContext host, Stream output, string fo
                 check(!pin.IsThumbnail && pin.Width > 300, "walkthrough restores the reference");
             }
             finally { pin.Close(); }
-            // A manual step uses two overlapping crops of the synthetic source, never the desktop.
-            SKBitmap Pane(int top) => Renderer.Flatten(photo, new(new(0, top, photo.Width, photo.Height - 236), []));
-            var scroll = new ScrollWindow(Pane(0), null, settings, host.Services.GetRequiredService<IWindowHelper>(),
-                _ => throw new InvalidOperationException("No screen access in the walkthrough."), 1, default,
-                _ => Task.FromResult<SKBitmap?>(Pane(236)));
+            // Advance only through the generated illustration, never the physical display.
+            const int paneWidth = 456, paneHeight = 311;
+            SKBitmap Pane(int top) => Renderer.Flatten(photo, new(new(498, top, paneWidth, paneHeight), []));
+            var region = new Region(new(0, 0, Width, Height), new(0, 0, Width, Height), new(218, 120, paneWidth, paneHeight));
+            var offset = 0;
+            settings.ScrollInterval = 160;
+            var scroll = new ScrollWindow(Pane(0), region, settings, host.Services.GetRequiredService<IWindowHelper>(),
+                _ => Task.FromResult(Pane(offset)), 1, default);
             scroll.Show();
             try
             {
                 var bar = Find<Border>(scroll, "ScrollStatus");
+                var live = Find<ScrollPreview>(scroll, "ScrollPreview");
                 await Sequence(bar, 16, background: background);
-                Click(scroll, Find<Button>(scroll, "ScrollNext"));
-                var review = Find<Button>(scroll, "ReviewScroll");
-                await AppearanceChecks.UntilAsync(host, () => scroll.IsVisible && review.IsEnabled);
-                await Sequence(bar, 15, background: background);
-                Click(scroll, review);
+                int[] advances = [127, 267, 422, 525, 630];
+                for (var index = 0; index < advances.Length; index++)
+                {
+                    offset = advances[index];
+                    await Sequence(bar, 15, background: background);
+                    await AppearanceChecks.UntilAsync(host, () => live.Pages == index + 2);
+                }
+                check(live.DetailSize.Width == 432, "walkthrough shows a sharp advancing edge beside the page thumbnail");
+                Click(scroll, Find<Button>(scroll, "PauseScroll"));
+                await Sequence(bar, 13, background: background);
+                Click(scroll, Find<Button>(scroll, "ToggleScrollPreview"));
+                await Sequence(bar, 24, background: background);
+                Click(scroll, Find<Button>(scroll, "ToggleScrollPreview"));
+                await Sequence(bar, 17, background: background);
+                Click(scroll, Find<Button>(scroll, "ReviewScroll"));
                 await Sequence(bar, 23, background: background);
                 var slider = Find<Slider>(scroll, "ScrollDistance");
-                await Sequence(bar, 27, t => slider.Value = 236 + Math.Round(16 * Math.Sin(t * Math.PI)), background);
+                var distance = advances[^1] - advances[^2];
+                await Sequence(bar, 27, t => slider.Value = distance + Math.Round(16 * Math.Sin(t * Math.PI)), background);
                 await Sequence(bar, 13, background: background);
                 Click(scroll, Find<Button>(scroll, "AcceptSeam"));
                 await Sequence(bar, 17, background: background);
                 scroll.Stop(true);
                 using var joined = await scroll.Completion;
-                check(joined?.Height == coast.Height, "walkthrough adjusted a real scroll seam and returned the full page");
+                using var expected = Renderer.Flatten(photo, new(new(498, 0, paneWidth, photo.Height), []));
+                check(joined is not null && joined.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()),
+                    "the walkthrough adjusts a seam and returns every pixel of the full illustration");
             }
             finally { if (scroll.IsVisible) scroll.Close(); }
             await Sequence(page, 22);

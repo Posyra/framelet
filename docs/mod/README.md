@@ -21,11 +21,15 @@ Press **F2** to make a selection or use an existing one. A new image opens with 
 
 ## Scroll a page
 
-Choose Scroll in the workspace or press **J** in the editor. Select the scrolling area. Scroll slowly in one direction with some overlap. Framelet looks for a clear seam away from fixed and frosted edges. Use the adjustment button to review and refine the last seam, or undo a frame. Pause to step through individual captures. With a manual picker, select the same size each time. **F1** finishes and reopens the result with the first frame’s marks still editable.
+Choose Scroll or press **J** in the editor. Select the region and scroll in one direction, keeping some overlap. Click the thumbnail to resize it. A magnified view shows the newest part of a tall page. Each fixed side panel appears once, with its background extended to fill the gap.
 
-## Corners and appearance
+If you scroll too far, roll back slightly to restore overlap. Pause to step through captures. Use the adjustment control to refine difficult seams, or undo the join. If continuous capture stops working, pick an equally sized frame manually. **F1** finishes and reopens the image with editable annotations.
 
-Fresh captures start with transparent 32 px corners and keep their original dimensions. Adjust the radius or turn rounding off in framing preferences. **G** previews the original, padding, backgrounds and shadows. PNG and WebP retain alpha. JPEG uses a solid background. Choose Mint, Sky, Iris or Peach in the workspace and full, reduced or no animation in settings.
+## Corners, margins and shadows
+
+New captures have 32 px corners, automatic transparent margins and a soft shadow. Preview with **G**. Choose Auto to fit the image or drag the slider for a fixed width. Enabling the shadow turns on margins. Set the margin to zero to remove both. Choose Original for just the marked crop or select Use as default to keep your settings.
+
+PNG and WebP retain alpha. JPEG uses white. Choose Mint, Sky, Iris or Peach in the workspace and reduce or turn off animation in settings.
 
 ## Access and privacy
 

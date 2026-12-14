@@ -11,7 +11,7 @@ By [Posyra](https://github.com/Posyra)　·　English　·　[简体中文](READ
 
 [**Download**](https://github.com/Posyra/framelet/releases/latest)　·　[Changelog](CHANGELOG.md)　·　[Builds](https://github.com/Posyra/framelet/actions/workflows/release.yml)　·　[Verify a download](docs/releasing.md#verify-a-download)　·　[Artwork](docs/artwork.md)
 
-[Watch the 34-second walkthrough](docs/examples/walkthrough.zh-Hans.mp4)　·　Adjust an arrow, change assistants, browse history, shrink a pin and align a seam.
+[Watch the 43-second walkthrough](docs/examples/walkthrough.zh-Hans.mp4)　·　Adjust an arrow, compare margins, switch assistants, browse history, collapse a pin and watch a long page take shape.
 
 [![An arrow over the tram with editable endpoints and controls for reverse, duplicate and delete.](docs/images/editor.png)](docs/images/editor.png)
 
@@ -60,18 +60,21 @@ Use the four dots in the workspace to switch between fresh mint, morning sky, so
 - **Mark up** with `R` rectangle, `O` ellipse, `A` arrow, `L` line, `P` pen, `H` highlighter, `T` text, `N` numbered step, `S` spotlight or `U` pixel ruler. Press `I` to sample ink, `[` and `]` to adjust size.
 - **Edit a mark** with `V`. Click the object, drag its body or pull a handle. Hold `Shift` to constrain proportions or direction. Drag either endpoint of a line or arrow. `X` reverses an arrow. Double-click a label to edit. Use `Ctrl/⌘+D` to duplicate, `Delete` or `Backspace` to remove and the arrow keys to nudge. `Shift` increases the step. Hold `Alt` to move the crop through a mark. `E` erases a mark and `Ctrl/⌘+Z` undoes. Add `Shift` to redo.
 - **Review before sharing.** `K` applies an opaque cover. Extend it over the entire sensitive area and inspect the result. `M` mosaic and `B` blur can leave recognizable information.
-- **Transparent corners** start at 32 px with the original image dimensions and no padding. Adjust the radius from 0 to 160 px or switch it off in the framing settings. The radius is clamped on small images. PNG and WebP keep alpha. JPEG adds a solid background.
-- **Frame** with `G` for a [live presentation preview](docs/examples/frame.png). Choose a gradient, solid color or transparency. Adjust padding, corners and shadow. Check *Use as default* to reuse the style for new captures. Reopening a pin or recent image leaves its existing frame alone.
+- **Corners, margins and shadows.** New captures have 32 px corners, [automatic transparent margins and a soft shadow](docs/examples/margins.png). The added space sits outside the selection. A long page uses its short side to keep margins balanced. PNG and WebP preserve transparency. JPEG uses a white background.
+- **Press `G`** for a [live preview](docs/examples/frame.png). Click *Auto* to fit the margin or drag its slider to set a fixed width. Turning on the shadow enables margins. Setting the margin to zero removes the shadow. Choose *Original* and apply to keep just the marked crop. Select *Use as default* to remember the result or adjust each effect in **Mods → Framelet → Settings → Presentation**. Reopening a pin or recent capture leaves its existing frame alone.
 - **Finish** with `Enter` to copy, `F3` to pin, `F2` to ask, `Ctrl/⌘+S` to save or `Ctrl/⌘+Shift+S` to save as. `F4` hides the toolbar. Export PNG, JPEG or WebP to the `Framelet` folder in Pictures or a folder you choose. Filenames support `{date}`, `{time}`, `{width}` and `{height}`. A numeric suffix keeps existing files intact.
 
 ### Capture a scrolling page
 
-1. Choose Scroll in the workspace or press `J` before or after selecting a region. Existing annotations are welcome. Scroll up or down in one direction, keeping some overlap between views.
-2. Framelet follows detail that moves across several parts of the page. It looks for a clear seam away from fixed headers, footers and frosted edges. A moving center pane can have stationary side rails. Scrolling back does not append the same rows twice.
-3. Blank pages, repeating lists, video or large jumps may leave no reliable anchor. Pause, roll back slightly or open the seam control. Refine the last match with the slider and one-pixel `−` and `+` buttons, or undo the frame. If continuous capture becomes unavailable, use the system picker to add a frame of the same size.
-4. Press `F1` to finish. The first frame’s marks are still editable. To combine existing images, select them in Recents and join them horizontally or vertically in that order.
+1. Choose Scroll in the workspace or press `J` before or after selecting a region. You can start with annotations in place. Scroll up or down, keeping some overlap between views.
+2. **Watch the thumbnail.** Click it to expand or collapse. As the page grows, a separate detail view shows the newest section beside the full page. The toolbar shows the stitched pixel size. You can take as many samples as you need within the size and memory budget for one image.
+3. **Scroll between fixed panels.** Framelet follows moving details, uses small identifiers to match similar rows and avoids fixed or frosted edges. Each static side panel appears once, with quiet space extended between its controls. You can turn off side filling, live preview or adaptive sampling separately.
+4. **Recover a seam.** Blank pages, identical rows or a jump over a whole screen can leave no shared anchor. Scroll back a little and matching resumes when overlap returns. Pause to step through captures, fine-tune the seam with the slider and `−` `+` buttons, or undo the last join. If live capture fails, use the system picker to add an equally sized area.
+5. Press `F1` to finish. Automatic capture checks the final scroll position. The first frame’s marks are still editable. To combine existing images, select them in Recents and join them horizontally or vertically in that order.
 
-[![The seam preview with two mint guide marks and a pixel offset control.](docs/examples/seam.png)](docs/examples/seam.png)
+| [![The full page and a sharp detail of its advancing edge](docs/examples/scroll.png)](docs/examples/scroll.png) | [![The seam control with two mint guides](docs/examples/seam.png)](docs/examples/seam.png) |
+| --- | --- |
+| **During capture**　[Collapse the toolbar](docs/examples/scroll-small.png) to free up space. | **While paused**　Check the seam between the two mint guides. |
 
 ### Pins and clipboard history
 
