@@ -63,6 +63,7 @@ try
         MarkChecks.Run(Check);
         if (args.Contains("--pixels")) return;
         StitchChecks.Run(Check);
+        if (args.Contains("--stitch")) return;
         ShortcutChecks.Run(Check);
         await ClipboardChecks.RunAsync(Check);
         Renders.Icon(output, Check);

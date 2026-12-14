@@ -1,0 +1,216 @@
+using System.Runtime.InteropServices;
+using SkiaSharp;
+
+namespace Posyra.Framelet.Core;
+
+/// <summary>A signed translation, with the seam expressed in the incoming frame's coordinate space.</summary>
+internal readonly record struct ScrollMatch(int Shift, int Seam, int Confidence);
+
+/// <summary>
+/// Vote with textured, moving patches in independent parts of the viewport. Verify promising translations
+/// against the moving pixels only. A seam through a shared interior keeps sticky and translucent UI at the ends.
+/// </summary>
+internal static class ScrollAlignment
+{
+    private readonly record struct Patch(int X, int Y, int Strength);
+    private readonly record struct Evidence(int Shift, double Score, int Start, int End, int Good, int Tested);
+    private const int Columns = 54;
+
+    public static ScrollMatch? Measure(SKBitmap previous, SKBitmap next, CancellationToken token)
+    {
+        var width = previous.Width;
+        var height = previous.Height;
+        var a = MemoryMarshal.Cast<byte, uint>(previous.GetPixelSpan());
+        var b = MemoryMarshal.Cast<byte, uint>(next.GetPixelSpan());
+        var stride = previous.RowBytes / 4;
+        if (a.SequenceEqual(b)) return new(0, 0, 100);
+        if (width < 12 || height < 18) return null;
+        var patches = FindPatches(a, b, width, height, stride, token, out var motion);
+        if (motion < 3) return new(0, 0, 100);
+        if (patches.Count < 4) return null;
+        var minimum = Math.Clamp(height / 14, 12, 76);
+        var radius = height - minimum;
+        var votes = new double[2 * radius + 1];
+        // Each anchor can support more than one offset (tables, equal icons, line spacing).
+        // Keep competing peaks until the independent verification pass.
+        foreach (var p in patches)
+        {
+            token.ThrowIfCancellationRequested();
+            var low = Math.Max(2, p.Y - radius);
+            var high = Math.Min(height - 3, p.Y + radius);
+            var j = p.Y * stride + p.X;
+            for (var y = low; y <= high; y++)
+            {
+                var shift = y - p.Y;
+                if (shift == 0) continue;
+                var i = y * stride + p.X;
+                var error = Difference(a[i], b[j]);
+                if (error > 96) continue;
+                error += Difference(a[i - 2 * stride], b[j - 2 * stride]) + Difference(a[i + 2 * stride], b[j + 2 * stride]);
+                if (error > 204) continue;
+                error += Difference(a[i - 2], b[j - 2]) + Difference(a[i + 2], b[j + 2]);
+                if (error <= 285) votes[shift + radius] += 1.0 / (1 + error * .023);
+            }
+        }
+        Span<int> candidates = stackalloc int[14];
+        Span<double> scores = stackalloc double[candidates.Length];
+        scores.Clear();
+        var count = 0;
+        for (var i = 0; i < votes.Length; i++)
+        {
+            var score = votes[i];
+            if (score < 2 || i > 0 && score < votes[i - 1] || i + 1 < votes.Length && score < votes[i + 1]) continue;
+            var slot = Math.Min(count, candidates.Length - 1);
+            if (count == candidates.Length && score <= scores[slot]) continue;
+            while (slot > 0 && scores[slot - 1] < score)
+            {
+                scores[slot] = scores[slot - 1];
+                candidates[slot] = candidates[slot - 1];
+                slot--;
+            }
+            scores[slot] = score;
+            candidates[slot] = i - radius;
+            count = Math.Min(candidates.Length, count + 1);
+        }
+        Evidence best = default;
+        Evidence alternate = default;
+        foreach (var shift in candidates[..count])
+        {
+            token.ThrowIfCancellationRequested();
+            var entry = Verify(a, b, width, height, stride, shift, token);
+            if (entry.Good < 4 || entry.End - entry.Start < Math.Max(6, minimum / 2)) continue;
+            if (entry.Score > best.Score)
+            {
+                if (Math.Abs(shift - best.Shift) > 1) alternate = best;
+                best = entry;
+            }
+            else if (entry.Score > alternate.Score && Math.Abs(shift - best.Shift) > 1) alternate = entry;
+        }
+        if (best.Score < 4 || best.Good < best.Tested * .53 || alternate.Score > best.Score * .93) return null;
+        var seam = ChooseSeam(a, b, width, stride, best);
+        var confidence = (int)Math.Round(100 * (best.Good / (double)best.Tested) * (1 - .28 * alternate.Score / best.Score));
+        return new(best.Shift, seam, Math.Clamp(confidence, 1, 100));
+    }
+
+    private static List<Patch> FindPatches(ReadOnlySpan<uint> a, ReadOnlySpan<uint> b, int w, int h, int stride,
+        CancellationToken token, out int motion)
+    {
+        // Distribute the strongest points across rows and columns. A moving caret,
+        // clock, animated avatar or scrollbar cannot collect all the votes.
+        var bands = Math.Min(88, h - 4);
+        var result = new List<Patch>(bands * 4);
+        motion = 0;
+        Span<Patch> row = stackalloc Patch[4];
+        for (var band = 0; band < bands; band++)
+        {
+            token.ThrowIfCancellationRequested();
+            row.Clear();
+            var top = 2 + band * (h - 4) / bands;
+            var bottom = 2 + (band + 1) * (h - 4) / bands;
+            var step = Math.Max(1, (bottom - top) / 12);
+            for (var y = top; y < bottom; y += step)
+            {
+                for (var col = 0; col < 56; col++)
+                {
+                    var x = 2 + (int)((col + (y * 17 + col * 11) % 23 / 23d) * (w - 4) / 56);
+                    var i = y * stride + x;
+                    var change = Difference(a[i], b[i]);
+                    if (change < 18) continue;
+                    motion++;
+                    var contrast = Difference(b[i], b[i - 2 * stride]) + Difference(b[i], b[i + 2 * stride]) +
+                        Difference(b[i], b[i - 2]) + Difference(b[i], b[i + 2]);
+                    if (contrast < 24) continue;
+                    var strength = Math.Min(400, contrast) + Math.Min(180, change);
+                    ref var cell = ref row[col / 14];
+                    if (cell.Strength < strength) cell = new(x, y, strength);
+                }
+            }
+            foreach (var p in row) if (p.Strength > 0) result.Add(p);
+        }
+        return result;
+    }
+
+    private static Evidence Verify(ReadOnlySpan<uint> a, ReadOnlySpan<uint> b, int width, int height, int stride,
+        int shift, CancellationToken token)
+    {
+        var start = Math.Max(0, -shift);
+        var limit = height - Math.Max(0, shift);
+        var step = Math.Max(1, (limit - start) / 3000);
+        // Maximum-scoring contiguous span. Mismatched edges can be taller than
+        // the moving content. Unchanged rows inside sparse text get no vote either way.
+        double sum = 0, best = 0;
+        var top = start;
+        var good = 0;
+        var tested = 0;
+        var chosen = new Evidence(shift, 0, 0, 0, 0, 0);
+        for (var y = start; y < limit; y += step)
+        {
+            if ((y - start) % (step * 128) == 0) token.ThrowIfCancellationRequested();
+            var moved = 0;
+            var aligned = 0;
+            var accuracy = 0d;
+            var baseIndex = y * stride;
+            for (var c = 0; c < Columns; c++)
+            {
+                var x = (int)((c + ((y * 7 + c * 13) % 19 + .5) / 19) * width / Columns);
+                var j = baseIndex + x;
+                var i = j + shift * stride;
+                var movement = Math.Max(Difference(a[j], b[j]), Difference(a[i], b[i]));
+                if (movement < 24) continue;
+                moved++;
+                var error = Difference(a[i], b[j]);
+                if (error > 62 || error * 3 > movement * 2) continue;
+                aligned++;
+                accuracy += 1.0 / (1 + error * .065);
+            }
+            if (moved == 0) continue;
+            var supported = aligned >= Math.Max(1, moved * .54);
+            tested++;
+            if (supported) good++;
+            var density = Math.Min(1, moved / 6d);
+            sum += supported ? (.48 + accuracy / moved * 1.6) * (.6 + .4 * density) : -.48 - .38 * density;
+            if (sum <= 0)
+            {
+                sum = 0;
+                top = y + step;
+                tested = good = 0;
+            }
+            else if (sum > best)
+            {
+                best = sum;
+                chosen = new(shift, best, top, y + 1, good, tested);
+            }
+        }
+        return chosen;
+    }
+
+    private static int ChooseSeam(ReadOnlySpan<uint> a, ReadOnlySpan<uint> b, int width, int stride, Evidence match)
+    {
+        // Avoid both edges and prefer a flat gap between lines. Compare the complete
+        // row in the final pass so a caret or a floating button will not be cut in half.
+        var margin = Math.Max(1, (match.End - match.Start) / 5);
+        var center = (match.Start + match.End) / 2;
+        var best = double.MaxValue;
+        var seam = center;
+        var low = Math.Max(1 - Math.Min(0, match.Shift), match.Start + margin);
+        var high = match.End - margin;
+        for (var y = low; y < high; y += Math.Max(1, (high - low) / 96))
+        {
+            var score = 0L;
+            for (var x = 0; x < width; x++)
+            {
+                var j = y * stride + x;
+                var i = j + match.Shift * stride;
+                score += 4 * Difference(a[i], b[j]) + 3 * Difference(a[i - stride], b[j - stride]) + Difference(b[j], b[j - stride]);
+            }
+            var cost = score / (double)width + 3d * Math.Abs(y - center) / margin;
+            if (cost >= best) continue;
+            best = cost;
+            seam = y;
+        }
+        return seam;
+    }
+
+    private static int Difference(uint a, uint b) => Math.Abs((int)(a & 255) - (int)(b & 255)) +
+        Math.Abs((int)((a >> 8) & 255) - (int)((b >> 8) & 255)) + Math.Abs((int)((a >> 16) & 255) - (int)((b >> 16) & 255));
+}
