@@ -28,6 +28,15 @@ internal static class PinChecks
         var retina = new FloatingPlacement(area, 1, null, new PixelRect(-1300, 95, 400, 250));
         check(retina.PinScale(800, 500, 100) == .5 && retina.Locate(402, 252) == new PixelPoint(-1301, 94),
             "an 800 by 500 Retina crop returns to its original 400 by 250 desktop footprint");
+        var region = new Region(area, new(0, 0, 3840, 2160), new(1240, 640, 800, 500));
+        var decorated = retina with { Selection = region.PinBounds(872, 572) };
+        check(decorated.PinScale(872, 572, 100) == .5 && decorated.Locate(438, 288) == new PixelPoint(-1319, 76) &&
+            region.ScreenSelection == retina.Selection && region.PinBounds(800, 500) == retina.Selection,
+            "Retina pin margins grow outwards while the raw repeat-capture bounds and original image scale stay fixed");
+        var scaled = new Region(area, new(0, 0, 1920, 1080), new(620, 320, 400, 250));
+        var halo = retina with { Density = 1.25, Selection = scaled.PinBounds(440, 290) };
+        check(halo.PinScale(440, 290, 100) == .8 && halo.Locate(352, 232) == new PixelPoint(-1320, 75),
+            "a shadowed pin at Windows 125 percent scaling retains the selection's desktop coordinates");
         var win = retina with { Density = 1.25 };
         check(win.PinScale(400, 250, 100) == .8 && win.Locate(320, 200) == new PixelPoint(-1300, 95),
             "the selection remains aligned on a Windows display scaled to 125 percent");

@@ -24,6 +24,18 @@ internal readonly record struct Region(PixelRect Desktop, Box Source, Box Select
         }
     }
 
+    // Grow the display footprint, not the capture region. At 100% a transparent
+    // margin must sit outside the selected pixels, never squeeze the subject inward.
+    public PixelRect PinBounds(int outputWidth, int outputHeight)
+    {
+        var insetX = Math.Max(0, outputWidth - Selection.Width) / 2;
+        var insetY = Math.Max(0, outputHeight - Selection.Height) / 2;
+        if (insetX == 0 && insetY == 0) return ScreenSelection;
+        var frame = new Box(Selection.X - insetX, Selection.Y - insetY,
+            Selection.Width + 2 * insetX, Selection.Height + 2 * insetY);
+        return (this with { Selection = frame }).ScreenSelection;
+    }
+
     public static Box ToSource(PixelRect desktop, Box image, PixelRect window)
     {
         var ratioX = image.Width / (double)desktop.Width;
