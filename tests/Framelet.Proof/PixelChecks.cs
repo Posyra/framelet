@@ -1,0 +1,95 @@
+using Posyra.Framelet.Core;
+using SkiaSharp;
+
+namespace Posyra.Framelet.Proof;
+
+internal static class PixelChecks
+{
+    public static SKBitmap Pattern(int width, int height, int offset = 0)
+    {
+        var bitmap = Pixels.New(width, height);
+        var random = new Random(310);
+        var line = new byte[width * 4];
+        for (var y = 0; y < height + offset; y++)
+        {
+            random.NextBytes(line);
+            if (y < offset) continue;
+            for (var x = 3; x < line.Length; x += 4) line[x] = 255;
+            line.CopyTo(bitmap.GetPixelSpan(0, y - offset));
+        }
+        bitmap.SetImmutable();
+        return bitmap;
+    }
+
+    public static void Run(Action<bool, string> check)
+    {
+        var extent = new Box(0, 0, 150, 95);
+        var crop = Box.Between(new(133.1f, 88.1f), new(12.8f, 8.4f));
+        check(crop == new Box(12, 8, 122, 81), "reversed fractional drags cover outer pixels");
+        check(crop.Change(Grip.Move, -80, 100, extent) == new Box(0, 14, 122, 81), "move stays on source at opposite corners");
+        check(crop.Change(Grip.Top | Grip.Right, -200, 100, extent) == new Box(12, 88, 1, 1), "corner grips cannot invert or collapse a crop");
+        check(crop.Hit(new(134, 89), 3) == (Grip.Bottom | Grip.Right), "all grip coordinates use exclusive far edges");
+        var fit = Viewport.Fit(980, 600, extent, 20);
+        var point = new SKPoint(76.5f, 15.4f);
+        var pixel = fit.ToView(point);
+        var zoom = fit.ZoomAt(pixel.X, pixel.Y, 14);
+        check(SKPoint.Distance(point, zoom.ToSource(pixel.X, pixel.Y)) < .001, "zoom preserves cursor pixel");
+        var constrained = Document.Constrain(Tool.Line, new(130, 80), new(149, 94), extent);
+        check(Math.Abs(constrained.X - 130 - (constrained.Y - 80)) < .01f && constrained.Y <= 95, "45 degree snap respects image bounds");
+        var doc = new Document(150, 95, false, 4);
+        var ink = new Ink(new SKColor(246, 82, 54), 3, 18, 9);
+        var step = new Mark(Tool.Step, new(43, 33), new(43, 33), ink, "7");
+        doc.Add(step);
+        check(!doc.CanUndo && doc.Current.Marks.IsEmpty, "no edits before selection");
+        doc.Select(crop);
+        doc.Add(step);
+        check(doc.Current.NextStep(2) == 8, "step labels resume from previous number");
+        doc.Undo();
+        check(doc.CanRedo && doc.Current.NextStep(2) == 2, "undo restores numbering and redo");
+        doc.Redo();
+        doc.Replace(0, step.Translate(13, 0));
+        check(doc.Current.Hit(new(56, 33), 3) == 0 && doc.Current.Marks[0].A.X == 56, "moved marks remain selectable");
+        doc.Undo();
+        doc.Remove(0);
+        check(!doc.CanRedo && doc.Current.Marks.IsEmpty, "a new gesture discards only the redo branch");
+        for (var i = 0; i < 7; i++) doc.Add(step with { Text = i.ToString() });
+        while (doc.CanUndo) doc.Undo();
+        check(doc.Current.Marks.Length == 3, "bounded undo history retains the latest four changes");
+        using var source = Pattern(150, 95);
+        using var image = SKImage.FromBitmap(source);
+        using var result = Renderer.Flatten(image, new(crop, []));
+        check(result.Width == crop.Width && result.Height == crop.Height && result.GetPixel(0, 0) == source.GetPixel(crop.X, crop.Y)
+            && result.GetPixel(121, 80) == source.GetPixel(133, 88), "the export has exactly the selected pixels");
+        var cover = new Mark(Tool.Cover, new(24.8f, 13.4f), new(84.2f, 62.5f), ink);
+        var mosaic = new Mark(Tool.Mosaic, new(17, 9), new(123, 79), ink);
+        var text = new Mark(Tool.Text, new(16, 17), default, ink, "敏感信息 • hello\nsecond line");
+        using var masked = Renderer.Flatten(image, new(crop, [cover, mosaic, text, step]));
+        var opaque = new SKColor(19, 27, 36);
+        check(Enumerable.Range(13, 50).All(y => Enumerable.Range(24, 61).All(x => masked.GetPixel(x - crop.X, y - crop.Y) == opaque)),
+            "solid concealment overwrites every touched pixel after all text and filters");
+        check(source.GetPixel(34, 42) != opaque && masked.GetPixel(0, 0) == source.GetPixel(12, 8), "edit leaves original and unrelated pixels unchanged");
+        foreach (var tool in Enum.GetValues<Tool>().Except([Tool.Select, Tool.Picker, Tool.Eraser]))
+        {
+            var mark = new Mark(tool, new(33, 20), new(91, 70), ink, tool == Tool.Step ? "23" : "标注 ABC", [new(33,20), new(64,53), new(91,70)]);
+            using var rendered = Renderer.Flatten(image, new(crop, [mark]));
+            check(!rendered.GetPixelSpan().SequenceEqual(result.GetPixelSpan()), $"{tool} changes output pixels");
+        }
+        using var turned = Pixels.Transform(source, 1, false, false);
+        using var restored = Pixels.Transform(turned, -1, false, false);
+        check(turned.Width == 95 && turned.GetPixel(94, 0) == source.GetPixel(0, 0) && restored.GetPixelSpan().SequenceEqual(source.GetPixelSpan()),
+            "90 degree transforms round-trip odd dimensions without resampling");
+        foreach (var format in Enum.GetValues<OutputFormat>())
+        {
+            using var decoded = Pixels.Decode(Pixels.Encode(masked, format));
+            check(decoded.Width == masked.Width && decoded.Height == masked.Height && (format != OutputFormat.Png || decoded.GetPixelSpan().SequenceEqual(masked.GetPixelSpan())),
+                $"{format} round trip and crop dimensions");
+        }
+        using var preview = Pixels.ToAvalonia(masked);
+        using var copied = Pixels.FromAvalonia(preview);
+        check(copied.GetPixelSpan().SequenceEqual(masked.GetPixelSpan()), "Avalonia clipboard conversion keeps BGRA channels and row stride");
+        try { Pixels.Validate(20_000, 20_000); check(false, "pixel budget"); }
+        catch (InvalidDataException) { check(true, "pixel budget rejects oversized images before allocation"); }
+        try { using var bad = Pixels.Decode([0x20, 0x00]); check(false, "invalid format"); }
+        catch (InvalidDataException) { check(true, "corrupt clipboard images are rejected"); }
+    }
+}

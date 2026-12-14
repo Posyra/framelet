@@ -19,4 +19,15 @@
       <Reference Include="$(NuGetPackageRoot)system.reactive/$(_HostReactiveVersion)/lib/net8.0/System.Reactive.dll" Private="false" />
     </ItemGroup>
   </Target>
+  <!-- Apple and Windows archives annotate the entire Skia API as platform-specific.
+       Compile against the same host version's portable surface. Never ship a second Skia runtime. -->
+  <ItemGroup>
+    <PackageDownload Include="SkiaSharp" Version="[4.157.0]" />
+  </ItemGroup>
+  <Target Name="FrameletPortableSkia" AfterTargets="EverywhereImportHost">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'SkiaSharp'" />
+      <Reference Include="$(NuGetPackageRoot)skiasharp/4.157.0/lib/net10.0/SkiaSharp.dll" Private="false" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -1,3 +1,4 @@
+using Posyra.Framelet.Proof;
 using Avalonia.Threading;
 using Everywhere.Modding.Testing;
 
@@ -21,6 +22,7 @@ try
     await ModTestHost.RunAsync(async host =>
     {
         Check(Dispatcher.UIThread.CheckAccess(), "isolated EveryWhere UI thread");
+        PixelChecks.Run(Check);
         await host.DrainUIAsync();
     });
 }
