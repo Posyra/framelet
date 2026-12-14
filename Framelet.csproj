@@ -1,6 +1,6 @@
 <Project Sdk="Everywhere.Modding.Sdk/1.0.0-beta.3">
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>1.0.0</Version>
     <EverywhereHostVersion>[1.0.0-canary.20261213.39,1.0.0]</EverywhereHostVersion>
     <RootNamespace>Posyra.Framelet</RootNamespace>
     <EverywhereModId>posyra.framelet</EverywhereModId>
