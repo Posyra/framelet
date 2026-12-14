@@ -19,6 +19,7 @@ internal sealed class ScrollJoiner : IDisposable
     public int OriginalOffset => Direction < 0 ? Height - _previous.Height : 0;
     public bool CanUndo => _undo is not null;
     private readonly List<SKBitmap> _strips = [];
+    internal int RetainedStrips => _strips.Count;
     public bool HasFixedSides => _sides.Active;
     private readonly bool _fillSides;
     private readonly SKBitmap _original;
@@ -77,6 +78,7 @@ internal sealed class ScrollJoiner : IDisposable
         try
         {
             copy.SetImmutable();
+            CompactFrozenStrips(token);
             var state = new UndoState(_previous, _cut, _strips.Count, Direction, Height, LastShift, Confidence, _field, _sides);
             Commit(state, match, copy, token);
             if (_undo?.Previous != _original) _undo?.Previous.Dispose();
@@ -85,6 +87,40 @@ internal sealed class ScrollJoiner : IDisposable
             return JoinState.Added;
         }
         catch { copy.Dispose(); throw; }
+    }
+
+    // Retain a single editable seam. Coalesce tiny, already committed steps into
+    // bounded raster blocks so live previews do not draw one bitmap per scroll tick.
+    private void CompactFrozenStrips(CancellationToken token)
+    {
+        const int batch = 16;
+        if (_undo is not { Strips: >= batch } undo) return;
+        var start = undo.Strips - batch;
+        var rows = 0;
+        for (var i = start; i < undo.Strips; i++)
+        {
+            if (_strips[i].Height > 64) return;
+            rows += _strips[i].Height;
+        }
+        if ((long)rows * Width > 2_000_000) return;
+        var merged = Pixels.New(Width, rows);
+        try
+        {
+            var target = merged.GetPixelSpan();
+            for (var n = 0; n < batch; n++)
+            {
+                token.ThrowIfCancellationRequested();
+                var source = _strips[Direction > 0 ? start + n : undo.Strips - n - 1].GetPixelSpan();
+                source.CopyTo(target);
+                target = target[source.Length..];
+            }
+            merged.SetImmutable();
+        }
+        catch { merged.Dispose(); throw; }
+        _undo = undo with { Strips = start + 1 };
+        for (var i = start; i < undo.Strips; i++) _strips[i].Dispose();
+        _strips[start] = merged;
+        _strips.RemoveRange(start + 1, batch - 1);
     }
 
     private void Commit(UndoState before, ScrollMatch match, SKBitmap next, CancellationToken token)

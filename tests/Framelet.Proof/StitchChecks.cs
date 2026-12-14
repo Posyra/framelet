@@ -72,9 +72,25 @@ internal static class StitchChecks
         using var expected = PixelChecks.Pattern(80, 96 + offset);
         check(sequence.Count == 513 && actual.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()),
             $"continuous one-to-three pixel scrolling remains pixel-exact after 512 appends (height {sequence.Height}, count {sequence.Count})");
+        check(sequence.RetainedStrips < 40, $"small steps compact into {sequence.RetainedStrips} immutable strips while preserving the adjustable seam");
         using var preview = sequence.Thumbnail(110, 230);
         check(preview.Height == 230 && sequence.Undo() && sequence.Height == 96 + previous,
             "live preview and undo keep working after hundreds of small shifts");
+        using var backwards = new ScrollJoiner(PixelChecks.Pattern(60, 80, 512));
+        for (var y = 510; y >= 0; y -= 2)
+        {
+            using var sample = PixelChecks.Pattern(60, 80, y);
+            if (backwards.Append(sample, manualShift: -2) != JoinState.Added) break;
+        }
+        var repaired = backwards.CorrectLast(-1) == JoinState.Added && backwards.CorrectLast(-2) == JoinState.Added;
+        using var upward = backwards.Finish();
+        using var reverseExpected = PixelChecks.Pattern(60, 592);
+        using var undoExpected = PixelChecks.Pattern(60, 590, 2);
+        var undone = backwards.Undo();
+        using var reversed = backwards.Finish();
+        check(repaired && undone && backwards.RetainedStrips < 30 && upward.GetPixelSpan().SequenceEqual(reverseExpected.GetPixelSpan()) &&
+            reversed.GetPixelSpan().SequenceEqual(undoExpected.GetPixelSpan()),
+            "upward block compaction, two seam adjustments and undo preserve every original pixel");
         using var large = new ScrollJoiner(PixelChecks.Pattern(24, Pixels.MaxEdge - 5));
         using var last = PixelChecks.Pattern(24, Pixels.MaxEdge - 5, 7);
         check(large.Append(last, manualShift: 7) == JoinState.Limit && large.Height == Pixels.MaxEdge - 5 &&
