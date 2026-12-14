@@ -25,6 +25,7 @@ internal sealed partial class EditorWindow : Window
     public PixelRect? DesktopBounds => _desktop;
     public Box SourceSize => _canvas.Document.Image;
     public event Action<CaptureMode>? SwitchRequested;
+    public event Action<bool>? TextInputModeChanged;
 
     private readonly FrameletSettings _settings;
     private readonly Kit _k;
@@ -33,7 +34,7 @@ internal sealed partial class EditorWindow : Window
     private readonly Canvas _floating = new();
     private readonly PixelRect? _desktop;
     private readonly Size _displaySize;
-    private bool _isPlacing, _isPlacementQueued;
+    private bool _isPlacing, _isPlacementQueued, _isTyping;
     private readonly Func<EditorWindow, EditorResult, CancellationToken, Task<bool>> _deliver;
     private readonly Func<AssistantLabel> _assistant;
     private readonly CancellationTokenSource _lifetime = new();
@@ -134,6 +135,11 @@ internal sealed partial class EditorWindow : Window
         _canvas.CancelRequested += Cancel;
         _canvas.CopyRequested += () => Submit(EditorAction.Copy);
         AddHandler(KeyDownEvent, KeyDownEditor, RoutingStrategies.Tunnel);
+        AddHandler(GotFocusEvent, (_, e) => { if (e.Source is TextBox) SetInputLayer(true); }, RoutingStrategies.Tunnel);
+        AddHandler(LostFocusEvent, (_, e) =>
+        {
+            if (e.Source is TextBox && _ask is null && _textEntry is null) SetInputLayer(false);
+        }, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(KeyUpEvent, (_, e) => { if (e.Key == Key.Space) _canvas.IsPanning = false; }, RoutingStrategies.Tunnel);
         Deactivated += (_, _) => _canvas.IsPanning = false;
         Opened += (_, _) =>
@@ -236,9 +242,20 @@ internal sealed partial class EditorWindow : Window
         else Submit(key == CommandKey.Pin ? EditorAction.Pin : EditorAction.Copy);
     }
 
+    // A screen-saver-level overlay sits above IME candidate windows. Demote it before
+    // focusing an input, retaining both the frozen pixels and their native geometry.
+    private void SetInputLayer(bool typing)
+    {
+        if (_desktop is null || _isClosed || _isTyping == typing) return;
+        _isTyping = typing;
+        Topmost = !typing;
+        TextInputModeChanged?.Invoke(typing);
+        QueuePlacement();
+    }
+
     private void KeyDownEditor(object? sender, KeyEventArgs e)
     {
-        if (_isClosed || e.Handled) return;
+        if (_isClosed || e.Handled || IsComposing(FocusManager?.GetFocusedElement() as TextBox)) return;
         var key = e.Key;
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         var primary = (e.KeyModifiers & (KeyModifiers.Meta | KeyModifiers.Control)) != 0;
@@ -346,6 +363,7 @@ internal sealed partial class EditorWindow : Window
         _floating.Children.Add(_textEditor);
         _canvas.IsBlocked = true;
         RefreshTools();
+        SetInputLayer(true);
         _textEntry.Focus();
         _textEntry.SelectAll();
     }
@@ -357,6 +375,7 @@ internal sealed partial class EditorWindow : Window
         _floating.Children.Remove(_textEditor);
         _textEntry = null;
         _textEditor = null;
+        SetInputLayer(false);
         _canvas.IsBlocked = false;
         if (accept && !string.IsNullOrWhiteSpace(value)) _canvas.SetText(_textOrigin, _textIndex, value);
         _canvas.Focus();
@@ -392,6 +411,7 @@ internal sealed partial class EditorWindow : Window
         _layers.Children.Remove(_framePanel);
         _framePanel.Dispose();
         _framePanel = null;
+        SetInputLayer(false);
         _canvas.IsBlocked = false;
         _canvas.Focus();
         RefreshTools();
@@ -405,6 +425,7 @@ internal sealed partial class EditorWindow : Window
         {
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16)
         };
+        SetInputLayer(true);
         _layers.Children.Insert(_layers.Children.Count - 1, _ask);
         _canvas.IsBlocked = true;
         RefreshTools();
@@ -417,6 +438,7 @@ internal sealed partial class EditorWindow : Window
         _layers.Children.Remove(_ask);
         _ask.Dispose();
         _ask = null;
+        SetInputLayer(false);
         _canvas.IsBlocked = false;
         _canvas.Focus();
         RefreshTools();

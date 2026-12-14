@@ -9,6 +9,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using Posyra.Framelet.Services;
 using Tabler.Avalonia;
 using Glyph = Tabler.Avalonia.TablerIconKind;
@@ -163,6 +164,10 @@ internal sealed class Kit(bool isDark)
         return new Border { Background = Line, Height = vertical ? 18 : 1, Width = vertical ? 1 : double.NaN,
             VerticalAlignment = VerticalAlignment.Center, Margin = vertical ? new Thickness(4, 0) : default };
     }
+
+    // A candidate confirmation, cancellation or list-navigation key belongs to the IME.
+    public static bool IsComposing(TextBox? input) => input is not null &&
+        input.GetVisualDescendants().OfType<TextPresenter>().Any(p => !string.IsNullOrEmpty(p.PreeditText));
 
     public TextBox Input(string hint, bool isMultiline = false)
     {

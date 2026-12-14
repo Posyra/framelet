@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Threading;
@@ -60,6 +61,25 @@ internal static class OverlayChecks
             Pump();
             check(window.ClientSize == size && window.Position == target.Position && canvas.Bounds.Size == size,
                 "a late work-area resize cannot expose a second Dock or push the display off screen");
+            var selects = 0;
+            window.TextInputModeChanged += typing =>
+            {
+                if (typing) return;
+                selects++;
+                // Match the host's restored WindowLayer.Overlay on return from input.
+                Apple.Send(handle, "setLevel:", 1000);
+            };
+            canvas.Select(new(12, 24, 420, 250));
+            window.Shortcut(EditorWindow.CommandKey.Ask);
+            for (var i = 0; i < 15 && !window.Pending.IsCompleted; i++) Pump();
+            Pump();
+            check(window.Pending.IsCompletedSuccessfully && !window.Topmost && Apple.Send(handle, "level") == 0 &&
+                window.ClientSize == size && PickerChecks.Find<TextBox>(window, "Question").IsEffectivelyVisible,
+                "F2 presents the question on a normal NSWindow below candidate panels without shrinking the screen");
+            PickerChecks.KeyPress(window, Key.Escape);
+            Pump();
+            check(selects == 1 && Apple.Send(handle, "level") >= 1000 && window.ClientSize == size && window.Selection.Width == 420,
+                "Escape requests the host overlay layer again with the full frame and crop intact");
         }
         finally { window.Close(); }
     }

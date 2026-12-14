@@ -144,7 +144,11 @@ internal sealed partial class FrameletSession
                 editor.Close();
                 Dispatcher.UIThread.Post(() => Capture(mode, fromMain, ask, false, 0));
             };
-            if (frame.Desktop is not null) _windows.SetWindowProperties(editor, WindowInputMode.Normal, layer: WindowLayer.Overlay);
+            if (frame.Desktop is not null)
+            {
+                _windows.SetWindowProperties(editor, WindowInputMode.Normal, layer: WindowLayer.Overlay);
+                editor.TextInputModeChanged += typing => _windows.SetWindowProperties(editor, layer: typing ? WindowLayer.Normal : WindowLayer.Overlay);
+            }
             editor.Show();
             _windows.BringToForeground(editor);
         }

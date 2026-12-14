@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -35,6 +36,8 @@ internal static class EditorChecks
                     received = result;
                     return Task.FromResult(false);
                 }, new PixelRect(0, 0, 1254, 706), isNewCapture: true);
+                var layers = new List<bool>();
+                editor.TextInputModeChanged += layers.Add;
                 editor.Show();
                 try
                 {
@@ -61,7 +64,14 @@ internal static class EditorChecks
                     editor.MouseDown(new Point(684, 180), MouseButton.Left);
                     editor.MouseUp(new Point(684, 180), MouseButton.Left);
                     await SettleAsync(host, editor);
-                    Find<TextBox>(editor, "TextEntry").Text = Of("保留这辆电车", "Keep the tram");
+                    var annotation = Find<TextBox>(editor, "TextEntry");
+                    var markedText = annotation.GetVisualDescendants().OfType<TextPresenter>().First();
+                    markedText.PreeditText = "baoliu";
+                    KeyPress(editor, Key.Enter);
+                    KeyPress(editor, Key.Escape);
+                    check(!editor.Topmost && annotation.IsFocused && layers is [true], "annotation candidates own Enter and Escape at the ordinary window level");
+                    markedText.PreeditText = null;
+                    annotation.Text = Of("保留这辆电车", "Keep the tram");
                     KeyPress(editor, Key.Enter);
                     KeyPress(editor, Key.A);
                     Drag(editor, new(692, 223), new(608, 283));
@@ -74,6 +84,15 @@ internal static class EditorChecks
                     await editor.Pending;
                     await SettleAsync(host, editor);
                     var prompt = Find<TextBox>(editor, "Question");
+                    check(!editor.Topmost && layers is [true, false, true] && prompt.IsFocused,
+                        "the overlay yields its level before the question input gains focus");
+                    var composition = prompt.GetVisualDescendants().OfType<TextPresenter>().First();
+                    composition.PreeditText = "hai an";
+                    KeyPress(editor, Key.Enter, KeyModifiers.Meta);
+                    KeyPress(editor, Key.Escape);
+                    check(prompt.IsFocused && !editor.Topmost && received is null,
+                        "unconfirmed Chinese input cannot close the panel, submit or create a draft");
+                    composition.PreeditText = null;
                     check(received is null && prompt.Text?.Length > 8, "F2 preview does not publish or mutate a chat");
                     Click(editor, Find<Button>(editor, "Recipe.Translate"));
                     check(prompt.Text?.Contains(Of("简体中文", "English")) == true, "translation recipe sets the target language");
@@ -91,6 +110,8 @@ internal static class EditorChecks
                         "draft handoff includes exactly the selected region and edited question");
                     var sent = received?.Image?.Id;
                     KeyPress(editor, Key.Escape);
+                    check(editor.Topmost && layers is [true, false, true, false] && canvas.IsFocused,
+                        "returning from the question restores the overlay and selection focus");
                     KeyPress(editor, Key.Enter);
                     await editor.Pending;
                     check(received?.Action == EditorAction.Copy && received.Image?.Id == sent && sent is not null, "copy and AI use byte-identical flattened PNGs");

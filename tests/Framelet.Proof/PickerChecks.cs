@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Styling;
@@ -75,6 +76,13 @@ internal static class PickerChecks
                 picker.Show();
                 await SettleAsync(host, picker);
                 var surface = Find<Border>(picker, "ClipboardChooser");
+                var input = Find<TextBox>(picker, "SearchHistory").GetVisualDescendants().OfType<TextPresenter>().First();
+                input.PreeditText = "jian tie";
+                KeyPress(picker, Key.Down);
+                KeyPress(picker, Key.Enter);
+                KeyPress(picker, Key.Escape);
+                check(picker.IsVisible && !picker.Completion.IsCompleted, "choosing an IME candidate never pastes or dismisses clipboard history");
+                input.PreeditText = null;
                 check(Find<Button>(picker, "HistoryRow.0").Bounds.Width > 315 && surface.Bounds.Height > 550, "real chooser lays out search, filters and rows");
                 KeyPress(picker, Key.Down);
                 await SettleAsync(host, picker);

@@ -271,7 +271,7 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
 
     public void HandleKey(object? sender, KeyEventArgs e)
     {
-        if (e.Handled || _isDisposed) return;
+        if (e.Handled || _isDisposed || IsComposing(_query)) return;
         var primary = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         var idx = (int)e.Key - (int)Key.D1;
         if (e.Key == Key.Escape)
