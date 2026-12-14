@@ -1,5 +1,28 @@
 # 更新日志 / Changelog
 
+## [1.1.0] - 2026-12-14
+
+### 帧贴 1.1 · 全屏取景与轻量浮窗
+
+- **全屏截图**　修复 macOS 冻结画面被压进工作区、左右留灰边、底部重复显示 Dock 的问题。菜单栏与台前调度区域一起覆盖。100% 对应桌面原有显示大小，放大、平移、取色和导出使用同一组原图坐标。
+- **多显示器**　框选前点另一块屏幕即可切换。副屏默认只加遮罩，关闭此选项可保持其他屏幕正常显示。编辑途中拔掉显示器，保留选区与标注。
+- **截图提问**　文字输入时降低截图窗口层级，为输入法候选框留出显示空间。组词按键不再触发提交、关闭或粘贴。预览可以放大检查，同一图片下各模板分别保留未提交的内容。
+- **剪贴板历史**　默认打开七行小浮窗，点击外部即关闭。`Ctrl/⌘+E` 可临时展开详情。可配置宽度、行数、密度、默认布局与外部点击。截图开始前自动收起历史。`F3` 仍贴当前内容，`Shift+F3` 选择历史贴图，`Ctrl+Shift+V` 或 Mac 上的 `⌘⇧V` 选择粘贴。
+- **外观与交互**　工作台新增三幅原创插画、四套配色和深浅主题。动效可跟随系统、减弱或关闭。工具条可拖动与复位，`F5` 切换三分线。新增晨雾和春樱背景。贴图菜单始终清晰，缩略图的菜单显示在外侧。
+
+在 EveryWhere 的模组页直接导入新版 ZIP 即可升级。现有设置保留。按需授予录屏和辅助功能权限。每个选区限单块屏幕，Wayland 取决于桌面门户。剪贴板历史仅存内存，处理敏感信息前请暂停记录。
+
+[观看 24 秒操作演示](https://github.com/Posyra/framelet/blob/v1.1.0/docs/examples/walkthrough.zh-Hans.mp4) · [中文指南与示例](https://github.com/Posyra/framelet/blob/v1.1.0/README.zh-Hans.md)
+
+### Full-display capture and compact clipboard history
+
+- The frozen editor now covers the native display, including the macOS menu bar and Dock. Switch monitors before drawing. Other displays are shaded by default and are captured only after selection.
+- Typing in image questions and text labels yields the overlay level to input methods. Review a larger image and keep separate prompt edits while working on the same crop.
+- Clipboard history opens as a seven-row popup and dismisses on outside clicks. Use `Ctrl/⌘+E` to expand it. Customize sizing, row density, layout and dismissal. Starting a capture closes the picker.
+- Choose one of four palettes and adjust motion. Drag the toolbar, double-click its grip to reset, press `F5` for composition guides and try two new framing backgrounds. Picture opacity leaves the pin menu legible.
+
+Import the ZIP over the previous version to retain your preferences. Each capture uses one display. Wayland depends on desktop portals and requires manual paste. Pause clipboard history before handling sensitive information.
+
 ## [1.0.0] - 2026-12-14
 
 ### 帧贴首次发布
