@@ -30,6 +30,10 @@ internal static class ScrollLayoutChecks
             check(idle.Append(moved) == JoinState.Added && idle.LastShift == 2,
                 "two pixels of scrolling after eight idle animations continue from the original image");
         }
+        Series(new(932, 340, 221, 251, 47, 56), [0, 2, 77, 190, 317, 491],
+            "a footer with a larger gap below the button than above it", check);
+        Series(new(932, 325, 221, 251, 34, 53), [0, 4, 79, 157, 223, 367, 468],
+            "a text caret slightly overlapping the footer on a very short side panel", check);
         Series(desktop, [0, 1, 3, 121, 173, 338, 571, 899], "moving center plus two stationary navigation panels", check);
         Series(desktop, [899, 578, 315, 312, 308, 151, 0], "upward reading with independently anchored side panels", check);
         Series(new(1280, 720, 1110, 0, 159, 220), [0, 8, 90, 201, 221, 338], "only the right panel scrolls", check);
