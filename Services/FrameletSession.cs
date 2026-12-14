@@ -46,6 +46,8 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     private readonly HashSet<EditorWindow> _editors = [];
     private readonly DispatcherTimer _expire = new() { Interval = TimeSpan.FromMinutes(5) };
     private readonly bool _isIsolated;
+    private X11Clipboard? _x11Clipboard;
+    private bool _triedX11;
     private Feedback? _feedback;
     private ClipboardPicker? _picker;
     private ScrollWindow? _scroll;
@@ -70,11 +72,33 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime;
         var clipboard = services.GetService<IClipboard>() ?? services.GetRequiredService<ChatWindow>().Clipboard
             ?? throw new InvalidOperationException("Everywhere has no clipboard service.");
-        Clipboard = new(clipboard, settings, _isIsolated ? () => null : ClipboardStamp.Read, _isIsolated ? () => false : ClipboardStamp.IsPrivate);
+        Clipboard = new(clipboard, settings, ReadSequence, _isIsolated ? () => false : ClipboardStamp.IsPrivate,
+            () => _x11Clipboard?.Synchronize());
         Keys = new(services, settings, key => Execute(key));
         Board = new(settings, _windows, Pointer);
         Recent = new(directory, settings);
         _expire.Tick += Expire;
+    }
+
+    private long? ReadSequence()
+    {
+        if (_isIsolated || _isStopping) return null;
+        if (!OperatingSystem.IsLinux()) return ClipboardStamp.Read();
+        if (!Clipboard.IsEnabled || Clipboard.IsPaused) return null;
+        if (!_triedX11 && !DesktopPortal.IsWayland)
+        {
+            _triedX11 = true;
+            _x11Clipboard = X11Clipboard.Open();
+        }
+        return _x11Clipboard?.Read();
+    }
+
+    private void ResetMonitorIfPaused()
+    {
+        if (Clipboard.IsEnabled && !Clipboard.IsPaused) return;
+        _x11Clipboard?.Dispose();
+        _x11Clipboard = null;
+        _triedX11 = false;
     }
 
     private PixelPoint? Pointer() => _isIsolated ? null : PointerLocation.Read();
@@ -86,6 +110,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         Board.Requested += PinRequested;
         Board.Changed += Notify;
         Recent.StorageChanged += Notify;
+        Clipboard.StatusChanged += ResetMonitorIfPaused;
         Keys.Start();
         if (_isIsolated) Clipboard.Configure(); else Clipboard.Start();
         _expire.Start();
@@ -379,6 +404,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         await Task.WhenAll(_jobs.ToArray());
         await release;
         await Clipboard.DisposeAsync();
+        _x11Clipboard?.Dispose();
         await Recent.DisposeAsync();
         _lifetime.Dispose();
     }

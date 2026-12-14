@@ -11,7 +11,8 @@ namespace Posyra.Framelet.Services;
 internal readonly record struct ClipboardWrite(int Serial, long? Stamp, Clip Item);
 
 /// <summary>Lifetime-scoped clipboard collection. No file paths, history files, HTML or clipboard contents in diagnostics.</summary>
-internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings settings, Func<long?> sequence, Func<bool> isPrivate) : IAsyncDisposable
+internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings settings, Func<long?> sequence, Func<bool> isPrivate,
+    Action? synchronize = null) : IAsyncDisposable
 {
     public ClipList History { get; } = new();
     public bool IsPaused { get; private set; }
@@ -210,6 +211,7 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
             _ownedBitmap?.Dispose();
             _ownedBitmap = bitmap;
             bitmap = null;
+            synchronize?.Invoke();
             _stamp = sequence();
             _lastId = clip.Id;
             var receipt = new ClipboardWrite(++_writes, _stamp, clip);
