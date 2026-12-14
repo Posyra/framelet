@@ -1,0 +1,123 @@
+using System.Reflection;
+using Everywhere.AI;
+using Everywhere.Chat;
+using Everywhere.Configuration;
+using Everywhere.Modding.Testing;
+using Everywhere.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using Posyra.Framelet.Core;
+using Posyra.Framelet.Services;
+using SkiaSharp;
+
+namespace Posyra.Framelet.Proof;
+
+internal static class HandoffChecks
+{
+    public static async Task RunAsync(IModTestContext host, Action<bool, string> check)
+    {
+        var folder = Path.Combine(host.DataDirectory, "framelet-test");
+        var settings = new FrameletSettings { SaveDirectory = folder, FilePattern = "../demo-{width}x{height}" };
+        using var raw = PixelChecks.Pattern(710, 480);
+        using var image = SKImage.FromBitmap(raw);
+        var area = new Box(30, 20, 600, 400);
+        using var result = Renderer.Flatten(image, new(area, [new Mark(Tool.Cover, new(40, 30), new(70, 80), default)]));
+        var clip = Clip.Picture(result);
+        var sources = Enumerable.Range(0, 8).Select(i =>
+        {
+            using var sample = PixelChecks.Pattern(60, 40, i);
+            return Clip.Picture(sample);
+        }).ToArray();
+        var files = await Task.WhenAll(sources.Select(value => Files.QuickSaveAsync(value, settings, default)));
+        check(files.Distinct().Count() == sources.Length, $"concurrent quick saves reserve {files.Distinct().Count()} unique filenames");
+        check(files.All(p => Path.GetFullPath(Path.GetDirectoryName(p) ?? "") == Path.GetFullPath(folder)), "quick-save paths stay under the destination");
+        check(files.Zip(sources).All(pair => File.ReadAllBytes(pair.First).SequenceEqual(pair.Second.Png ?? [])), "concurrent output matches complete flattened PNG data");
+        check(Files.Stem("NUL.txt", clip, DateTimeOffset.Now) == "Framelet-NUL.txt" && Files.Stem("....", clip, DateTimeOffset.Now) == "Framelet",
+            "portable filename templates cannot escape or address a reserved device");
+        var store = Path.Combine(folder, "recent");
+        await using (var recent = new RecentImages(folder, settings))
+        {
+            await recent.LoadAsync(default);
+            recent.History.Remember(clip);
+        }
+        check(!Directory.Exists(store), "in-memory screenshot history creates no image files");
+        settings.CanPersistHistory = true;
+        await using (var recent = new RecentImages(folder, settings))
+        {
+            await recent.LoadAsync(default);
+            recent.History.Remember(clip);
+        }
+        var saved = Directory.GetFiles(store).Single();
+        check(File.ReadAllBytes(saved).SequenceEqual(clip.Png ?? []), "opt-in archive contains only the cropped and redacted PNG");
+        var unrelated = Path.Combine(store, "user-image.png");
+        await File.WriteAllTextAsync(unrelated, "untouched");
+        await using (var reload = new RecentImages(folder, settings))
+        {
+            await reload.LoadAsync(default);
+            check(reload.History.Items.Single().Id == clip.Id, "archive restores and checks content hashes");
+            settings.CanPersistHistory = false;
+            reload.Configure();
+        }
+        check(!File.Exists(saved) && File.Exists(unrelated), "disabling disk history removes only mod-owned records");
+        var hostSettings = host.Services.GetRequiredService<Settings>();
+        var contexts = host.Services.GetRequiredService<IChatContextManager>();
+        var service = DispatchProxy.Create<IChatService, LocalAdmission>();
+        var recorder = (LocalAdmission)service;
+        var ask = new AskEverywhere(host.Services.GetRequiredService<IBlobStorage>(), contexts, service, hostSettings, settings);
+        var existing = contexts.CreateChat(true);
+        existing.Input.Draft.Text = "keep this original draft";
+        settings.CustomQuestion = "{language} | {width} × {height}";
+        settings.Language = "French";
+        check(Prompts.Compose(Recipe.Custom, settings, 600, 400) == "French | 600 × 400" &&
+            Prompts.Compose(Recipe.Translate, settings, 600, 400).Contains("French"), "prompt placeholders and translation target are expanded");
+        try
+        {
+            await ask.HandOffAsync(clip, new("new text", ChatTarget.Current, true, null), default);
+            check(false, "existing draft must not be replaced");
+        }
+        catch (UserNotice) { check(existing.Input.Draft.Text == "keep this original draft", "existing text is protected from draft replacement"); }
+        await ask.HandOffAsync(clip, new("Explain the route", ChatTarget.Temporary, true, null), default);
+        var draft = contexts.Current.Input.Draft;
+        var attachment = draft.AttachmentsSource.Items.OfType<FileAttachment>().Single();
+        var actual = await File.ReadAllBytesAsync(attachment.FilePath);
+        check(contexts.Current.Data.Metadata.IsTemporary && draft.Text == "Explain the route" && attachment.IsImage &&
+            actual.SequenceEqual(clip.Png ?? []) && recorder.Calls == 0 && existing.Input.Draft.Text == "keep this original draft",
+            "real temporary host draft owns exactly the flattened image and question with no provider call");
+        using var reduced = Pixels.Decode(AskEverywhere.Prepare(clip, 512));
+        check(reduced.Width == 512 && reduced.Height == 341, "chat size limit preserves image aspect ratio");
+        var selected = hostSettings.Model.SelectedCustomAssistant;
+        var fake = new CustomAssistant { Name = "Framelet offline test" };
+        hostSettings.Model.CustomAssistants.Add(fake);
+        hostSettings.Model.SelectedCustomAssistant = fake;
+        try
+        {
+            await ask.HandOffAsync(clip, new("Read only this selection", ChatTarget.Current, false, fake.Id), default);
+            check(recorder.Calls == 1 && recorder.Last is { Content: "Read only this selection", Attachments.Count: 1 } &&
+                draft.Text == "Explain the route" && draft.AttachmentsSource.Count == 1 && ReferenceEquals(recorder.Assistant, fake),
+                "direct handoff submits one standalone message to the selected assistant and leaves other draft contents untouched");
+            settings.CanSend = false;
+            try { await ask.HandOffAsync(clip, new("not allowed", ChatTarget.New, false, fake.Id), default); check(false, "draft-only mode"); }
+            catch (UserNotice) { check(recorder.Calls == 1, "draft-only mode prevents direct submission"); }
+        }
+        finally
+        {
+            hostSettings.Model.SelectedCustomAssistant = selected;
+            hostSettings.Model.CustomAssistants.Remove(fake);
+        }
+    }
+
+    public class LocalAdmission : DispatchProxy
+    {
+        public int Calls { get; private set; }
+        public UserChatMessage? Last { get; private set; }
+        public Assistant? Assistant { get; private set; }
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            if (method?.Name != nameof(IChatService.SendMessageAsync) || args is not [ChatContext, UserChatMessage message, Assistant assistant])
+                throw new InvalidOperationException("Unexpected chat call.");
+            Calls++;
+            Last = message;
+            Assistant = assistant;
+            return Task.FromResult(true);
+        }
+    }
+}
