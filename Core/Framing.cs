@@ -33,6 +33,8 @@ internal readonly record struct FrameStyle(bool Enabled, Backdrop Backdrop, int 
         Backdrop.Midnight => (SKColor.Parse("#244455"), SKColor.Parse("#081320")),
         Backdrop.Paper => (SKColor.Parse("#FFFCF3"), SKColor.Parse("#F1EBDD")),
         Backdrop.Solid => (Color.WithAlpha(255), Color.WithAlpha(255)),
+        Backdrop.Mist => (SKColor.Parse("#D9F8FC"), SKColor.Parse("#B3C7F6")),
+        Backdrop.Blossom => (SKColor.Parse("#FFE9DB"), SKColor.Parse("#F2B6CE")),
         _ => (SKColor.Parse("#C6F7E0"), SKColor.Parse("#65BFD7"))
     };
 

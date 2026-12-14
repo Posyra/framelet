@@ -377,6 +377,7 @@ internal sealed class PinWindow : Window
         percent.TextAlignment = TextAlignment.Right;
         var opacity = new Slider { Minimum = 15, Maximum = 100, Value = Math.Round(ImageOpacity * 100), TickFrequency = 1, IsSnapToTickEnabled = true,
             Height = 26, SmallChange = 1, LargeChange = 5, Foreground = _k.Accent }.Named("Opacity");
+        _k.StyleSlider(opacity);
         _opacityControl = opacity;
         AutomationProperties.SetName(opacity, Of("不透明度", "Opacity"));
         opacity.PropertyChanged += (_, e) =>

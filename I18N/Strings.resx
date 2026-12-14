@@ -190,4 +190,6 @@
   <data name="Framelet_Dock_Auto" xml:space="preserve"><value>Follow the selection</value></data>
   <data name="Framelet_Dock_Top" xml:space="preserve"><value>Top edge</value></data>
   <data name="Framelet_Dock_Bottom" xml:space="preserve"><value>Bottom edge</value></data>
+  <data name="Framelet_Backdrop_Mist" xml:space="preserve"><value>Morning mist</value></data>
+  <data name="Framelet_Backdrop_Blossom" xml:space="preserve"><value>Spring blossom</value></data>
 </root>

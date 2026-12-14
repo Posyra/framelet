@@ -24,6 +24,8 @@ public enum Backdrop
     [DynamicLocaleKey(LocaleKey.Framelet_Backdrop_Paper)] Paper,
     [DynamicLocaleKey(LocaleKey.Framelet_Backdrop_Transparent)] Transparent,
     [DynamicLocaleKey(LocaleKey.Framelet_Backdrop_Solid)] Solid,
+    [DynamicLocaleKey(LocaleKey.Framelet_Backdrop_Mist)] Mist,
+    [DynamicLocaleKey(LocaleKey.Framelet_Backdrop_Blossom)] Blossom,
 }
 
 public enum Completion

@@ -190,4 +190,6 @@
   <data name="Framelet_Dock_Auto" xml:space="preserve"><value>跟随选区</value></data>
   <data name="Framelet_Dock_Top" xml:space="preserve"><value>顶部</value></data>
   <data name="Framelet_Dock_Bottom" xml:space="preserve"><value>底部</value></data>
+  <data name="Framelet_Backdrop_Mist" xml:space="preserve"><value>晨雾</value></data>
+  <data name="Framelet_Backdrop_Blossom" xml:space="preserve"><value>春樱</value></data>
 </root>

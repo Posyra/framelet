@@ -41,15 +41,17 @@ internal sealed class FramePanel : Border, IDisposable
         _apply = apply;
         _crop = crop;
         _style = style with { Enabled = true };
-        Background = Brush("#8C07171E");
+        Background = kit.Scrim;
         this.Named("FramePanel");
         _size = kit.Text("", 12, kit.Muted, FontWeight.Medium).Named("FrameDimensions");
         var header = Columns("Auto,*,Auto,Auto", 10, Brand.Mark(26), kit.Text(Of("美化截图", "Frame your capture"), 17, kit.Ink, FontWeight.SemiBold),
             _size, kit.Button(Glyph.X, null, Of("取消  Esc", "Cancel  Esc"), cancel, height: 28).Named("FrameCancel"));
         _sample = new FrameSample(thumb, crop).Named("FrameSample");
-        _preview = new Border { Background = kit.Ground, CornerRadius = new CornerRadius(10), ClipToBounds = true, Padding = new Thickness(15), Child = _sample };
+        _preview = new Border { Background = kit.Ground, CornerRadius = new CornerRadius(15), ClipToBounds = true, Padding = new Thickness(15), Child = _sample };
         var swatches = new WrapPanel();
-        foreach (var value in Enum.GetValues<Backdrop>())
+        Backdrop[] order = [Backdrop.Lagoon, Backdrop.Iris, Backdrop.Sunset, Backdrop.Mist, Backdrop.Blossom, Backdrop.Midnight,
+            Backdrop.Paper, Backdrop.Transparent, Backdrop.Solid];
+        foreach (var value in order)
         {
             var (start, end) = (style with { Backdrop = value }).Colors;
             var name = NameOf(value);
@@ -58,17 +60,22 @@ internal sealed class FramePanel : Border, IDisposable
                 StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
                 GradientStops = [new GradientStop(Color.Parse(Pixels.Hex(start)), 0), new GradientStop(Color.Parse(Pixels.Hex(end)), 1)]
             };
-            var fill = new Border { CornerRadius = new CornerRadius(7), Background = gradient, Width = 41, Height = 31 };
+            var fill = new Border { CornerRadius = new CornerRadius(7), Background = gradient, Width = 67, Height = 34 };
             if (value is Backdrop.Transparent or Backdrop.Solid)
             {
                 fill.Child = kit.Icon(value == Backdrop.Solid ? Glyph.ColorSwatch : Glyph.FrameOff, 18, kit.Ink);
                 fill.Background = kit.Raised;
             }
-            var caption = kit.Text(name, 11, kit.Muted, FontWeight.Medium);
+            var caption = kit.Text(name, 11.5, kit.Muted, FontWeight.Medium);
             caption.HorizontalAlignment = HorizontalAlignment.Center;
-            var tile = kit.Surface(Col(4, fill, caption), name, () => { _style = _style with { Backdrop = value, Enabled = true }; Update(); })
+            var tile = kit.Surface(Col(4, fill, caption), name, () =>
+            {
+                _style = _style with { Backdrop = value, Enabled = true };
+                Update();
+                _k.Motion.Enter(_sample, y: 0, scale: .99, duration: 160);
+            })
                 .Named("Preset." + value);
-            tile.Width = 68;
+            tile.Width = 91;
             tile.Padding = new Thickness(2, 6);
             tile.BorderThickness = new Thickness(1.5);
             tile.Margin = new Thickness(0, 0, 4, 4);
@@ -98,12 +105,14 @@ internal sealed class FramePanel : Border, IDisposable
         _layout.RowDefinitions = new RowDefinitions("*");
         var bottom = Columns("*,Auto,Auto", 8, _remember, kit.Button(null, Of("取消", "Cancel"), Of("取消", "Cancel"), cancel, Tone.Soft, 36), _accept);
         var panel = Rows("Auto,*,Auto", 13, header, _layout, bottom);
-        var card = kit.Card(panel, 18, 16, shadow: true).Named("FrameSurface");
+        var card = kit.Card(panel, 22, 17, shadow: true).Named("FrameSurface");
         card.Margin = new Thickness(14);
         card.MaxWidth = 960;
         card.MaxHeight = 570;
         card.SizeChanged += (_, e) => Reflow(e.NewSize.Width, e.NewSize.Height);
         Child = card;
+        kit.Motion.Enter(card, y: 8, scale: .98, duration: 225);
+        kit.Motion.Enter(_options, y: 4, delay: 28, duration: 185);
         Update();
     }
 
@@ -111,6 +120,7 @@ internal sealed class FramePanel : Border, IDisposable
     {
         Backdrop.Lagoon => Of("海湾", "Lagoon"), Backdrop.Iris => Of("鸢尾", "Iris"), Backdrop.Sunset => Of("日落", "Sunset"),
         Backdrop.Midnight => Of("夜色", "Midnight"), Backdrop.Paper => Of("暖纸", "Paper"),
+        Backdrop.Mist => Of("晨雾", "Mist"), Backdrop.Blossom => Of("春樱", "Blossom"),
         Backdrop.Solid => Of("纯色", "Solid"), _ => Of("透明", "Transparent")
     };
 
@@ -134,7 +144,8 @@ internal sealed class FramePanel : Border, IDisposable
     {
         var value = _k.Text(initial + unit, 12, _k.Muted, FontWeight.SemiBold);
         var slider = new Slider { Minimum = 0, Maximum = maximum, TickFrequency = 1, IsSnapToTickEnabled = true,
-            SmallChange = 1, LargeChange = 10, Value = initial, Height = 24 }.Named("Frame" + id);
+            SmallChange = 1, LargeChange = 10, Value = initial, Height = 24, Foreground = _k.Accent }.Named("Frame" + id);
+        _k.StyleSlider(slider);
         AutomationProperties.SetName(slider, title);
         slider.PropertyChanged += (_, e) =>
         {

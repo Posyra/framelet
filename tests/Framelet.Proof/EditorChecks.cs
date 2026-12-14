@@ -153,11 +153,22 @@ internal static class EditorChecks
                     await editor.Pending;
                     await SettleAsync(host, editor);
                     Click(editor, Find<Button>(editor, "Preset.Sunset"));
-                    Find<Slider>(editor, "FramePadding").Value = 64;
+                    var padding = Find<Slider>(editor, "FramePadding");
+                    await Task.Delay(270);
+                    var paddingPoint = padding.TranslatePoint(new Point(padding.Bounds.Width / 2, 12), editor) ?? throw new InvalidOperationException();
+                    Drag(editor, paddingPoint, paddingPoint);
+                    check(padding.Value is >= 117 and <= 123, $"clicking the slider track updates preview padding ({padding.Value})");
+                    await SettleAsync(host, editor);
+                    var thumb = padding.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.Thumb>().Single();
+                    var knob = thumb.TranslatePoint(new Point(8, 8), editor) ?? throw new InvalidOperationException();
+                    Drag(editor, knob, knob + new Point(56, 0));
+                    check(padding.Value > 150, $"dragging the thumb updates the same setting ({padding.Value})");
+                    padding.Value = 64;
                     await SettleAsync(host, editor);
                     var stage = Find<Border>(editor, "FrameSurface");
                     check(stage.IsEffectivelyVisible && !tools.IsVisible && Find<Control>(editor, "FrameSample").Bounds.Width >= 500,
                         "framing hides unrelated controls and allocates a large live preview");
+                    await Task.Delay(260);
                     Renders.Save(surface, output, "frame" + suffix);
                     KeyPress(editor, Key.Escape);
                     KeyPress(editor, Key.Enter);
@@ -227,6 +238,7 @@ internal static class EditorChecks
                 KeyPress(narrow, Key.G);
                 await narrow.Pending;
                 await SettleAsync(host, narrow);
+                await Task.Delay(260);
                 Renders.Save(surface, output, "narrow-frame");
                 check(Find<Button>(narrow, "ApplyFrame").TranslatePoint(default, narrow) is { X: > 0 and < 435, Y: > 0 and < 424 },
                     "a narrow framing panel keeps Apply reachable below the scrolling settings");
