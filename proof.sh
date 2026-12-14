@@ -11,4 +11,4 @@ for option in "$@"; do
         break
     fi
 done
-exec dotnet run --project tests/Framelet.Proof/Framelet.Proof.csproj -c Debug -- "$PWD/proof-out" "$@"
+exec dotnet run --project tests/Framelet.Proof/Framelet.Proof.csproj -c Debug -p:TreatWarningsAsErrors=true -- "$PWD/proof-out" "$@"

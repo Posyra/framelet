@@ -73,7 +73,7 @@ internal static class PixelChecks
         {
             using (var canvas = new SKCanvas(replacement))
             {
-                canvas.DrawImage(image, 0, 0);
+                canvas.DrawImage(image, 0, 0, Pixels.Sharp);
                 using var paint = new SKPaint { Color = SKColors.Lime, BlendMode = SKBlendMode.Src };
                 canvas.DrawRect(cover.Area.Rect, paint);
             }
