@@ -86,7 +86,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         _destination = kit.Text(Prompts.Target(draft.Destination), 12, kit.Accent, FontWeight.Medium);
         _target = kit.Surface(Row(5, kit.Icon(Glyph.Messages, 15, kit.Accent), _destination, kit.Icon(Glyph.SwitchHorizontal, 14, kit.Accent)),
             Of("切换对话目标", "Switch chat destination"), CycleTarget, Tone.Accent).Named("Target");
-        ToolTip.SetTip(_target, Of("切换临时、新建或当前对话", "Cycle between temporary, new and current chat"));
+        HintTip.Set(_target, Of("切换临时、新建或当前对话", "Cycle between temporary, new and current chat"));
         _target.Padding = new Thickness(9, 6);
         _send = kit.Button(Glyph.Send, Of("发送", "Send"), Of("发送至当前助手  ⌘ / Ctrl + Enter", "Send to the selected assistant  ⌘ / Ctrl + Enter"),
             () => Submit(false), Tone.Solid, 39).Named("Send");
@@ -132,7 +132,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         var thumbnail = new Border { Height = 30, Width = 52, Child = new Image { Source = image, Stretch = Stretch.Uniform },
             Background = kit.Raised, CornerRadius = new CornerRadius(7), ClipToBounds = true };
         _attachment = kit.Surface(thumbnail, inspect, ShowDetail, Tone.Soft).Named("InspectSmall");
-        ToolTip.SetTip(_attachment, $"{inspect}   {clip.Dimensions} px");
+        HintTip.Set(_attachment, $"{inspect}   {clip.Dimensions} px");
         var identity = Columns("Auto,*,Auto", 7, new Panel { Children = { _sparkle, _attachment } }, _chooseAssistant, _target);
         _input = Col(10, identity, recipes, field);
         if (_extra.Length > 0)

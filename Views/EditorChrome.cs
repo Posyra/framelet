@@ -63,7 +63,7 @@ internal sealed partial class EditorWindow
     private void AttachGrip(Control grip, bool tools)
     {
         grip.Cursor = new Cursor(StandardCursorType.SizeAll);
-        ToolTip.SetTip(grip, Of("拖动调整位置 · 双击复位", "Drag to move · Double-click to reset"));
+        HintTip.Set(grip, Of("拖动调整位置 · 双击复位", "Drag to move · Double-click to reset"));
         Point? offset = null;
         grip.PointerPressed += (_, e) =>
         {

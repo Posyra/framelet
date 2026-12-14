@@ -42,8 +42,10 @@ internal static class PickerChecks
             ?? throw new InvalidOperationException("Control is not attached to this window.");
         window.MouseMove(point);
         window.MouseDown(point, MouseButton.Left);
+        // MouseUp may hand off to another window and retire this native peer. A
+        // headless MouseMove pumps pending close callbacks before dispatching the
+        // move, even if IsVisible was true just before it. End the gesture here.
         window.MouseUp(point, MouseButton.Left);
-        if (window.IsVisible) window.MouseMove(new Point(2, 2));
     }
 
     public static async Task RunAsync(IModTestContext host, string output, Action<bool, string> check)

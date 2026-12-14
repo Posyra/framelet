@@ -45,6 +45,8 @@ internal sealed class ShowcaseView
             Padding = default, CornerRadius = new CornerRadius(8) };
         button.Classes.Add("Ghost");
         AutomationProperties.SetName(button, label);
+        // Unlike our floating tools, this native host button survives in the focus manager.
+        // It must not carry any mod callbacks after the gallery detaches.
         ToolTip.SetTip(button, label);
         return button;
     }
@@ -243,6 +245,8 @@ internal sealed class ShowcaseView
     private void Close(bool focus = true)
     {
         _tabs.SelectionChanged -= TabChanged;
+        foreach (var button in new[] { _previous, _next, _zoom, _close })
+            if (ToolTip.GetIsOpen(button)) ToolTip.SetIsOpen(button, false);
         _wanted.Remove(_preview);
         if (focus && !_detached && _viewer.Parent == _body)
         {

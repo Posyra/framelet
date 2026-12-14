@@ -202,7 +202,7 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
             Background = Brushes.Transparent, Padding = new Thickness(2, 1), Child = Row(7, Brand.Mark(23), _title),
             Cursor = new Cursor(StandardCursorType.SizeAll)
         }.Named("HistoryGrip");
-        ToolTip.SetTip(Heading, Of("拖动浮窗", "Drag to move"));
+        HintTip.Set(Heading, Of("拖动浮窗", "Drag to move"));
         var close = kit.Button(Glyph.X, null, Of("关闭  Esc", "Close  Esc"), cancel, height: 26, iconSize: 15).Named("CloseHistory");
         var input = Columns("Auto,*,Auto,Auto,Auto", 3, Heading, _query, _mode, _layoutButton, close);
         _look = kit.Button(Glyph.Eye, null, Of("预览所选内容  F4", "Preview selection  F4"), ToggleLook, height: 26, iconSize: 16).Named("Look");
@@ -313,7 +313,7 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         {
             _count = _k.Text(CountLabel(), 11, _k.Muted, FontWeight.Medium).Named("ClipboardCount");
             var memory = Row(4, _k.Icon(Glyph.ShieldCheck, 13, _k.Accent), _count);
-            ToolTip.SetTip(memory, Of("仅保存在本次运行的内存中", "Stored in memory for this session only"));
+            HintTip.Set(memory, Of("仅保存在本次运行的内存中", "Stored in memory for this session only"));
             var paste = _action == ClipAction.Paste;
             var primary = paste ? Of("粘贴", "Paste") : Of("贴图", "Pin");
             var alternate = paste ? Of("贴图", "Pin") : Of("粘贴", "Paste");

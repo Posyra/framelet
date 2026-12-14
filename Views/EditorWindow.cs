@@ -150,7 +150,7 @@ internal sealed partial class EditorWindow : Window
         _display?.Retire();
         _desktop = null;
         _screenTools.IsVisible = false;
-        if (_scrollButton is not null) ToolTip.SetTip(_scrollButton, Of("逐帧接图  J", "Stitch manually  J"));
+        if (_scrollButton is not null) HintTip.Set(_scrollButton, Of("逐帧接图  J", "Stitch manually  J"));
         Topmost = false;
         CanResize = true;
         ShowInTaskbar = true;

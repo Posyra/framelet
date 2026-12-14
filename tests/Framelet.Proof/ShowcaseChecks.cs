@@ -194,8 +194,15 @@ internal static class ShowcaseChecks
         Tap(".Open.3");
         await WaitAsync(() => Find<Image>(".Image")?.Source is Bitmap);
         check(Find<Border>(".Viewer")?.IsEffectivelyVisible == true, "the AI example is open before a hot disable");
+        var close = Find<Button>(".Close")!;
+        ToolTip.SetShowDelay(close, 30);
+        await drain(8);
+        parent.MouseMove(close.TranslatePoint(new Rect(close.Bounds.Size).Center, parent)!.Value);
+        await WaitAsync(() => ToolTip.GetIsOpen(close));
+        check(ToolTip.GetIsOpen(close), "the host's native preview tooltip is open during disable");
         var disabled = await host.ModManager.SetEnabledAsync(HostChecks.Id, false);
         await drain(8);
+        check(!ToolTip.GetIsOpen(close), "disabling the mod leaves no floating preview tips over the original guide");
         foreach (var diagnostic in disabled.Diagnostics) Console.WriteLine("      " + diagnostic);
         check(!host.ModManager.IsRestartRequired && disabled.Diagnostics.Count == 0 && Find<Border>(".Viewer") is null && Find<StackPanel>("") is null &&
             parent.GetVisualDescendants().OfType<ModReadmeMarkdownRenderer>().Any(c => c.Text?.Length > 100),

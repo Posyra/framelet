@@ -23,7 +23,7 @@ internal sealed partial class QuestionPanel
     {
         var unavailable = _assistant.Id is null || _assistant.Vision?.IsImageEnabled == false;
         _assistantName.Text = DisplayName(_assistant);
-        ToolTip.SetTip(_chooseAssistant, _assistantName.Text);
+        HintTip.Set(_chooseAssistant, _assistantName.Text);
         _send.IsVisible = _settings.CanSend && !unavailable;
         _actions.ColumnDefinitions = new ColumnDefinitions(_send.IsVisible ? "*,*" : "*,0");
         _actions.ColumnSpacing = _send.IsVisible ? 8 : 0;
@@ -103,7 +103,7 @@ internal sealed partial class QuestionPanel
                 var button = k.Surface(row, name + " " + extra, () => Pick(item)).Named("AssistantChoice." + items.Count);
                 button.Padding = new Thickness(10, 8);
                 button.Focusable = false;
-                ToolTip.SetTip(button, name + "\n" + extra);
+                HintTip.Set(button, name + "\n" + extra);
                 items.Add((item, button));
                 rows.Children.Add(button);
             }

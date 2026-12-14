@@ -97,7 +97,7 @@ internal sealed partial class EditorWindow
             button.Width = button.Height = 25;
             button.CornerRadius = new CornerRadius(13);
             button.BorderThickness = new Thickness(1.5);
-            ToolTip.SetTip(button, code);
+            HintTip.Set(button, code);
             _swatches.Add((color, button));
             swatches.Children.Add(button);
         }

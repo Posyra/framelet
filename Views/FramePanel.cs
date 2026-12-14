@@ -92,7 +92,7 @@ internal sealed class FramePanel : Border, IDisposable
             tile.BorderThickness = new Thickness(1.5);
             tile.Margin = new Thickness(0, 0, 4, 4);
             tile.CornerRadius = new CornerRadius(10);
-            ToolTip.SetTip(tile, name);
+            HintTip.Set(tile, name);
             _presets.Add(value, tile);
             swatches.Children.Add(tile);
         }

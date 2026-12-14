@@ -96,7 +96,7 @@ internal sealed partial class Kit(bool isDark, PaletteChoice palette, MotionChoi
         button.CornerRadius = new CornerRadius(8);
         button.Padding = new Thickness(string.IsNullOrEmpty(label) ? 0 : 11, 0);
         if (string.IsNullOrEmpty(label)) button.Width = height;
-        if (tip.Length > 0 && label != tip) ToolTip.SetTip(button, tip);
+        if (tip.Length > 0 && label != tip) HintTip.Set(button, tip);
         return button;
     }
 

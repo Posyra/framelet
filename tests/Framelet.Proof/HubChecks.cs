@@ -1,6 +1,7 @@
 using Avalonia;
-using Avalonia.Controls;
 using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -317,6 +318,13 @@ internal static class HubChecks
             var looking = opened.Last(w => w.GetType().Name == "ClipboardPicker");
             await SettleAsync(host, looking);
             KeyPress(looking, Key.F4);
+            var hovered = Find<Button>(page, "OpenPinHistory");
+            ToolTip.SetShowDelay(hovered, 35);
+            var center = hovered.TranslatePoint(new Rect(hovered.Bounds.Size).Center, window)!.Value;
+            window.MouseMove(new Point(2, 2));
+            window.MouseMove(center);
+            await WaitAsync(() => ToolTip.GetIsOpen(hovered));
+            check(hovered.IsPointerOver && ToolTip.GetIsOpen(hovered), "the last workspace tooltip is still open when unloading starts");
             foreach (var item in opened.Where(w => w.IsVisible && w.GetType().Name is "EditorWindow" or "ClipboardPicker" or "PinWindow"))
                 counter.Add(item);
             check(counter.Active == 4 && Find<Border>(looking, "HistoryPreview").IsVisible,

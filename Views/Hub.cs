@@ -175,7 +175,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
             button.BorderThickness = new Thickness(1.25);
             button.Width = button.Height = 25;
             button.CornerRadius = new CornerRadius(13);
-            ToolTip.SetTip(button, name);
+            HintTip.Set(button, name);
             row.Children.Add(button);
         }
         var (icon, tip) = options.Theme switch
@@ -311,7 +311,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         key.HorizontalAlignment = HorizontalAlignment.Left;
         key.MaxWidth = _isStacked ? 112 : 135;
         if (key.Child is TextBlock text) text.Foreground = colors.Ink;
-        ToolTip.SetTip(key, label);
+        HintTip.Set(key, label);
         var name = _k.Text(title, _isStacked ? 15 : 17, _k.Ink, FontWeight.SemiBold);
         var hint = _k.Text(subtitle, 12, _k.Muted, FontWeight.Normal, wrap: true);
         hint.MaxLines = 2;

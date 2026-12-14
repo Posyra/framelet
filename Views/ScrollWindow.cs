@@ -190,7 +190,7 @@ internal sealed class ScrollWindow : Window
         _add.IsEnabled = _select.IsEnabled = idle && step;
         _undo.IsEnabled = idle && _join.CanUndo;
         _align.IsEnabled = idle && (_pending is not null || _join.CanUndo);
-        if (idle) ToolTip.SetTip(_align, _pending is not null ? Of("手动对齐本帧", "Align this frame") :
+        if (idle) HintTip.Set(_align, _pending is not null ? Of("手动对齐本帧", "Align this frame") :
             Of("查看并调整上一道接缝", "Review the last seam"));
         _finish.IsEnabled = _review is null && _adjustment is null && !_applying;
     }
