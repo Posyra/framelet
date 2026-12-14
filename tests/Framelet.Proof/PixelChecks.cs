@@ -68,6 +68,26 @@ internal static class PixelChecks
         check(Enumerable.Range(13, 50).All(y => Enumerable.Range(24, 61).All(x => masked.GetPixel(x - crop.X, y - crop.Y) == opaque)),
             "solid concealment overwrites every touched pixel after all text and filters");
         check(source.GetPixel(34, 42) != opaque && masked.GetPixel(0, 0) == source.GetPixel(12, 8), "edit leaves original and unrelated pixels unchanged");
+        // Adjacent output must be independent of the covered pixels, even when a filter straddles the boundary.
+        using (var replacement = Pixels.New(source.Width, source.Height))
+        {
+            using (var canvas = new SKCanvas(replacement))
+            {
+                canvas.DrawImage(image, 0, 0);
+                using var paint = new SKPaint { Color = SKColors.Lime, BlendMode = SKBlendMode.Src };
+                canvas.DrawRect(cover.Area.Rect, paint);
+            }
+            replacement.SetImmutable();
+            using var alternate = SKImage.FromBitmap(replacement);
+            foreach (var filter in new[] { mosaic, mosaic with { Tool = Tool.Blur } })
+            {
+                var scene = new Scene(crop, [filter, cover, step]);
+                using var a = Renderer.Flatten(image, scene);
+                using var b = Renderer.Flatten(alternate, scene);
+                check(a.GetPixelSpan().SequenceEqual(b.GetPixelSpan()),
+                    $"{filter.Tool} cannot spread covered pixels across a redaction boundary");
+            }
+        }
         foreach (var tool in Enum.GetValues<Tool>().Except([Tool.Select, Tool.Picker, Tool.Eraser]))
         {
             var mark = new Mark(tool, new(33, 20), new(91, 70), ink, tool == Tool.Step ? "23" : "标注 ABC", [new(33,20), new(64,53), new(91,70)]);

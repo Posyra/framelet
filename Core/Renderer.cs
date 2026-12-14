@@ -34,8 +34,9 @@ internal static class Renderer
         if (scene.Marks.IsEmpty || !scene.Crop.HasArea) return;
         using var saved = new SKAutoCanvasRestore(canvas);
         canvas.ClipRect(scene.Crop.Rect);
+        using var cover = new SKPaint { Color = new SKColor(19, 27, 36), IsAntialias = false, BlendMode = SKBlendMode.Src };
         foreach (var mark in scene.Marks)
-            if (mark.Tool is Tool.Blur or Tool.Mosaic) Filter(canvas, image, mark, scene.Crop);
+            if (mark.Tool is Tool.Blur or Tool.Mosaic) Filter(canvas, image, mark, scene, cover);
         if (scene.Marks.Any(m => m.Tool == Tool.Spotlight))
         {
             using var shadow = new SKPaint { Color = new SKColor(5, 14, 25, 150) };
@@ -51,17 +52,42 @@ internal static class Renderer
         }
         // Irrespective of layer order, cover is a final opaque, integer-aligned replacement.
         // Neither nearby text nor a later image filter may reveal the source underneath it.
-        using var cover = new SKPaint { Color = new SKColor(19, 27, 36), IsAntialias = false, BlendMode = SKBlendMode.Src };
+        PaintCovers(canvas, scene, cover);
+    }
+
+    private static void PaintCovers(SKCanvas canvas, Scene scene, SKPaint cover)
+    {
         foreach (var mark in scene.Marks)
             if (mark.Tool == Tool.Cover) canvas.DrawRect(mark.Area.Rect, cover);
     }
 
-    private static void Filter(SKCanvas canvas, SKImage image, Mark mark, Box crop)
+    // An opaque final pass alone is insufficient: a filter's sampling kernel could carry
+    // private pixel values into its visible neighbors. Only copy overlapping filter tiles.
+    private static SKImage FilterSource(SKImage image, Box area, Scene scene, SKPaint cover)
     {
-        var area = mark.Area.Intersect(crop);
+        foreach (var mask in scene.Marks)
+        {
+            if (mask.Tool != Tool.Cover || !mask.Area.Intersect(area).HasArea) continue;
+            using var tile = Pixels.New(area.Width, area.Height);
+            using (var target = new SKCanvas(tile))
+            {
+                target.Clear(SKColors.Transparent);
+                target.Translate(-area.X, -area.Y);
+                target.DrawImage(image, area.Rect, area.Rect, Pixels.Sharp);
+                PaintCovers(target, scene, cover);
+            }
+            tile.SetImmutable();
+            return SKImage.FromBitmap(tile);
+        }
+        return image.Subset(area.Pixels) ?? throw new InvalidDataException("Invalid filter rectangle.");
+    }
+
+    private static void Filter(SKCanvas canvas, SKImage image, Mark mark, Scene scene, SKPaint cover)
+    {
+        var area = mark.Area.Intersect(scene.Crop);
         if (!area.HasArea) return;
         var size = Math.Clamp(mark.Ink.BlockSize, 3, 96);
-        using var region = image.Subset(area.Pixels) ?? throw new InvalidDataException("Invalid filter rectangle.");
+        using var region = FilterSource(image, area, scene, cover);
         using var clipped = new SKAutoCanvasRestore(canvas);
         canvas.ClipRect(area.Rect);
         if (mark.Tool == Tool.Blur)
