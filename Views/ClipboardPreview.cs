@@ -23,6 +23,7 @@ internal sealed partial class ClipboardBrowser
     private void ToggleFavorites()
     {
         _onlyStars = !_onlyStars;
+        _k.Motion.Enter(_showLook ? _preview : _scroll, y: 3, duration: 130);
         _k.SetTone(_favorites, _onlyStars ? Tone.Accent : Tone.Plain);
         Refresh(true);
         FocusQuery();
@@ -47,7 +48,7 @@ internal sealed partial class ClipboardBrowser
         UpdateLook();
         UpdateFooter();
         if (!_showLook && _active < _rows.Count) _rows[_active].BringIntoView();
-        _k.Motion.Enter(_showLook ? _preview : _scroll, y: 0, x: _showLook ? 8 : -8, duration: 145);
+        _k.Motion.Enter(_footer, y: 2, duration: 120);
         FocusQuery();
     }
 
@@ -58,7 +59,12 @@ internal sealed partial class ClipboardBrowser
         _active = Math.Clamp(_active + delta, 0, _results.Length - 1);
         if (_active >= _shown) AddRows(_active + 18);
         _k.SetTone(_rows[_active], Tone.Accent);
-        if (_showLook) UpdateLook();
+        if (_showLook)
+        {
+            UpdateLook();
+            if (_preview.Child is Grid content && content.Children.Count > 1)
+                _k.Motion.Enter(content.Children[1], y: delta > 0 ? 5 : -5, duration: 140);
+        }
         else _rows[_active].BringIntoView();
     }
 
@@ -72,13 +78,21 @@ internal sealed partial class ClipboardBrowser
 
     private void UpdateLook()
     {
-        ReleaseLook();
         _look.IsEnabled = _results.Length > 0;
         _showLook &= _look.IsEnabled;
-        _scroll.IsVisible = !_showLook;
-        _preview.IsVisible = _showLook;
+        _k.Motion.Present(_scroll, !_showLook, y: 3, scale: .99, duration: 142);
         _k.SetTone(_look, _showLook ? Tone.Accent : Tone.Plain);
-        if (!_showLook) return;
+        if (!_showLook)
+        {
+            if (_k.Motion.Showing(_preview))
+            {
+                _generation++;
+                _k.Motion.Exit(_preview, () => { _preview.IsVisible = false; ReleaseLook(); }, y: 3, duration: 95);
+            }
+            return;
+        }
+        ReleaseLook();
+        _k.Motion.Present(_preview, true, y: 3, scale: .98, duration: 164);
         var item = _results[_active];
         var back = _k.Button(Glyph.ArrowLeft, null, Of("返回列表  Esc", "Back to list  Esc"), ToggleLook, height: 28).Named("BackToList");
         var label = _k.Text($"{_active + 1} / {_results.Length}    ·    {KindName(item.Kind)}    ·    {item.Time.LocalDateTime:t}", 12, _k.Muted);

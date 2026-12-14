@@ -29,30 +29,43 @@ internal sealed class ClipboardPicker : Window
     private ClipChoice? _choice;
     private PopupDismissal? _dismissal;
     private readonly IOverlayInputWatcher? _watcher;
+    private readonly Kit _kit;
+    private readonly Border _surface;
+    private readonly WindowMotion _trajectory;
+    private readonly FrameletSettings _settings;
+    private bool _retiring, _closing;
+    internal bool IsResizing => _trajectory.Moving;
 
     public ClipboardPicker(ClipboardShelf shelf, FrameletSettings settings, ClipAction action, PixelPoint? pointer = null,
         IOverlayInputWatcher? watcher = null)
     {
         _watcher = watcher;
-        var kit = Kit.For(settings);
+        var kit = _kit = Kit.For(settings);
+        _settings = settings;
+        _trajectory = new WindowMotion(this, kit.Motion);
         Title = Of("帧贴 · 剪贴板历史", "Framelet · Clipboard history");
         var placement = FloatingPlacement.Choose(Screens, settings.ClipboardPosition, pointer);
         WindowStartupLocation = WindowStartupLocation.Manual;
         MinWidth = 320;
         MinHeight = 244;
-        var surface = kit.Card(new Panel(), 17, 9, kit.Paper).Named("ClipboardChooser");
+        var surface = _surface = kit.Card(new Panel(), 17, 9, kit.Paper).Named("ClipboardChooser");
+        PixelPoint? collapsed = null;
         void SizePopup(bool small)
         {
             var work = !IsVisible ? placement : FloatingPlacement.Choose(Screens, FloatingPosition.Display,
                 this.PointToScreen(new Point(ClientSize.Width / 2, ClientSize.Height / 2)));
             var requestWidth = small ? settings.ClipboardPopupWidth : Math.Max(520, settings.ClipboardPopupWidth);
             var requestHeight = small ? 121 + settings.ClipboardPopupRows * (settings.IsCompactClipboard ? 31 : 36) : 584;
-            Width = Math.Min(requestWidth, Math.Max(MinWidth, work.Work.Width / work.Density - 18));
-            Height = Math.Min(requestHeight, Math.Max(MinHeight, work.Work.Height / work.Density - 18));
-            var origin = IsVisible ? Position : work.Locate(Width, Height);
-            Position = new PixelPoint(Math.Clamp(origin.X, work.Work.X, Math.Max(work.Work.X, work.Work.Right - (int)Math.Ceiling(Width * work.Density))),
-                Math.Clamp(origin.Y, work.Work.Y, Math.Max(work.Work.Y, work.Work.Bottom - (int)Math.Ceiling(Height * work.Density))));
-            surface.Padding = new Thickness(small ? 9 : 14);
+            var width = Math.Min(requestWidth, Math.Max(MinWidth, work.Work.Width / work.Density - 18));
+            var height = Math.Min(requestHeight, Math.Max(MinHeight, work.Work.Height / work.Density - 18));
+            if (IsVisible && !small) collapsed ??= Position;
+            var origin = !IsVisible ? work.Locate(width, height) : small ? collapsed ?? Position : Position;
+            var target = new PixelPoint(Math.Clamp(origin.X, work.Work.X, Math.Max(work.Work.X, work.Work.Right - (int)Math.Ceiling(width * work.Density))),
+                Math.Clamp(origin.Y, work.Work.Y, Math.Max(work.Work.Y, work.Work.Bottom - (int)Math.Ceiling(height * work.Density))));
+            var before = surface.Padding.Left;
+            var after = small ? 9 : 14;
+            _trajectory.To(width, height, target, small ? 183 : 213,
+                p => surface.Padding = new Thickness(Math.Round(before + (after - before) * p)));
         }
         SizePopup(settings.IsLightweightClipboard);
         WindowDecorations = WindowDecorations.None;
@@ -61,17 +74,28 @@ internal sealed class ClipboardPicker : Window
         Background = Brushes.Transparent;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         RequestedThemeVariant = kit.Theme;
-        _browser = new ClipboardBrowser(kit, shelf, settings, action, SetResult, Close, SizePopup);
+        _browser = new ClipboardBrowser(kit, shelf, settings, action, SetResult, Cancel, SizePopup);
         surface.Child = _browser;
         Content = surface;
-        _browser.Heading.PointerPressed += (_, e) => { if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginMoveDrag(e); };
-        AddHandler(KeyDownEvent, _browser.HandleKey, RoutingStrategies.Tunnel);
+        _browser.Heading.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+            _trajectory.Complete();
+            collapsed = null;
+            BeginMoveDrag(e);
+        };
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (_retiring) e.Handled = true;
+            else _browser.HandleKey(this, e);
+        }, RoutingStrategies.Tunnel);
         Opened += (_, _) =>
         {
             kit.Motion.Enter(surface, y: 3, scale: .98, duration: 155);
             _browser.FocusQuery();
             SetDismissal(settings.ShouldDismissClipboard);
         };
+        Closing += (_, _) => _closing = true;
         Closed += (_, _) =>
         {
             SetDismissal(false);
@@ -82,7 +106,7 @@ internal sealed class ClipboardPicker : Window
 
     public void SetDismissal(bool enabled)
     {
-        if (enabled && IsVisible) _dismissal ??= new PopupDismissal(this, () => _browser.HasComposition, _watcher);
+        if (enabled && IsVisible && !_retiring) _dismissal ??= new PopupDismissal(this, () => _browser.HasComposition, _watcher, Cancel);
         else { _dismissal?.Dispose(); _dismissal = null; }
     }
 
@@ -95,15 +119,28 @@ internal sealed class ClipboardPicker : Window
 
     public void ShowMode(ClipAction mode)
     {
-        if (!IsVisible) return;
+        if (!IsVisible || _closing || _choice is not null) return;
+        if (_retiring)
+        {
+            _retiring = false;
+            _kit.Motion.Enter(_surface, y: 3, scale: .98, duration: 145);
+            SetDismissal(_settings.ShouldDismissClipboard);
+        }
         Activate();
         _browser.SetMode(mode);
     }
 
-    private void SetResult(ClipChoice choice)
+    private void Cancel() => SetResult(null);
+
+    private void SetResult(ClipChoice? choice)
     {
+        if (_retiring || _closing) return;
+        _retiring = true;
         _choice = choice;
-        Close();
+        SetDismissal(false);
+        // Debounce an Enter repeat, and give the target focus only after the window is gone.
+        _kit.Motion.Exit(_surface, () => { if (!_closing && _retiring) Close(); }, scale: .977, y: 3,
+            duration: choice is null ? 95 : 73);
     }
 }
 
@@ -197,7 +234,13 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         FocusQuery();
     }
 
-    private void OnStatusChanged() { UpdateActions(); Refresh(true); }
+    private void OnStatusChanged()
+    {
+        UpdateActions();
+        Refresh(true);
+        _k.Motion.Enter(_pause, y: 0, scale: .9, duration: 140);
+        _k.Motion.Enter(_footer, y: 2, duration: 115);
+    }
     private void OnHistoryChanged()
     {
         Refresh(true);
@@ -236,6 +279,8 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
                 if (_isConfirming) _shelf.Clear();
                 _isConfirming = !_isConfirming;
                 UpdateActions();
+                _k.Motion.Enter(_footer, y: 3, duration: 124);
+                _k.Motion.Enter(_clear, y: 1, scale: .95, duration: 130);
             }, _isConfirming ? Tone.Warning : Tone.Plain, 26, 15).Named("ClearHistory"));
         _filters.Children.Clear();
         foreach (var option in new ClipKind?[] { null, ClipKind.Text, ClipKind.Image, ClipKind.Color })
@@ -244,6 +289,7 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
             var icon = option switch { ClipKind.Text => Glyph.LetterT, ClipKind.Image => Glyph.Photo, ClipKind.Color => Glyph.ColorSwatch, _ => Glyph.LayoutList };
             var filter = _k.Button(_narrow ? icon : null, _narrow ? null : name, name, () =>
             {
+                if (_kind != option) _k.Motion.Enter(_showLook ? _preview : _scroll, y: 2, duration: 125);
                 _kind = option;
                 UpdateActions();
                 Refresh(false);
@@ -286,8 +332,14 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
 
     public void SetMode(ClipAction action)
     {
+        var changed = _action != action;
         _action = action;
         UpdateActions();
+        if (changed)
+        {
+            _k.Motion.Enter(_mode, y: 0, x: action == ClipAction.Pin ? -4 : 4, duration: 130);
+            _k.Motion.Enter(_footer, y: 2, duration: 135);
+        }
         Refresh(true);
         FocusQuery();
     }

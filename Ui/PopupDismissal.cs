@@ -11,14 +11,16 @@ namespace Posyra.Framelet.Ui;
 internal sealed class PopupDismissal : IDisposable
 {
     private readonly Window _owner;
+    private readonly Action _dismiss;
     private readonly IDisposable _local;
     private readonly FocusedInput _input;
     private IOverlayInputWatch? _watch;
     private bool _disposed;
 
-    public PopupDismissal(Window owner, Func<bool> isComposing, IOverlayInputWatcher? watcher)
+    public PopupDismissal(Window owner, Func<bool> isComposing, IOverlayInputWatcher? watcher, Action dismiss)
     {
         _owner = owner;
+        _dismiss = dismiss;
         _input = new(owner, isComposing);
         _owner.Deactivated += Blur;
         _local = InputElement.PointerPressedEvent.AddClassHandler<Window>(Pressed, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -65,7 +67,7 @@ internal sealed class PopupDismissal : IDisposable
 
     private void Dismiss()
     {
-        if (!_disposed && _owner.IsVisible) _owner.Close();
+        if (!_disposed && _owner.IsVisible) _dismiss();
     }
 
     public void Dispose()

@@ -59,6 +59,7 @@ internal sealed partial class ClipboardBrowser
         actions.IsHitTestVisible = false;
         actions.Opacity = 0;
         _k.Motion.Fade(actions, 85);
+        _k.Motion.Fade(tail, 75);
         var row = new Panel { Children = { select, actions } };
         row.PropertyChanged += (_, change) =>
         {

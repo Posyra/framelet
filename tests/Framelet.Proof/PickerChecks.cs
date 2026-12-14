@@ -59,7 +59,7 @@ internal static class PickerChecks
             foreach (var chinese in new[] { false, true })
             {
                 LocaleManager.CurrentLocale = chinese ? LocaleName.ZhHans : LocaleName.En;
-                var settings = new FrameletSettings { ClipboardMinutes = 0, Theme = chinese ? ThemeChoice.Dark : ThemeChoice.Light };
+                var settings = new FrameletSettings { ClipboardMinutes = 0, Motion = MotionChoice.Full, Theme = chinese ? ThemeChoice.Dark : ThemeChoice.Light };
                 await using var shelf = new ClipboardShelf(owner.Clipboard ?? throw new InvalidOperationException(), settings, () => 1, () => false);
                 shelf.Configure();
                 var entries = new[]
@@ -181,6 +181,8 @@ internal static class PickerChecks
         search.Text = picture.Width.ToString();
         await SettleAsync(host, popup);
         Click(popup, Find<Button>(popup, "HistoryLayout"));
+        check(popup.IsResizing && search.IsFocused, "changing history density animates native bounds without losing keyboard focus");
+        await AppearanceChecks.UntilAsync(host, () => !popup.IsResizing);
         await SettleAsync(host, popup);
         check(ReferenceEquals(cached, Find<Image>(popup, "HistoryThumbnail").Source),
             "filtering and switching layouts reuse the decoded thumbnail");
@@ -188,10 +190,17 @@ internal static class PickerChecks
             Find<Button>(popup, "HistoryRow.0").Bounds.Height >= 50 && settings.IsLightweightClipboard,
             "expansion preserves search and leaves the next invocation small");
         KeyPress(popup, Key.E, KeyModifiers.Control);
+        await Task.Delay(30);
+        KeyPress(popup, Key.E, KeyModifiers.Control);
+        KeyPress(popup, Key.E, KeyModifiers.Control);
+        await AppearanceChecks.UntilAsync(host, () => !popup.IsResizing);
         await SettleAsync(host, popup);
         check(popup.ClientSize.Width == settings.ClipboardPopupWidth && search.Text == picture.Width.ToString(),
             "the layout shortcut collapses the same results");
         KeyPress(popup, Key.Enter);
+        KeyPress(popup, Key.Enter, KeyModifiers.Shift);
+        check(!popup.Completion.IsCompleted && !Find<Border>(popup, "ClipboardChooser").IsHitTestVisible,
+            "choosing an item disables hit testing immediately while the window recedes");
         check(await popup.Completion.WaitAsync(TimeSpan.FromSeconds(2)) is { Item.Id: var chosen, Action: ClipAction.Pin } && chosen == picture.Id,
             "both layouts commit the same item and action");
         var custom = new FrameletSettings { IsLightweightClipboard = false, Theme = settings.Theme };
@@ -277,6 +286,18 @@ internal static class PickerChecks
         check(await first.Completion.WaitAsync(TimeSpan.FromSeconds(2)) is null,
             "a genuine outside press followed by moving back inside dismisses without selecting or pasting");
         check(!watcher.Running, "event observation retires immediately after dismissal");
+        var toggled = Open();
+        await SettleAsync(host, toggled);
+        KeyPress(toggled, Key.Escape);
+        toggled.ShowMode(ClipAction.Pin);
+        await Task.Delay(162);
+        check(toggled.IsVisible && watcher.Running && Find<TextBox>(toggled, "SearchHistory").IsFocused,
+            "a shortcut during dismissal revives the same picker, focus and event observation");
+        KeyPress(toggled, Key.E, KeyModifiers.Control);
+        KeyPress(toggled, Key.Escape);
+        toggled.Close();
+        check(!toggled.IsResizing && !watcher.Running && await toggled.Completion is null,
+            "forced teardown cancels both native resizing and a pending hide without a paste");
         settings.ShouldDismissClipboard = false;
         var persistent = Open();
         await SettleAsync(host, persistent);
