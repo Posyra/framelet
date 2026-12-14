@@ -244,10 +244,12 @@ internal static class HubChecks
                 var photo = transport.Received!.Contents.OfType<Microsoft.Extensions.AI.DataContent>().Single();
                 using var actual = Pixels.Decode(photo.Data.ToArray());
                 using var original = PixelChecks.Pattern(1280, 720);
-                check(actual.Width == 580 && actual.Height == 350 && actual.GetPixel(0, 0).Alpha == 0 &&
-                    actual.GetPixel(579, 349).Alpha == 0 && actual.GetPixel(33, 33) == original.GetPixel(153, 133) &&
-                    actual.GetPixel(540, 310) == original.GetPixel(660, 410) && transport.Received.Text.Contains("Describe just this frozen image."),
-                    "the actual packaged F2 flow passes exactly the user-selected pixels and typed question to the vision transport");
+                var inset = FrameStyle.SuggestedPadding(580, 350);
+                check(actual.Width == 580 + inset * 2 && actual.Height == 350 + inset * 2 && actual.GetPixel(0, 0).Alpha == 0 &&
+                    actual.GetPixel(actual.Width - 1, actual.Height - 1).Alpha == 0 && actual.GetPixel(300, 350 + inset).Alpha is > 0 and < 120 &&
+                    actual.GetPixel(33 + inset, 33 + inset) == original.GetPixel(153, 133) &&
+                    actual.GetPixel(540 + inset, 310 + inset) == original.GetPixel(660, 410) && transport.Received.Text.Contains("Describe just this frozen image."),
+                    "the packaged F2 flow passes only the chosen content, its soft frame and typed question to the vision transport");
                 var saved = chats.Current.Data.SelectedNodes.Select(n => n.Message).OfType<UserChatMessage>().Last();
                 check(saved.Attachments is ChatAttachment[] { Length: 1 } && saved.Attachments[0] is FileAttachment { IsImage: true },
                     "a retained chat contains no mod-defined attachment collection after hot unload");
@@ -279,7 +281,9 @@ internal static class HubChecks
             await clipboard.ClearAsync();
             KeyPress(pin, Key.C);
             for (var i = 0; i < 100 && await clipboard.TryGetBitmapAsync() is null; i++) await Task.Delay(25);
-            check(await clipboard.TryGetBitmapAsync() is { PixelSize.Width: 620 }, "the pin's copy action writes the captured image into the isolated clipboard");
+            var margin = FrameStyle.SuggestedPadding(620, 360);
+            check((await clipboard.TryGetBitmapAsync())?.PixelSize == new PixelSize(620 + 2 * margin, 360 + 2 * margin),
+                "copying a pin writes the final image to the isolated clipboard with just one margin");
             // The SDK sandbox deliberately leaves automatic history off. Change the live clipboard
             // outside the mod, then show that the two global command paths select different items.
             await clipboard.SetTextAsync("#096D65");

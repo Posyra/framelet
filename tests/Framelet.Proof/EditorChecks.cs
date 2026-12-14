@@ -172,9 +172,10 @@ internal static class EditorChecks
                     check(prompt.IsFocused && prompt.Text == written, "Escape from enlarged review returns to the exact question");
                     Click(editor, Find<Button>(editor, "Draft"));
                     await editor.Pending;
+                    var inset = FrameStyle.SuggestedPadding(editor.Selection.Width, editor.Selection.Height);
                     check(received?.Question is { IsDraft: true, Target: ChatTarget.Temporary } && received.Question.Text == prompt.Text &&
-                        received.Image?.Width == editor.Selection.Width && received.Image.Height == editor.Selection.Height,
-                        "draft handoff includes exactly the selected region and edited question");
+                        received.Image?.Width == editor.Selection.Width + 2 * inset && received.Image.Height == editor.Selection.Height + 2 * inset,
+                        "draft handoff includes the decorated selection and edited question");
                     var sent = received?.Image?.Id;
                     Click(editor, Find<Button>(editor, "Send"));
                     await editor.Pending;
@@ -195,8 +196,24 @@ internal static class EditorChecks
                     KeyPress(editor, Key.G);
                     await editor.Pending;
                     await SettleAsync(host, editor);
-                    Click(editor, Find<Button>(editor, "Preset.Sunset"));
                     var padding = Find<Slider>(editor, "FramePadding");
+                    var shadow = Find<Slider>(editor, "FrameShadow");
+                    var fit = Find<Button>(editor, "AutoPadding");
+                    await Task.Delay(256);
+                    check(fit.Tag is Tone.Accent && padding.Value == inset && shadow.Value == 32 &&
+                        Find<TextBlock>(editor, "FrameDimensions").Text == $"{editor.Selection.Width + 2 * inset} × {editor.Selection.Height + 2 * inset} px",
+                        "the default live frame shows the exact adaptive size and shadow intensity");
+                    Renders.Save(surface, output, "margins" + suffix);
+                    Click(editor, fit);
+                    check(fit.Tag is Tone.Soft && padding.Value == inset, "switching to a fixed margin starts at the current size");
+                    padding.Value = 0;
+                    check(shadow.Value == 0 && fit.Tag is Tone.Soft, "dragging margins to zero also clears the shadow slider");
+                    shadow.Value = 48;
+                    check(padding.Value == inset && fit.Tag is Tone.Accent, "increasing shadow above zero restores automatic margins in the live preview");
+                    Click(editor, Find<Button>(editor, "Preset.Sunset"));
+                    Click(editor, Find<Button>(editor, "Preset.Transparent"));
+                    check(padding.Value == inset && shadow.Value == 48, "transparent backgrounds preserve both sliders");
+                    Click(editor, Find<Button>(editor, "Preset.Sunset"));
                     await Task.Delay(270);
                     var paddingPoint = padding.TranslatePoint(new Point(padding.Bounds.Width / 2, 12), editor) ?? throw new InvalidOperationException();
                     Drag(editor, paddingPoint, paddingPoint);

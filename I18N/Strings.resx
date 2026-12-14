@@ -154,14 +154,23 @@
   <data name="Framelet_ClipboardPosition" xml:space="preserve"><value>Where to show clipboard history</value></data>
   <data name="Framelet_Group_Frame" xml:space="preserve"><value>Presentation</value></data>
   <data name="Framelet_HasRoundedCorners" xml:space="preserve"><value>Transparent corners on captures</value></data>
-  <data name="Framelet_HasRoundedCorners_Help" xml:space="preserve"><value>Keep the exact selection size. PNG and WebP preserve transparency. JPEG uses white. Press G and choose Original to skip once.</value></data>
+  <data name="Framelet_HasRoundedCorners_Help" xml:space="preserve"><value>PNG and WebP preserve transparency. JPEG uses white. Press G and choose Original to skip all effects for one capture.</value></data>
   <data name="Framelet_CaptureRadius" xml:space="preserve"><value>Capture radius in pixels</value></data>
+  <data name="Framelet_HasCapturePadding" xml:space="preserve"><value>Transparent margins on captures</value></data>
+  <data name="Framelet_HasCapturePadding_Help" xml:space="preserve"><value>Add space outside the selected pixels. Turning margins off also turns the shadow off.</value></data>
+  <data name="Framelet_AutoCapturePadding" xml:space="preserve"><value>Fit margins to each capture</value></data>
+  <data name="Framelet_AutoCapturePadding_Help" xml:space="preserve"><value>Adapt the margin on each side to the image, including long captures. Turn off to set a fixed width.</value></data>
+  <data name="Framelet_CapturePadding" xml:space="preserve"><value>Margin on each side in pixels</value></data>
+  <data name="Framelet_HasCaptureShadow" xml:space="preserve"><value>Soft shadow on captures</value></data>
+  <data name="Framelet_HasCaptureShadow_Help" xml:space="preserve"><value>Enabling the shadow also enables transparent margins. You can keep the margins without a shadow.</value></data>
+  <data name="Framelet_CaptureShadow" xml:space="preserve"><value>Capture shadow strength (%)</value></data>
   <data name="Framelet_HasFrame" xml:space="preserve"><value>Use a decorative frame by default</value></data>
-  <data name="Framelet_HasFrame_Help" xml:space="preserve"><value>When enabled, use the padding, radius and shadow below. Otherwise, use the transparent corner settings above.</value></data>
+  <data name="Framelet_HasFrame_Help" xml:space="preserve"><value>Use the background, margin, radius and shadow below instead of the transparent capture settings above.</value></data>
   <data name="Framelet_Backdrop" xml:space="preserve"><value>Background</value></data>
-  <data name="Framelet_FramePadding" xml:space="preserve"><value>Padding in pixels</value></data>
+  <data name="Framelet_AutoFramePadding" xml:space="preserve"><value>Fit decorative margins to the image</value></data>
+  <data name="Framelet_FramePadding" xml:space="preserve"><value>Decorative margin in pixels</value></data>
   <data name="Framelet_FrameRadius" xml:space="preserve"><value>Framed image radius in pixels</value></data>
-  <data name="Framelet_FrameShadow" xml:space="preserve"><value>Shadow strength (%)</value></data>
+  <data name="Framelet_FrameShadow" xml:space="preserve"><value>Decorative shadow strength (%)</value></data>
   <data name="Framelet_FrameColor" xml:space="preserve"><value>Solid background (#RRGGBB)</value></data>
   <data name="Framelet_Backdrop_Lagoon" xml:space="preserve"><value>Lagoon</value></data>
   <data name="Framelet_Backdrop_Iris" xml:space="preserve"><value>Iris</value></data>

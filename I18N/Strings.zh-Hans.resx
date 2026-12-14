@@ -154,14 +154,23 @@
   <data name="Framelet_ClipboardPosition" xml:space="preserve"><value>历史选择器的打开位置</value></data>
   <data name="Framelet_Group_Frame" xml:space="preserve"><value>截图美化</value></data>
   <data name="Framelet_HasRoundedCorners" xml:space="preserve"><value>截图使用透明圆角</value></data>
-  <data name="Framelet_HasRoundedCorners_Help" xml:space="preserve"><value>不添加留白，选区尺寸不变。PNG 和 WebP 保留透明度，JPEG 使用白底。按 G 可为单张截图选择原图。</value></data>
+  <data name="Framelet_HasRoundedCorners_Help" xml:space="preserve"><value>PNG 和 WebP 保留透明度，JPEG 使用白底。按 G 选择「原图」可临时去掉所有效果。</value></data>
   <data name="Framelet_CaptureRadius" xml:space="preserve"><value>截图圆角半径（像素）</value></data>
+  <data name="Framelet_HasCapturePadding" xml:space="preserve"><value>截图添加透明外边距</value></data>
+  <data name="Framelet_HasCapturePadding_Help" xml:space="preserve"><value>在选区外添加透明空间，不会带入周围的屏幕内容。关闭外边距会同时关闭阴影。</value></data>
+  <data name="Framelet_AutoCapturePadding" xml:space="preserve"><value>自动匹配截图大小</value></data>
+  <data name="Framelet_AutoCapturePadding_Help" xml:space="preserve"><value>根据图片宽高自动计算四周外边距。长截图按短边控制留白，关闭后可指定固定宽度。</value></data>
+  <data name="Framelet_CapturePadding" xml:space="preserve"><value>每侧外边距（像素）</value></data>
+  <data name="Framelet_HasCaptureShadow" xml:space="preserve"><value>截图添加柔和阴影</value></data>
+  <data name="Framelet_HasCaptureShadow_Help" xml:space="preserve"><value>开启阴影会同时开启透明外边距。也可以单独保留外边距。</value></data>
+  <data name="Framelet_CaptureShadow" xml:space="preserve"><value>截图阴影强度（%）</value></data>
   <data name="Framelet_HasFrame" xml:space="preserve"><value>默认使用装饰背景</value></data>
-  <data name="Framelet_HasFrame_Help" xml:space="preserve"><value>装饰背景会优先使用下方的留白、圆角和阴影。关闭后使用上面的透明圆角设置。</value></data>
+  <data name="Framelet_HasFrame_Help" xml:space="preserve"><value>开启后优先使用下方的背景、外边距、圆角和阴影。关闭后使用上方的透明截图设置。</value></data>
   <data name="Framelet_Backdrop" xml:space="preserve"><value>背景样式</value></data>
-  <data name="Framelet_FramePadding" xml:space="preserve"><value>留白（像素）</value></data>
+  <data name="Framelet_AutoFramePadding" xml:space="preserve"><value>装饰背景自动匹配外边距</value></data>
+  <data name="Framelet_FramePadding" xml:space="preserve"><value>装饰背景外边距（像素）</value></data>
   <data name="Framelet_FrameRadius" xml:space="preserve"><value>装饰背景内圆角（像素）</value></data>
-  <data name="Framelet_FrameShadow" xml:space="preserve"><value>阴影强度（%）</value></data>
+  <data name="Framelet_FrameShadow" xml:space="preserve"><value>装饰背景阴影强度（%）</value></data>
   <data name="Framelet_FrameColor" xml:space="preserve"><value>纯色背景（#RRGGBB）</value></data>
   <data name="Framelet_Backdrop_Lagoon" xml:space="preserve"><value>海湾</value></data>
   <data name="Framelet_Backdrop_Iris" xml:space="preserve"><value>鸢尾</value></data>

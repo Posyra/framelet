@@ -490,7 +490,8 @@ internal sealed partial class EditorWindow : Window
                 using var snapshot = _canvas.Snapshot();
                 flattened = await Task.Run(() =>
                 {
-                    var plain = style.Enabled && style.Padding == 0 && style.Backdrop == Backdrop.Transparent;
+                    var plain = style.Enabled && style.Backdrop == Backdrop.Transparent &&
+                        style.EffectivePadding(scene.Crop.Width, scene.Crop.Height) == 0;
                     var radius = plain && action != EditorAction.Scroll ? style.EffectiveRadius(scene.Crop.Width, scene.Crop.Height) : 0;
                     using var result = Renderer.Flatten(snapshot, source, radius);
                     if (plain || !style.Enabled || action == EditorAction.Scroll) return Core.Clip.Picture(result);

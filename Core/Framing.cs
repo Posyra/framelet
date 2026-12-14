@@ -4,34 +4,78 @@ using SkiaSharp;
 namespace Posyra.Framelet.Core;
 
 /// <summary>Non-destructive presentation settings. A frame is composed only after crop and redaction.</summary>
-internal readonly record struct FrameStyle(bool Enabled, Backdrop Backdrop, int Padding, int Radius, int Shadow, SKColor Color)
+internal readonly record struct FrameStyle(bool Enabled, Backdrop Backdrop, int Padding, int Radius, int Shadow,
+    SKColor Color, bool AutoPadding = false)
 {
     public static FrameStyle From(FrameletSettings settings) => new(settings.HasFrame, settings.Backdrop, settings.FramePadding,
-        settings.FrameRadius, settings.FrameShadow, Clip.TryColor(settings.FrameColor, out var color) ? color : SKColor.Parse("#D9E9EE"));
+        settings.FrameRadius, settings.FrameShadow, Clip.TryColor(settings.FrameColor, out var color) ? color : SKColor.Parse("#D9E9EE"),
+        settings.AutoFramePadding);
 
     public static FrameStyle ForCapture(FrameletSettings settings)
     {
         var presentation = From(settings);
         if (settings.HasFrame) return presentation;
-        return presentation with { Enabled = settings.HasRoundedCorners && settings.CaptureRadius > 0,
-            Backdrop = Backdrop.Transparent, Padding = 0, Shadow = 0, Radius = settings.CaptureRadius };
+        var radius = settings.HasRoundedCorners ? settings.CaptureRadius : 0;
+        var padded = settings.HasCapturePadding;
+        return presentation with
+        {
+            Enabled = padded || radius > 0, Backdrop = Backdrop.Transparent, Radius = radius,
+            AutoPadding = padded && settings.AutoCapturePadding, Padding = padded ? settings.CapturePadding : 0,
+            Shadow = padded && settings.HasCaptureShadow ? settings.CaptureShadow : 0
+        };
     }
 
     public float EffectiveRadius(int width, int height) => Enabled
         ? Math.Min(Math.Clamp(Radius, 0, 160), Math.Min(width, height) * .5f) : 0;
 
+    // Use the geometric mean, capped at a 2:1 aspect ratio. A ten-page scroll should
+    // have the same side margins as a two-page scroll at the same viewport width.
+    public static int SuggestedPadding(int width, int height)
+    {
+        var shorter = Math.Min(width, height);
+        var longer = Math.Min(Math.Max(width, height), shorter * 2d);
+        return Math.Clamp((int)Math.Round(4 + Math.Sqrt(shorter * longer) * .052), 1, Math.Clamp((shorter + 4) / 5, 1, 112));
+    }
+
+    public int EffectivePadding(int width, int height)
+    {
+        if (!Enabled) return 0;
+        var requested = AutoPadding ? SuggestedPadding(width, height) : Math.Clamp(Padding, 0, 240);
+        // Keep every selected pixel even beside the output safety boundary. Only the
+        // outside margin may shrink, never the image or the underlying crop coordinates.
+        var maximum = Math.Min(requested, Math.Max(0, (Pixels.MaxEdge - Math.Max(width, height)) / 2));
+        if ((width + 2L * maximum) * (height + 2L * maximum) <= Pixels.MaxPixels) return maximum;
+        var minimum = 0;
+        while (minimum < maximum)
+        {
+            var test = (minimum + maximum + 1) / 2;
+            if ((width + 2L * test) * (height + 2L * test) <= Pixels.MaxPixels) minimum = test;
+            else maximum = test - 1;
+        }
+        return minimum;
+    }
+
     public void Remember(FrameletSettings settings)
     {
-        if (!Enabled || Backdrop == Backdrop.Transparent && Padding == 0)
+        if (!Enabled || Backdrop == Backdrop.Transparent)
         {
             settings.HasFrame = false;
             settings.HasRoundedCorners = Enabled && Radius > 0;
-            if (Enabled) settings.CaptureRadius = Radius;
+            if (Enabled && Radius > 0) settings.CaptureRadius = Radius;
+            settings.HasCapturePadding = Enabled && (AutoPadding || Padding > 0);
+            if (settings.HasCapturePadding)
+            {
+                settings.AutoCapturePadding = AutoPadding;
+                if (!AutoPadding) settings.CapturePadding = Padding;
+                settings.HasCaptureShadow = Shadow > 0;
+                if (Shadow > 0) settings.CaptureShadow = Shadow;
+            }
             return;
         }
         settings.HasFrame = true;
         settings.Backdrop = Backdrop;
-        settings.FramePadding = Padding;
+        settings.AutoFramePadding = AutoPadding;
+        if (!AutoPadding) settings.FramePadding = Padding;
         settings.FrameRadius = Radius;
         settings.FrameShadow = Shadow;
         settings.FrameColor = Pixels.Hex(Color);
@@ -39,7 +83,7 @@ internal readonly record struct FrameStyle(bool Enabled, Backdrop Backdrop, int 
 
     public SKSizeI Size(int width, int height)
     {
-        var border = Enabled ? Math.Clamp(Padding, 0, 240) * 2 : 0;
+        var border = EffectivePadding(width, height) * 2;
         return new(width + border, height + border);
     }
 
@@ -92,13 +136,15 @@ internal readonly record struct FrameStyle(bool Enabled, Backdrop Backdrop, int 
             var radius = EffectiveRadius(width, height);
             if (Shadow > 0 && inset > 0)
             {
-                var sigma = Math.Min(inset * .29f, Math.Min(48, Math.Max(2, height * .045f)));
-                using var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, sigma, true);
-                using var shadow = new SKPaint { Color = new SKColor(6, 21, 39, (byte)(Math.Clamp(Shadow, 0, 100) * 2.4)),
-                    IsAntialias = true, MaskFilter = blur };
-                var offset = picture;
-                offset.Offset(0, sigma * .58f);
-                canvas.DrawRoundRect(offset, radius, radius, shadow);
+                using var shadeState = new SKAutoCanvasRestore(canvas);
+                using var silhouette = new SKRoundRect(picture, radius);
+                canvas.ClipRoundRect(silhouette, SKClipOperation.Difference, true);
+                var spread = Math.Min(inset * .245f, Math.Clamp(Math.Min(width, height) * .045f, 1, 44));
+                var strength = Math.Clamp(Shadow, 0, 100) / 100f;
+                // A wide cool penumbra and a closer contact shadow, both fading to zero
+                // inside the margin. The cutout keeps transparent source pixels clear.
+                Shade(canvas, picture, radius, spread, .63f * spread, strength * .68f);
+                Shade(canvas, picture, radius, spread * .38f, .27f * spread, strength * .40f);
             }
             if (radius > 0)
             {
@@ -107,5 +153,14 @@ internal readonly record struct FrameStyle(bool Enabled, Backdrop Backdrop, int 
             }
         }
         canvas.DrawImage(image, picture, preview ? Pixels.Smooth : Pixels.Sharp);
+    }
+
+    private static void Shade(SKCanvas canvas, SKRect rect, float radius, float sigma, float offset, float strength)
+    {
+        using var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Math.Max(.35f, sigma), true);
+        using var shadow = new SKPaint { Color = new SKColor(17, 37, 58, (byte)Math.Round(255 * strength)),
+            IsAntialias = true, MaskFilter = blur };
+        rect.Offset(0, offset);
+        canvas.DrawRoundRect(rect, radius, radius, shadow);
     }
 }

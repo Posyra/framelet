@@ -285,8 +285,45 @@ public sealed partial class FrameletSettings : ObservableObject
     public bool HasRoundedCorners { get; set => SetProperty(ref field, value); } = true;
 
     [DynamicLocaleKey(LocaleKey.Framelet_CaptureRadius)]
-    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Frame, Min = 0, Max = 160)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Frame, Min = 0, Max = 160, IsEnabledBindingPath = nameof(HasRoundedCorners))]
     public int CaptureRadius { get; set => SetProperty(ref field, Math.Clamp(value, 0, 160)); } = 32;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_HasCapturePadding, LocaleKey.Framelet_HasCapturePadding_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Frame)]
+    public bool HasCapturePadding
+    {
+        get;
+        set
+        {
+            if (!value) HasCaptureShadow = false;
+            SetProperty(ref field, value);
+        }
+    } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_AutoCapturePadding, LocaleKey.Framelet_AutoCapturePadding_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Frame, IsEnabledBindingPath = nameof(HasCapturePadding))]
+    public bool AutoCapturePadding { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_CapturePadding)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Frame, Min = 1, Max = 240,
+        IsVisibleBindingPath = $"{nameof(HasCapturePadding)} && !{nameof(AutoCapturePadding)}")]
+    public int CapturePadding { get; set => SetProperty(ref field, Math.Clamp(value, 1, 240)); } = 32;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_HasCaptureShadow, LocaleKey.Framelet_HasCaptureShadow_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Frame)]
+    public bool HasCaptureShadow
+    {
+        get;
+        set
+        {
+            if (value) HasCapturePadding = true;
+            SetProperty(ref field, value);
+        }
+    } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_CaptureShadow)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Frame, Min = 1, Max = 100, IsVisibleBindingPath = nameof(HasCaptureShadow))]
+    public int CaptureShadow { get; set => SetProperty(ref field, Math.Clamp(value, 1, 100)); } = 32;
 
     [DynamicLocaleKey(LocaleKey.Framelet_HasFrame, LocaleKey.Framelet_HasFrame_Help)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Frame)]
@@ -296,9 +333,29 @@ public sealed partial class FrameletSettings : ObservableObject
     [SettingsItem(Group = LocaleKey.Framelet_Group_Frame)]
     public Backdrop Backdrop { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : Backdrop.Lagoon); } = Backdrop.Lagoon;
 
+    [DynamicLocaleKey(LocaleKey.Framelet_AutoFramePadding)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Frame)]
+    public bool AutoFramePadding
+    {
+        get;
+        set
+        {
+            if (!value && FramePadding == 0) FrameShadow = 0;
+            SetProperty(ref field, value);
+        }
+    }
+
     [DynamicLocaleKey(LocaleKey.Framelet_FramePadding)]
-    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Frame, Min = 0, Max = 240)]
-    public int FramePadding { get; set => SetProperty(ref field, Math.Clamp(value, 0, 240)); } = 72;
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Frame, Min = 0, Max = 240, IsVisibleBindingPath = "!" + nameof(AutoFramePadding))]
+    public int FramePadding
+    {
+        get;
+        set
+        {
+            if (value <= 0 && !AutoFramePadding) FrameShadow = 0;
+            SetProperty(ref field, Math.Clamp(value, 0, 240));
+        }
+    } = 72;
 
     [DynamicLocaleKey(LocaleKey.Framelet_FrameRadius)]
     [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Frame, Min = 0, Max = 160)]
@@ -306,7 +363,15 @@ public sealed partial class FrameletSettings : ObservableObject
 
     [DynamicLocaleKey(LocaleKey.Framelet_FrameShadow)]
     [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Frame, Min = 0, Max = 100)]
-    public int FrameShadow { get; set => SetProperty(ref field, Math.Clamp(value, 0, 100)); } = 48;
+    public int FrameShadow
+    {
+        get;
+        set
+        {
+            if (value > 0 && FramePadding == 0 && !AutoFramePadding) AutoFramePadding = true;
+            SetProperty(ref field, Math.Clamp(value, 0, 100));
+        }
+    } = 48;
 
     [DynamicLocaleKey(LocaleKey.Framelet_FrameColor)]
     [SettingsStringItem(Group = LocaleKey.Framelet_Group_Frame)]

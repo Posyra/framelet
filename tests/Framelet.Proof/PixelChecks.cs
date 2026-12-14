@@ -102,10 +102,11 @@ internal static class PixelChecks
             using var rendered = Renderer.Flatten(image, new(crop, [mark]));
             check(!rendered.GetPixelSpan().SequenceEqual(result.GetPixelSpan()), $"{tool} changes output pixels");
         }
-        var defaults = new Services.FrameletSettings();
+        PresentationChecks.Run(check);
+        var defaults = new Services.FrameletSettings { HasCapturePadding = false };
         var rounded = FrameStyle.ForCapture(defaults);
         check(rounded is { Enabled: true, Radius: 32, Padding: 0, Shadow: 0, Backdrop: Services.Backdrop.Transparent },
-            "transparent 32px corners require no extra padding or shadow by default");
+            "transparent 32px corners remain available on an unpadded capture");
         using (var cut = Renderer.Flatten(image, new(crop, []), rounded.EffectiveRadius(crop.Width, crop.Height)))
         {
             check(cut.Width == crop.Width && cut.Height == crop.Height && cut.GetPixel(0, 0).Alpha == 0 &&
@@ -126,7 +127,7 @@ internal static class PixelChecks
         (rounded with { Radius = 16 }).Remember(defaults);
         check(FrameStyle.ForCapture(defaults).Radius == 16 && !defaults.HasFrame, "transparent radius persists separately from decorative backgrounds");
         (rounded with { Enabled = false }).Remember(defaults);
-        check(!FrameStyle.ForCapture(defaults).Enabled && !defaults.HasRoundedCorners, "remembering Original disables both treatments");
+        check(!FrameStyle.ForCapture(defaults).Enabled && !defaults.HasRoundedCorners, "remembering Original clears the remaining rounding");
         var style = new FrameStyle(true, Services.Backdrop.Transparent, 24, 20, 0, SKColors.White);
         using (var presentation = style.Render(masked))
         {

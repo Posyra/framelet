@@ -25,7 +25,7 @@ internal sealed class FramePanel : Border, IDisposable
     private readonly TextBlock _size;
     private readonly CheckBox _remember;
     private readonly TextBox _hex;
-    private readonly Button _plain, _accept;
+    private readonly Button _plain, _accept, _auto;
     private readonly StackPanel _adjustments;
     private readonly Dictionary<Backdrop, Button> _presets = [];
     private readonly Dictionary<string, Slider> _sliders = [];
@@ -34,7 +34,7 @@ internal sealed class FramePanel : Border, IDisposable
     private readonly ScrollViewer _options;
     private readonly Box _crop;
     private FrameStyle _style;
-    private bool _stacked, _disposed;
+    private bool _stacked, _disposed, _syncing;
 
     public FramePanel(Kit kit, SKBitmap thumb, Box crop, FrameStyle style, Action<FrameStyle, bool> apply, Action cancel)
     {
@@ -71,18 +71,8 @@ internal sealed class FramePanel : Border, IDisposable
             caption.HorizontalAlignment = HorizontalAlignment.Center;
             var tile = kit.Surface(Col(4, fill, caption), name, () =>
             {
-                var firstBackground = _style.Backdrop == Backdrop.Transparent && _style.Padding == 0 && value != Backdrop.Transparent;
-                _style = _style with { Backdrop = value, Enabled = true };
-                if (firstBackground)
-                {
-                    _sliders["Padding"].Value = 56;
-                    _sliders["Shadow"].Value = 38;
-                }
-                if (value == Backdrop.Transparent)
-                {
-                    _sliders["Padding"].Value = 0;
-                    _sliders["Shadow"].Value = 0;
-                }
+                var expose = !_style.AutoPadding && _style.Padding == 0 && value != Backdrop.Transparent;
+                _style = _style with { Backdrop = value, Enabled = true, AutoPadding = _style.AutoPadding || expose };
                 Update();
                 _k.Motion.Enter(_sample, y: 0, scale: .99, duration: 160);
             })
@@ -100,17 +90,23 @@ internal sealed class FramePanel : Border, IDisposable
         _hex.MaxLength = 7;
         _hex.Text = Pixels.Hex(style.Color);
         _hex.TextChanged += (_, _) => Update();
-        _plain = kit.Button(Glyph.FrameOff, Of("原图", "Original"), Of("不加背景和圆角", "Use only the marked crop"), () =>
+        _plain = kit.Button(Glyph.FrameOff, Of("原图", "Original"), Of("去掉外边距、阴影、圆角和背景", "Use the marked crop without effects"), () =>
         {
             _style = _style with { Enabled = !_style.Enabled };
             Update();
         }, height: 30, iconSize: 15).Named("Original");
         _remember = new CheckBox { Content = kit.Text(Of("保存为默认样式", "Use as default"), 12.5), MinHeight = 28, IsChecked = false }.Named("RememberFrame");
         _accept = kit.Button(Glyph.Check, Of("应用", "Apply"), Of("应用并返回编辑  Enter", "Apply and return  Enter"), Apply, Tone.Solid, 36).Named("ApplyFrame");
-        _adjustments = Col(10, _hex,
-            Adjust(Of("留白", "Padding"), "Padding", style.Padding, 240, v => _style = _style with { Padding = v }),
+        _auto = kit.Button(Glyph.Sparkles, Of("自动", "Auto"),
+            Of("自动匹配外边距，拖动滑块可改为固定值", "Fit margins to the image. Drag the slider to use a fixed width."),
+            ToggleAutomatic, Tone.Accent, 22, 13).Named("AutoPadding");
+        _auto.Padding = new Thickness(7, 0);
+        _adjustments = Col(8, _hex,
+            Adjust(Of("外边距", "Margin"), "Padding", style.EffectivePadding(crop.Width, crop.Height), 240, v =>
+                _style = _style with { AutoPadding = false, Padding = v, Shadow = v == 0 ? 0 : _style.Shadow }),
             Adjust(Of("圆角", "Radius"), "Radius", style.Radius, 160, v => _style = _style with { Radius = v }),
-            Adjust(Of("阴影", "Shadow"), "Shadow", style.Shadow, 100, v => _style = _style with { Shadow = v }, "%"));
+            Adjust(Of("阴影", "Shadow"), "Shadow", style.Shadow, 100, v => _style = _style with
+                { Shadow = v, AutoPadding = _style.AutoPadding || v > 0 && _style.Padding == 0 }, "%"));
         _options = Scroll(Col(9, Columns("*,Auto", 6, kit.Text(Of("背景", "Background"), 14, kit.Ink, FontWeight.SemiBold), _plain), swatches, _adjustments));
         _options.MinHeight = 0;
         _layout = Columns("*,304", 16, _preview, _options);
@@ -167,15 +163,36 @@ internal sealed class FramePanel : Border, IDisposable
             if (e.Property != Slider.ValueProperty) return;
             var current = (int)Math.Round(slider.Value);
             value.Text = current + unit;
+            if (_syncing) return;
             update(current);
             Update();
         };
-        return Col(1, Columns("*,Auto", 6, _k.Text(title, 12.5, _k.Ink, FontWeight.Medium), value), slider);
+        var label = _k.Text(title, 12.5, _k.Ink, FontWeight.Medium);
+        return Col(1, Columns("*,Auto", 6, id == "Padding" ? Row(7, label, _auto) : label, value), slider);
+    }
+
+    private void ToggleAutomatic()
+    {
+        _style = _style with { AutoPadding = !_style.AutoPadding, Padding = _style.EffectivePadding(_crop.Width, _crop.Height) };
+        Update();
+        _k.Motion.Enter(_sample, y: 0, scale: .99, duration: 170);
     }
 
     private void Update()
     {
         if (_disposed) return;
+        // Keeping the controls in sync must never turn an automatic margin into a
+        // fixed one, or reset the saved shadow when Original is only being previewed.
+        var live = _style with { Enabled = true };
+        _syncing = true;
+        try
+        {
+            _sliders["Padding"].Value = live.EffectivePadding(_crop.Width, _crop.Height);
+            _sliders["Shadow"].Value = live.Shadow;
+        }
+        finally { _syncing = false; }
+        _k.SetTone(_auto, _style.AutoPadding ? Tone.Accent : Tone.Soft);
+        AutomationProperties.SetName(_auto, _style.AutoPadding ? Of("使用固定外边距", "Switch to fixed margins") : Of("自动匹配外边距", "Fit margins automatically"));
         var custom = _style.Backdrop == Backdrop.Solid && _style.Enabled;
         _hex.IsVisible = custom;
         var parsed = Core.Clip.TryColor(_hex.Text ?? "", out var color);
@@ -188,7 +205,7 @@ internal sealed class FramePanel : Border, IDisposable
         var size = _style.Size(_crop.Width, _crop.Height);
         var fits = size.Width <= Pixels.MaxEdge && size.Height <= Pixels.MaxEdge && (long)size.Width * size.Height <= Pixels.MaxPixels;
         _accept.IsEnabled = fits && (!custom || parsed);
-        _size.Text = fits ? $"{size.Width} × {size.Height} px" : Of("请减小留白", "Reduce padding");
+        _size.Text = fits ? $"{size.Width} × {size.Height} px" : Of("请减小选区", "Reduce the selection");
         _size.Foreground = fits ? _k.Muted : _k.Danger;
         _sample.Show(_style);
     }
