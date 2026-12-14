@@ -64,6 +64,13 @@ internal static class PackageChecks
             check(!pe.ReadDebugDirectory().Any(e => e.Type is DebugDirectoryEntryType.CodeView or DebugDirectoryEntryType.EmbeddedPortablePdb),
                 $"{file} publishes no local symbol paths or embedded debug sources");
             var metadata = pe.GetMetadataReader();
+            if (file == "Framelet.dll")
+            {
+                var portal = metadata.AssemblyReferences.Select(metadata.GetAssemblyReference)
+                    .Single(r => metadata.GetString(r.Name) == "Tmds.DBus.Protocol");
+                check(portal.Version == new Version(0, 94, 1, 0),
+                    "the universal assembly targets the common desktop portal ABI, including non-Linux hosts");
+            }
             return metadata.ManifestResources.Select(handle => metadata.GetString(metadata.GetManifestResource(handle).Name))
                 .ToHashSet(StringComparer.Ordinal);
         }

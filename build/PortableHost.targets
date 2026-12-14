@@ -30,4 +30,16 @@
       <Reference Include="$(NuGetPackageRoot)skiasharp/4.157.0/lib/net10.0/SkiaSharp.dll" Private="false" />
     </ItemGroup>
   </Target>
+  <!-- Linux carries Protocol 0.95.2 while macOS and Windows include 0.94.1 via
+       Avalonia. Everywhere validates every reference before any OS guard runs.
+       Target their shared API. The Linux desktop still supplies its newer runtime. -->
+  <ItemGroup>
+    <PackageDownload Include="Tmds.DBus.Protocol" Version="[0.94.1]" />
+  </ItemGroup>
+  <Target Name="FrameletPortablePortal" AfterTargets="EverywhereImportHost">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Tmds.DBus.Protocol'" />
+      <Reference Include="$(NuGetPackageRoot)tmds.dbus.protocol/0.94.1/lib/net9.0/Tmds.DBus.Protocol.dll" Private="false" />
+    </ItemGroup>
+  </Target>
 </Project>
