@@ -56,7 +56,16 @@ internal sealed record Mark(Tool Tool, SKPoint A, SKPoint B, Ink Ink, string Tex
     public bool Hit(SKPoint p, float tolerance)
     {
         var radius = tolerance + Ink.Width * (Tool == Tool.Marker ? 2.5f : .5f);
-        if (IsLine) return Distance(p, A, B) <= radius;
+        if (IsLine)
+        {
+            if (Distance(p, A, B) <= radius) return true;
+            if (Tool != Tool.Arrow) return false;
+            var length = SKPoint.Distance(A, B);
+            if (length < 1) return false;
+            var head = Math.Min(length * .62f, Math.Max(12, Ink.Width * 5.8f));
+            var distance = ((B.X - p.X) * (B.X - A.X) + (B.Y - p.Y) * (B.Y - A.Y)) / length;
+            return distance >= 0 && distance <= head && Distance(p, A, B) <= radius + distance * .41f;
+        }
         if (IsStroke)
         {
             if (SKPoint.Distance(A, p) <= radius) return true;
@@ -92,6 +101,24 @@ internal sealed record Scene(Box Crop, ImmutableArray<Mark> Marks)
     {
         for (var i = Marks.Length - 1; i >= 0; i--)
             if (Marks[i].Hit(point, tolerance)) return i;
+        return -1;
+    }
+
+    public int SelectAt(SKPoint point, float tolerance)
+    {
+        var index = Hit(point, tolerance);
+        if (index >= 0) return index;
+        // Prefer visible strokes over the empty interior of another annotation.
+        for (var i = Marks.Length - 1; i >= 0; i--)
+        {
+            var mark = Marks[i];
+            if (mark.Tool == Tool.Rectangle && mark.Area.Contains(point)) return i;
+            if (mark.Tool != Tool.Ellipse || !mark.Area.Contains(point)) continue;
+            var delta = point - mark.Area.Center;
+            var x = 2 * delta.X / mark.Area.Width;
+            var y = 2 * delta.Y / mark.Area.Height;
+            if (x * x + y * y <= 1) return i;
+        }
         return -1;
     }
 

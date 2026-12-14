@@ -60,6 +60,8 @@ try
         await desktop.CheckAsync(host, Check);
         if (args.Contains("--capture")) return;
         PixelChecks.Run(Check);
+        MarkChecks.Run(Check);
+        if (args.Contains("--pixels")) return;
         StitchChecks.Run(Check);
         ShortcutChecks.Run(Check);
         await ClipboardChecks.RunAsync(Check);

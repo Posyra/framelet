@@ -3,7 +3,7 @@ using SkiaSharp;
 namespace Posyra.Framelet.Core;
 
 [Flags]
-internal enum Grip { None = 0, Left = 1, Top = 2, Right = 4, Bottom = 8, Move = 16 }
+internal enum Grip { None = 0, Left = 1, Top = 2, Right = 4, Bottom = 8, Move = 16, Start = 32, End = 64 }
 
 /// <summary>Half-open source pixel rectangle. Rounding is only applied at the pixel boundary.</summary>
 internal readonly record struct Box(int X, int Y, int Width, int Height)
