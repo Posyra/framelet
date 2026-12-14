@@ -23,6 +23,7 @@ try
     {
         Check(Dispatcher.UIThread.CheckAccess(), "isolated EveryWhere UI thread");
         PixelChecks.Run(Check);
+        Renders.Icon(output, Check);
         await host.DrainUIAsync();
     });
 }
