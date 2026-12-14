@@ -15,6 +15,17 @@ public enum CaptureMode
     [DynamicLocaleKey(LocaleKey.Framelet_CaptureMode_Screen)] Screen,
 }
 
+public enum Backdrop
+{
+    [DynamicLocaleKey(LocaleKey.Framelet_Backdrop_Lagoon)] Lagoon,
+    [DynamicLocaleKey(LocaleKey.Framelet_Backdrop_Iris)] Iris,
+    [DynamicLocaleKey(LocaleKey.Framelet_Backdrop_Sunset)] Sunset,
+    [DynamicLocaleKey(LocaleKey.Framelet_Backdrop_Midnight)] Midnight,
+    [DynamicLocaleKey(LocaleKey.Framelet_Backdrop_Paper)] Paper,
+    [DynamicLocaleKey(LocaleKey.Framelet_Backdrop_Transparent)] Transparent,
+    [DynamicLocaleKey(LocaleKey.Framelet_Backdrop_Solid)] Solid,
+}
+
 public enum Completion
 {
     [DynamicLocaleKey(LocaleKey.Framelet_Completion_Edit)] Edit,
@@ -211,6 +222,30 @@ public sealed partial class FrameletSettings : ObservableObject
     [DynamicLocaleKey(LocaleKey.Framelet_HasHints)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Ink)]
     public bool HasHints { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_HasFrame, LocaleKey.Framelet_HasFrame_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Frame)]
+    public bool HasFrame { get; set => SetProperty(ref field, value); } = false;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_Backdrop)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Frame)]
+    public Backdrop Backdrop { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : Backdrop.Lagoon); } = Backdrop.Lagoon;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_FramePadding)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Frame, Min = 0, Max = 240)]
+    public int FramePadding { get; set => SetProperty(ref field, Math.Clamp(value, 0, 240)); } = 72;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_FrameRadius)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Frame, Min = 0, Max = 160)]
+    public int FrameRadius { get; set => SetProperty(ref field, Math.Clamp(value, 0, 160)); } = 24;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_FrameShadow)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Frame, Min = 0, Max = 100)]
+    public int FrameShadow { get; set => SetProperty(ref field, Math.Clamp(value, 0, 100)); } = 48;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_FrameColor)]
+    [SettingsStringItem(Group = LocaleKey.Framelet_Group_Frame)]
+    public string FrameColor { get; set => SetProperty(ref field, value ?? string.Empty); } = "#D9E9EE";
 
     [DynamicLocaleKey(LocaleKey.Framelet_IsTopmost)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Pins)]

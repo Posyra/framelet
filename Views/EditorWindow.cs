@@ -15,7 +15,7 @@ using Glyph = Tabler.Avalonia.TablerIconKind;
 
 namespace Posyra.Framelet.Views;
 
-internal enum EditorAction { Copy, Pin, Save, SaveAs, Ask, Color, Scroll }
+internal enum EditorAction { Copy, Pin, Save, SaveAs, Ask, Color, Scroll, Style }
 internal sealed record EditorResult(EditorAction Action, Clip? Image, Box Selection, Question? Question = null, string? Color = null);
 
 internal sealed partial class EditorWindow : Window
@@ -41,6 +41,8 @@ internal sealed partial class EditorWindow : Window
     private readonly bool _isNewCapture;
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(4) };
     private QuestionPanel? _ask;
+    private FramePanel? _framePanel;
+    private FrameStyle _style;
     private Border? _textEditor;
     private TextBox? _textEntry;
     private SKPoint _textOrigin;
@@ -86,6 +88,8 @@ internal sealed partial class EditorWindow : Window
         _undo = _k.Button(Glyph.ArrowBackUp, null, Of("撤销  ⌘ / Ctrl + Z", "Undo  ⌘ / Ctrl + Z"), () => _canvas.Undo(), height: 32).Named("Undo");
         _redo = _k.Button(Glyph.ArrowForwardUp, null, Of("重做  ⌘ / Ctrl + Shift + Z", "Redo  ⌘ / Ctrl + Shift + Z"), () => _canvas.Undo(true), height: 32).Named("Redo");
         _zoom = _k.Text("", 11.5, _k.Muted, FontWeight.Medium);
+        _style = FrameStyle.From(settings) with { Enabled = isNewCapture && settings.HasFrame };
+        _decorate = _k.Button(Glyph.Polaroid, null, Of("美化截图  G", "Frame your capture  G"), () => Submit(EditorAction.Style), height: 32).Named("Style");
         _bar = Tools();
         _size = _k.Text("", 12, _k.Ink, FontWeight.Medium);
         _fill = _k.Button(Glyph.Paint, null, Of("切换填充或文字描边", "Toggle fill or text outline"), FillOrOutline, height: 26, iconSize: 15).Named("Fill");
@@ -142,6 +146,7 @@ internal sealed partial class EditorWindow : Window
             _lifetime.Cancel();
             _statusTimer.Stop();
             _ask?.Dispose();
+            _framePanel?.Dispose();
             _canvas.Dispose();
             _lifetime.Dispose();
         };
@@ -183,7 +188,7 @@ internal sealed partial class EditorWindow : Window
 
     public void Shortcut(CommandKey key)
     {
-        if (_isClosed || _isBusy || _textEntry is not null || _ask is not null) return;
+        if (_isClosed || _isBusy || _textEntry is not null || _ask is not null || _framePanel is not null) return;
         if (!_canvas.Scene.Crop.HasArea)
         {
             if (key == CommandKey.Capture) SelectAll();
@@ -205,6 +210,7 @@ internal sealed partial class EditorWindow : Window
             if (_isBusy) { if (!_isCancelling) { _isCancelling = true; _lifetime.Cancel(); } }
             else if (_canvas.IsDragging) { _canvas.AbortGesture(); RefreshTools(); }
             else if (_ask is not null) EndAsk();
+            else if (_framePanel is not null) EndFrame();
             else if (_textEditor is not null) EndText(false);
             else if (_hex.IsFocused) _canvas.Focus();
             else Cancel();
@@ -212,6 +218,11 @@ internal sealed partial class EditorWindow : Window
             return;
         }
         if (_isBusy) return;
+        if (_framePanel is not null)
+        {
+            if (key == Key.Enter) { _framePanel.Apply(); e.Handled = true; }
+            return;
+        }
         if (_ask is not null)
         {
             if (primary && key == Key.Enter) { _ask.Confirm(); e.Handled = true; }
@@ -256,6 +267,7 @@ internal sealed partial class EditorWindow : Window
                 case Key.F2: Shortcut(CommandKey.Ask); break;
                 case Key.F3: Shortcut(CommandKey.Pin); break;
                 case Key.Space: _canvas.IsPanning = true; break;
+                case Key.G: Submit(EditorAction.Style); break;
                 case Key.F4: _isChromeHidden = !_isChromeHidden; RefreshTools(); break;
                 case Key.C: Submit(EditorAction.Color); break;
                 case Key.W when _desktop is not null: Switch(CaptureMode.Window); break;
@@ -324,6 +336,30 @@ internal sealed partial class EditorWindow : Window
         Submit(EditorAction.Scroll);
     }
 
+    private void ShowFrame(SKBitmap thumb, Box crop)
+    {
+        _framePanel = new FramePanel(_k, thumb, crop, _style, (value, remember) =>
+        {
+            _style = value;
+            if (remember) value.Remember(_settings);
+            EndFrame();
+        }, EndFrame);
+        _layers.Children.Insert(_layers.Children.Count - 1, _framePanel);
+        _canvas.IsBlocked = true;
+        RefreshTools();
+    }
+
+    private void EndFrame()
+    {
+        if (_framePanel is null) return;
+        _layers.Children.Remove(_framePanel);
+        _framePanel.Dispose();
+        _framePanel = null;
+        _canvas.IsBlocked = false;
+        _canvas.Focus();
+        RefreshTools();
+    }
+
     private void Ask() => Submit(EditorAction.Ask);
 
     private void ShowAsk(Clip clip)
@@ -351,7 +387,7 @@ internal sealed partial class EditorWindow : Window
 
     private void Submit(EditorAction action, Clip? flattened = null, Question? question = null)
     {
-        if (_isClosed || _isBusy || _canvas.IsDragging || _textEntry is not null || (_ask is not null && question is null)) return;
+        if (_isClosed || _isBusy || _canvas.IsDragging || _textEntry is not null || _framePanel is not null || (_ask is not null && question is null)) return;
         if (!_canvas.Scene.Crop.HasArea && action != EditorAction.Color) return;
         Pending = ProcessAsync(action, flattened, question);
     }
@@ -372,13 +408,29 @@ internal sealed partial class EditorWindow : Window
                 var sample = _canvas.ColorAt(_canvas.Hover);
                 color = _settings.ColorFormat == CopyColor.Hex ? Pixels.Hex(sample) : Pixels.Rgb(sample);
             }
+            else if (action == EditorAction.Style)
+            {
+                using var snapshot = _canvas.Snapshot();
+                var thumb = await Task.Run(() =>
+                {
+                    using var result = Renderer.Flatten(snapshot, scene);
+                    return Pixels.Shrink(result, 1280);
+                }, token);
+                if (_isClosed || token.IsCancellationRequested) { thumb.Dispose(); return; }
+                try { ShowFrame(thumb, scene.Crop); }
+                catch { thumb.Dispose(); throw; }
+                return;
+            }
             else if (flattened is null)
             {
+                var style = _style;
                 using var snapshot = _canvas.Snapshot();
                 flattened = await Task.Run(() =>
                 {
                     using var result = Renderer.Flatten(snapshot, scene);
-                    return Core.Clip.Picture(result);
+                    if (!style.Enabled || action == EditorAction.Scroll) return Core.Clip.Picture(result);
+                    using var card = style.Render(result);
+                    return Core.Clip.Picture(card);
                 }, token);
             }
             token.ThrowIfCancellationRequested();
@@ -399,7 +451,7 @@ internal sealed partial class EditorWindow : Window
                 if (_isCancelling) Close();
                 else
                 {
-                    _canvas.IsBlocked = _ask is not null;
+                    _canvas.IsBlocked = _ask is not null || _framePanel is not null;
                     _bar.IsEnabled = _palette.IsEnabled = true;
                     if (_ask is not null) _ask.IsEnabled = true;
                     RefreshTools();

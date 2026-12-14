@@ -94,6 +94,47 @@ internal static class EditorChecks
                     KeyPress(editor, Key.Enter);
                     await editor.Pending;
                     check(received?.Action == EditorAction.Copy && received.Image?.Id == sent && sent is not null, "copy and AI use byte-identical flattened PNGs");
+                    KeyPress(editor, Key.G);
+                    await editor.Pending;
+                    await SettleAsync(host, editor);
+                    Click(editor, Find<Button>(editor, "Preset.Sunset"));
+                    Find<Slider>(editor, "FramePadding").Value = 64;
+                    await SettleAsync(host, editor);
+                    var stage = Find<Border>(editor, "FrameSurface");
+                    check(stage.IsEffectivelyVisible && !tools.IsVisible && Find<Control>(editor, "FrameSample").Bounds.Width >= 500,
+                        "framing hides unrelated controls and allocates a large live preview");
+                    Renders.Save(surface, output, "frame" + suffix);
+                    KeyPress(editor, Key.Escape);
+                    KeyPress(editor, Key.Enter);
+                    await editor.Pending;
+                    check(received?.Image?.Id == sent, "canceling a frame leaves the original annotated crop identical");
+                    Click(editor, Find<Button>(editor, "Style"));
+                    await editor.Pending;
+                    await SettleAsync(host, editor);
+                    Click(editor, Find<Button>(editor, "Preset.Solid"));
+                    await SettleAsync(host, editor);
+                    Find<TextBox>(editor, "FrameColor").Text = "#25";
+                    await SettleAsync(host, editor);
+                    check(!Find<Button>(editor, "ApplyFrame").IsEnabled, "a malformed solid color disables Apply");
+                    Find<TextBox>(editor, "FrameColor").Text = "#FEDAC3";
+                    Find<Slider>(editor, "FramePadding").Value = 54;
+                    Find<CheckBox>(editor, "RememberFrame").IsChecked = true;
+                    await SettleAsync(host, editor);
+                    Click(editor, Find<Button>(editor, "ApplyFrame"));
+                    await SettleAsync(host, editor);
+                    KeyPress(editor, Key.Enter);
+                    await editor.Pending;
+                    using var framed = received!.Image!.Open(22);
+                    check(settings.HasFrame && settings.FramePadding == 54 && settings.Backdrop == Backdrop.Solid &&
+                        framed.Width == editor.Selection.Width + 108 && framed.Height == editor.Selection.Height + 108 &&
+                        framed.GetPixel(0, 0) == SKColor.Parse("#FEDAC3"), "saved presentation settings control the actual clipboard output");
+                    var styled = received.Image.Id;
+                    KeyPress(editor, Key.F2);
+                    await editor.Pending;
+                    await SettleAsync(host, editor);
+                    Click(editor, Find<Button>(editor, "Draft"));
+                    await editor.Pending;
+                    check(received.Image.Id == styled && canvas.Scene.Marks.Length == 4, "AI uses the same framed PNG and editable marks remain intact");
                 }
                 finally { if (editor.IsVisible) editor.Close(); }
             }
@@ -115,6 +156,12 @@ internal static class EditorChecks
                     check(origin is { X: >= 0, Y: >= 0 } && origin.Value.X + button.Bounds.Width <= narrow.Bounds.Width + .5 &&
                         origin.Value.Y + button.Bounds.Height <= narrow.Bounds.Height + .5, $"narrow editor keeps {name} on screen");
                 }
+                KeyPress(narrow, Key.G);
+                await narrow.Pending;
+                await SettleAsync(host, narrow);
+                Renders.Save(surface, output, "narrow-frame");
+                check(Find<Button>(narrow, "ApplyFrame").TranslatePoint(default, narrow) is { X: > 0 and < 435, Y: > 0 and < 424 },
+                    "a narrow framing panel keeps Apply reachable below the scrolling settings");
             }
             finally { narrow.Close(); }
         }

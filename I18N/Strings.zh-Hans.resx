@@ -147,4 +147,19 @@
   <data name="Framelet_IsPinOnSelection_Help" xml:space="preserve"><value>从冻结画面贴图时，按屏幕缩放和初始倍率还原选区的位置和大小。</value></data>
   <data name="Framelet_PinPosition" xml:space="preserve"><value>其他贴图的打开位置</value></data>
   <data name="Framelet_ClipboardPosition" xml:space="preserve"><value>历史选择器的打开位置</value></data>
+  <data name="Framelet_Group_Frame" xml:space="preserve"><value>截图美化</value></data>
+  <data name="Framelet_HasFrame" xml:space="preserve"><value>默认美化截图成品</value></data>
+  <data name="Framelet_HasFrame_Help" xml:space="preserve"><value>关闭时保持原始裁剪。编辑器内按 G 可单次预览，或保存为默认样式。</value></data>
+  <data name="Framelet_Backdrop" xml:space="preserve"><value>背景样式</value></data>
+  <data name="Framelet_FramePadding" xml:space="preserve"><value>留白（像素）</value></data>
+  <data name="Framelet_FrameRadius" xml:space="preserve"><value>圆角（像素）</value></data>
+  <data name="Framelet_FrameShadow" xml:space="preserve"><value>阴影强度（%）</value></data>
+  <data name="Framelet_FrameColor" xml:space="preserve"><value>纯色背景（#RRGGBB）</value></data>
+  <data name="Framelet_Backdrop_Lagoon" xml:space="preserve"><value>海湾</value></data>
+  <data name="Framelet_Backdrop_Iris" xml:space="preserve"><value>鸢尾</value></data>
+  <data name="Framelet_Backdrop_Sunset" xml:space="preserve"><value>日落</value></data>
+  <data name="Framelet_Backdrop_Midnight" xml:space="preserve"><value>夜色</value></data>
+  <data name="Framelet_Backdrop_Paper" xml:space="preserve"><value>暖纸</value></data>
+  <data name="Framelet_Backdrop_Transparent" xml:space="preserve"><value>透明</value></data>
+  <data name="Framelet_Backdrop_Solid" xml:space="preserve"><value>纯色</value></data>
 </root>

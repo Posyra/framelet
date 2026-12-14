@@ -94,6 +94,16 @@ internal static class PixelChecks
             using var rendered = Renderer.Flatten(image, new(crop, [mark]));
             check(!rendered.GetPixelSpan().SequenceEqual(result.GetPixelSpan()), $"{tool} changes output pixels");
         }
+        var style = new FrameStyle(true, Services.Backdrop.Transparent, 24, 20, 0, SKColors.White);
+        using (var presentation = style.Render(masked))
+        {
+            check(presentation.Width == masked.Width + 48 && presentation.Height == masked.Height + 48 &&
+                presentation.GetPixel(0, 0).Alpha == 0 && presentation.GetPixel(24, 24).Alpha == 0,
+                "transparent presentation uses real alpha and rounded corners");
+            check(presentation.GetPixel(60, 60) == opaque, "a presentation frame preserves opaque redactions");
+        }
+        using (var plain = (style with { Enabled = false }).Render(masked))
+            check(plain.GetPixelSpan().SequenceEqual(masked.GetPixelSpan()), "original framing is pixel-identical");
         using var turned = Pixels.Transform(source, 1, false, false);
         using var restored = Pixels.Transform(turned, -1, false, false);
         check(turned.Width == 95 && turned.GetPixel(94, 0) == source.GetPixel(0, 0) && restored.GetPixelSpan().SequenceEqual(source.GetPixelSpan()),

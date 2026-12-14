@@ -20,7 +20,7 @@ internal sealed partial class EditorWindow
     private readonly StackPanel _inkOptions = Col(0);
     private readonly List<(SKColor Color, Button Button)> _swatches = [];
     private readonly TextBlock _size, _zoom;
-    private readonly Button _undo, _redo, _fill;
+    private readonly Button _undo, _redo, _fill, _decorate;
     private readonly TextBox _hex;
     private readonly WrapPanel _toolRow = new();
     private readonly Border _bar, _palette;
@@ -58,6 +58,7 @@ internal sealed partial class EditorWindow
             _tools.Add(tool, button);
             _toolRow.Children.Add(button);
         }
+        _toolRow.Children.Add(_decorate);
         _toolRow.VerticalAlignment = VerticalAlignment.Center;
         _toolRow.HorizontalAlignment = HorizontalAlignment.Center;
         _actions.Children.AddRange([_k.Divider(true), _undo, _redo, _k.Divider(true)]);
@@ -156,7 +157,7 @@ internal sealed partial class EditorWindow
     {
         if (_isClosed) return;
         var crop = _canvas.Scene.Crop;
-        var isEditing = _ask is null && _textEntry is null;
+        var isEditing = _ask is null && _textEntry is null && _framePanel is null;
         var idle = !_canvas.IsDragging && isEditing && !_isChromeHidden;
         var tool = ActiveTool;
         _bar.IsVisible = crop.HasArea && idle;
@@ -166,6 +167,7 @@ internal sealed partial class EditorWindow
         _zoom.Text = $"{Math.Round(_canvas.View.Scale * 100)}%";
         _undo.IsEnabled = _canvas.Document.CanUndo;
         _redo.IsEnabled = _canvas.Document.CanRedo;
+        _k.SetTone(_decorate, _style.Enabled ? Tone.Accent : Tone.Plain);
         foreach (var (kind, button) in _tools) _k.SetTone(button, _canvas.Tool == kind ? Tone.Accent : Tone.Plain);
         var ink = _canvas.Ink;
         _size.Text = (tool switch { Tool.Text or Tool.Step => ink.TextSize, Tool.Mosaic or Tool.Blur => ink.BlockSize, _ => ink.Width }) + " px";
@@ -184,7 +186,7 @@ internal sealed partial class EditorWindow
         var w = ClientSize.Width;
         var h = ClientSize.Height;
         if (w <= 0 || h <= 0 || _isClosed) return;
-        var stacked = w < 940;
+        var stacked = w < 980;
         if (_hasStacked != stacked)
         {
             _hasStacked = stacked;

@@ -147,4 +147,19 @@
   <data name="Framelet_IsPinOnSelection_Help" xml:space="preserve"><value>Keep the location and apparent size of a frozen selection, accounting for display scale and initial zoom.</value></data>
   <data name="Framelet_PinPosition" xml:space="preserve"><value>Where to open other pins</value></data>
   <data name="Framelet_ClipboardPosition" xml:space="preserve"><value>Where to show clipboard history</value></data>
+  <data name="Framelet_Group_Frame" xml:space="preserve"><value>Presentation</value></data>
+  <data name="Framelet_HasFrame" xml:space="preserve"><value>Frame finished captures by default</value></data>
+  <data name="Framelet_HasFrame_Help" xml:space="preserve"><value>Off keeps the raw crop. Press G in the editor to preview framing for one shot or save a preset.</value></data>
+  <data name="Framelet_Backdrop" xml:space="preserve"><value>Background</value></data>
+  <data name="Framelet_FramePadding" xml:space="preserve"><value>Padding in pixels</value></data>
+  <data name="Framelet_FrameRadius" xml:space="preserve"><value>Corner radius in pixels</value></data>
+  <data name="Framelet_FrameShadow" xml:space="preserve"><value>Shadow strength (%)</value></data>
+  <data name="Framelet_FrameColor" xml:space="preserve"><value>Solid background (#RRGGBB)</value></data>
+  <data name="Framelet_Backdrop_Lagoon" xml:space="preserve"><value>Lagoon</value></data>
+  <data name="Framelet_Backdrop_Iris" xml:space="preserve"><value>Iris</value></data>
+  <data name="Framelet_Backdrop_Sunset" xml:space="preserve"><value>Sunset</value></data>
+  <data name="Framelet_Backdrop_Midnight" xml:space="preserve"><value>Midnight</value></data>
+  <data name="Framelet_Backdrop_Paper" xml:space="preserve"><value>Paper</value></data>
+  <data name="Framelet_Backdrop_Transparent" xml:space="preserve"><value>Transparent</value></data>
+  <data name="Framelet_Backdrop_Solid" xml:space="preserve"><value>Solid</value></data>
 </root>
