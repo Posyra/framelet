@@ -23,6 +23,7 @@ internal sealed partial class EditorWindow : Window
     public Task Pending { get; private set; } = Task.CompletedTask;
     public Box Selection => _canvas.Scene.Crop;
     public PixelRect? DesktopBounds => _desktop;
+    public Box SourceSize => _canvas.Document.Image;
     public event Action<CaptureMode>? SwitchRequested;
 
     private readonly FrameletSettings _settings;

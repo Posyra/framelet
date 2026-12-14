@@ -1,14 +1,13 @@
 using Avalonia.Input;
 using Avalonia.Threading;
 using Tmds.DBus.Protocol;
+using static Posyra.Framelet.Platform.DesktopPortal;
 
 namespace Posyra.Framelet.Platform;
 
 /// <summary>A Wayland desktop grants a subset of requested bindings and owns the final accelerator choice.</summary>
 internal sealed class PortalKeys : IDisposable
 {
-    private const string Destination = "org.freedesktop.portal.Desktop";
-    private const string Path = "/org/freedesktop/portal/desktop";
     private const string Api = "org.freedesktop.portal.GlobalShortcuts";
     private readonly DBusConnection _bus = new(DBusAddress.Session ?? throw new PlatformNotSupportedException("No session bus."));
     private IDisposable? _signal;
@@ -21,7 +20,7 @@ internal sealed class PortalKeys : IDisposable
         var session = created["session_handle"].GetString();
         var signal = await _bus.AddMatchAsync(new MatchRule
         {
-            Sender = Destination, Path = Path, Type = MessageType.Signal, Interface = Api, Member = "Activated"
+            Sender = Destination, Path = PortalPath, Type = MessageType.Signal, Interface = Api, Member = "Activated"
         }, static (message, _) =>
         {
             var reader = message.GetBodyReader();
@@ -40,34 +39,16 @@ internal sealed class PortalKeys : IDisposable
         return granted;
     }
 
-    private async Task<Dictionary<string, VariantValue>> RequestAsync(string? session,
+    private Task<Dictionary<string, VariantValue>> RequestAsync(string? session,
         Dictionary<string, (Key Key, string Title, Action Callback)> actions, CancellationToken token)
     {
-        var nonce = "framelet_" + Guid.NewGuid().ToString("N");
-        var client = _bus.UniqueName?.TrimStart(':').Replace('.', '_') ?? throw new InvalidOperationException("Missing bus name.");
-        var reply = new TaskCompletionSource<Dictionary<string, VariantValue>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var subscription = await _bus.AddMatchAsync(new MatchRule
-        {
-            Type = MessageType.Signal, Path = $"{Path}/request/{client}/{nonce}", Sender = Destination,
-            Interface = "org.freedesktop.portal.Request", Member = "Response"
-        }, static (message, _) =>
-        {
-            var reader = message.GetBodyReader();
-            return (Status: reader.ReadUInt32(), Data: reader.ReadDictionaryOfStringToVariantValue());
-        }, result =>
-        {
-            if (result.IsCompletion) reply.TrySetException(new IOException("The portal connection closed."));
-            else if (result.HasValue && result.Value.Status == 0) reply.TrySetResult(result.Value.Data);
-            else reply.TrySetException(new UnauthorizedAccessException("Desktop declined global shortcuts."));
-        }, emitOnCapturedContext: false, flags: ObserverFlags.EmitOnConnectionClosed | ObserverFlags.EmitOnReaderFailed, state: null).ConfigureAwait(false);
-        await _bus.CallMethodAsync(Request(session, actions, nonce)).WaitAsync(token).ConfigureAwait(false);
-        return await reply.Task.WaitAsync(token).ConfigureAwait(false);
+        return DesktopPortal.SendAsync(_bus, nonce => Request(session, actions, nonce), token);
     }
 
     private MessageBuffer Request(string? session, Dictionary<string, (Key Key, string Title, Action Callback)> actions, string nonce)
     {
         using var writer = _bus.GetMessageWriter();
-        writer.WriteMethodCallHeader(destination: Destination, path: Path, @interface: Api,
+        writer.WriteMethodCallHeader(destination: Destination, path: PortalPath, @interface: Api,
             member: session is null ? "CreateSession" : "BindShortcuts", signature: session is null ? "a{sv}" : "oa(sa{sv})sa{sv}");
         var options = new Dictionary<string, VariantValue> { ["handle_token"] = nonce };
         if (session is null) options["session_handle_token"] = nonce;

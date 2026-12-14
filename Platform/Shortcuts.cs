@@ -133,8 +133,7 @@ internal sealed class Shortcuts(IServiceProvider services, FrameletSettings sett
         var token = _current.Token;
         var isIsolated = services.GetService<ModDevHostRuntimeOptions>() is { IsDevHost: true } or { IsHeadless: true } ||
             Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime;
-        var isWayland = OperatingSystem.IsLinux() && (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) ||
-            string.Equals(Environment.GetEnvironmentVariable("XDG_SESSION_TYPE"), "wayland", StringComparison.OrdinalIgnoreCase));
+        var isWayland = DesktopPortal.IsWayland;
         var reserved = HostKeys().Where(h => h.IsEnabled).SelectMany(h => new[] { h.Main, h.Alternative }).Where(k => k.IsValid).ToHashSet();
         var keys = Preferences(settings);
         var all = keys.Values.Select(Parse).OfType<KeyboardShortcut>().ToHashSet();

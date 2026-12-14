@@ -32,6 +32,7 @@ try
         await CanvasChecks.RunAsync(host, output, Check);
         await EditorChecks.RunAsync(host, output, Check);
         await PinChecks.RunAsync(host, output, Check);
+        await ScrollChecks.RunAsync(host, Check);
         await HandoffChecks.RunAsync(host, Check);
         await host.DrainUIAsync();
         var version = typeof(FrameletMod).Assembly.GetName().Version?.ToString(3);
