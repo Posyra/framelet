@@ -51,20 +51,33 @@ internal static class PinChecks
                 await SettleAsync(host, pin);
                 var more = Find<Button>(pin, "PinMore");
                 check(pin.IsVisible && pin.Topmost && more.IsEffectivelyVisible, "pin opens independently on top with contextual controls");
+                await Task.Delay(180);
                 Renders.Save(surface, output, chinese ? "pin-toolbar.zh-Hans" : "pin-toolbar");
                 Click(pin, more);
                 await SettleAsync(host, pin);
+                await Task.Delay(195);
                 Renders.Save(surface, output, chinese ? "pin.zh-Hans" : "pin");
                 Renders.Save(surface, output, chinese ? "pin-high.zh-Hans" : "pin-high", 2);
                 using var doubleScale = Pixels.Decode(await File.ReadAllBytesAsync(Path.Combine(output, chinese ? "pin-high.zh-Hans.png" : "pin-high.png")));
                 var contrasting = 0;
-                for (var y = 45; y < 84; y++)
-                    for (var x = doubleScale.Width - 457; x < doubleScale.Width - 300; x++)
+                var dimensions = Find<TextBlock>(pin, "PinDimensions");
+                var pixel = dimensions.TranslatePoint(default, surface) ?? throw new InvalidOperationException();
+                for (var y = (int)(pixel.Y * 2); y < (pixel.Y + dimensions.Bounds.Height) * 2; y++)
+                    for (var x = (int)(pixel.X * 2); x < (pixel.X + dimensions.Bounds.Width) * 2; x++)
                     {
                         var colorSample = doubleScale.GetPixel(x, y);
                         if (chinese ? colorSample.Red > 160 : colorSample.Red < 120) contrasting++;
                     }
                 check(contrasting > 50, "2x menu labels are painted inside the pin, not beyond its border");
+                var saveButton = Find<Button>(pin, "PinAction.S");
+                var savePosition = saveButton.TranslatePoint(default, surface);
+                check(savePosition is { Y: > 100 } && savePosition.Value.Y + saveButton.Bounds.Height < surface.Bounds.Height,
+                    "the redesigned pin menu keeps Quick save above the bottom edge");
+                var opacity = Find<Slider>(pin, "Opacity");
+                opacity.Value = 15;
+                check(Math.Abs(pin.ImageOpacity - .15) < .01 && pin.Opacity == 1 && Find<Border>(pin, "PinMenu").Opacity == 1 &&
+                    (await pin.GetImageAsync(default)).Id == clip.Id, "the opacity slider leaves controls legible and preserves the original image");
+                opacity.Value = 100;
                 KeyPress(pin, Key.Escape);
                 KeyPress(pin, Key.D2);
                 await SettleAsync(host, pin);
@@ -76,11 +89,18 @@ internal static class PinChecks
                 KeyPress(pin, Key.D4);
                 KeyPress(pin, Key.OemOpenBrackets);
                 KeyPress(pin, Key.OemPlus);
-                check(pin.IsFlippedX && pin.IsFlippedY && pin.Opacity < 1, "pin supports both mirrors and adjustable opacity");
+                check(pin.IsFlippedX && pin.IsFlippedY && pin.ImageOpacity < 1, "pin supports both mirrors and adjustable opacity");
                 KeyPress(pin, Key.D0);
                 var initial = pin.Width;
                 KeyPress(pin, Key.M);
                 check(pin.IsThumbnail && pin.Width < initial, "thumbnail has a smaller footprint");
+                await SettleAsync(host, pin);
+                pin.MouseDown(new Point(16, 25), MouseButton.Right);
+                pin.MouseUp(new Point(16, 25), MouseButton.Right);
+                await SettleAsync(host, pin);
+                check(Find<Avalonia.Controls.Primitives.Popup>(pin, "SmallPinMenu").IsOpen, "small pins show the full menu outside the image");
+                KeyPress(pin, Key.Escape);
+                check(pin.IsVisible && !Find<Avalonia.Controls.Primitives.Popup>(pin, "SmallPinMenu").IsOpen, "Escape dismisses the external menu without closing the pin");
                 KeyPress(pin, Key.M);
                 check(!pin.IsThumbnail && pin.Width == initial && (await pin.GetImageAsync(default)).Id == clip.Id, "restore preserves full-resolution original");
                 KeyPress(pin, Key.Space);

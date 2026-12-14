@@ -478,7 +478,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
             var status = pin.IsThrough ? Of("穿透", "Click-through") : !pin.IsVisible ? Of("已隐藏", "Hidden") : pin.Topmost ? Of("已置顶", "On top") : Of("普通", "Normal");
             var preview = _k.Surface(Visual(pin.Picture, 128), Of("恢复交互", "Restore input"), pin.RestoreInput);
             var info = Columns("Auto,*", 6, _k.Text(status, 12, restore ? _k.Danger : _k.Accent, FontWeight.SemiBold),
-                _k.Text($"{pin.Picture.Dimensions}  ·  {pin.Opacity:P0}", 11.5, _k.Muted));
+                _k.Text($"{pin.Picture.Dimensions}  ·  {pin.ImageOpacity:P0}", 11.5, _k.Muted));
             var commands = Row(3,
                 Small(restore ? Glyph.Eye : Glyph.EyeOff, restore ? Of("恢复", "Restore") : Of("隐藏", "Hide"), pin.ToggleVisibility, Tone.Accent),
                 Small(Glyph.Restore, Of("重置变换", "Reset"), pin.Reset),
