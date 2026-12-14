@@ -1,0 +1,55 @@
+using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Everywhere.Modding.Testing;
+using Posyra.Framelet.Services;
+using Posyra.Framelet.Ui;
+
+namespace Posyra.Framelet.Proof;
+
+internal static class AppearanceChecks
+{
+    public static async Task RunAsync(IModTestContext host, Action<bool, string> check)
+    {
+        foreach (var dark in new[] { true, false })
+        foreach (var scheme in Enum.GetValues<PaletteChoice>())
+        {
+            var palette = new Kit(dark, scheme, MotionChoice.Off);
+            var contrast = new[] { Ratio(palette.Accent, palette.Tint), Ratio(palette.Ink, palette.Paper),
+                Ratio(palette.Muted, palette.Ground), Ratio(palette.OnSolid, palette.Solid), Ratio(palette.OnSolid, palette.Main.Active) }.Min();
+            check(contrast >= 4.5, $"{scheme} {(dark ? "night" : "day")} primary and secondary text contrast ≥ 4.5 ({contrast:0.00})");
+        }
+        var row = new StackPanel();
+        var window = new Window { Width = 320, Height = 224, Content = row };
+        window.Show();
+        try
+        {
+            foreach (var mode in new[] { MotionChoice.Full, MotionChoice.Reduced, MotionChoice.Off })
+            {
+                var kit = new Kit(false, PaletteChoice.Mint, mode);
+                var button = kit.Button(null, "Use", "Use", () => { });
+                var surface = kit.Card(button);
+                row.Children.Add(surface);
+                kit.Motion.Enter(surface, y: 8, scale: .97);
+                bool Moves(Control c) => c.Transitions?.OfType<TransformOperationsTransition>().Any() == true;
+                check(Moves(button) == (mode == MotionChoice.Full) && Moves(surface) == (mode == MotionChoice.Full) &&
+                    (mode == MotionChoice.Off ? surface.Opacity == 1 && button.Transitions is null : surface.Opacity is > 0 and < 1),
+                    $"{mode} motion respects reduced movement and immediate visibility");
+            }
+            await Task.Delay(300);
+            await host.DrainUIAsync();
+            check(row.Children.All(child => Math.Abs(child.Opacity - 1) < .00001 && (child.RenderTransform?.Value.IsIdentity ?? true)),
+                "entry transitions settle without leftover opacity, scale or displacement");
+        }
+        finally { window.Close(); }
+    }
+
+    private static double Ratio(IBrush a, IBrush b)
+    {
+        static double Linear(double value) => value <= .04045 ? value / 12.92 : Math.Pow((value + .055) / 1.055, 2.4);
+        static double Light(Color color) => .2126 * Linear(color.R / 255d) + .7152 * Linear(color.G / 255d) + .0722 * Linear(color.B / 255d) + .05;
+        var ratio = Light(((ISolidColorBrush)a).Color) / Light(((ISolidColorBrush)b).Color);
+        return Math.Max(ratio, 1 / ratio);
+    }
+}

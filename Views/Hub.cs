@@ -111,7 +111,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         {
             _isQueued = false;
             if (_isDisposed || !_isAttached) return;
-            if (Kit.For(_session.Settings).IsDark != _k.IsDark) Rebuild(); else Refresh();
+            if (!_k.Matches(_session.Settings)) Rebuild(); else Refresh();
         }, DispatcherPriority.Background);
     }
 

@@ -74,7 +74,7 @@
   <data name="Framelet_ScrollInterval" xml:space="preserve"><value>Scroll sampling interval (ms)</value></data>
   <data name="Framelet_MaxScrollFrames" xml:space="preserve"><value>Maximum scroll frames</value></data>
   <data name="Framelet_Group_Ink" xml:space="preserve"><value>Editor and annotation</value></data>
-  <data name="Framelet_Theme" xml:space="preserve"><value>Editor theme</value></data>
+  <data name="Framelet_Theme" xml:space="preserve"><value>Framelet theme</value></data>
   <data name="Framelet_PenColor" xml:space="preserve"><value>First ink color (HEX)</value></data>
   <data name="Framelet_StrokeWidth" xml:space="preserve"><value>Stroke width (px)</value></data>
   <data name="Framelet_TextSize" xml:space="preserve"><value>Text and number size (px)</value></data>
@@ -164,4 +164,16 @@
   <data name="Framelet_Backdrop_Solid" xml:space="preserve"><value>Solid</value></data>
   <data name="Framelet_ShouldDismissClipboard" xml:space="preserve"><value>Close history when clicking outside</value></data>
   <data name="Framelet_ShouldDismissClipboard_Help" xml:space="preserve"><value>Dismiss when focus moves to another window. This never selects, copies or pastes an item.</value></data>
+  <data name="Framelet_Group_Appearance" xml:space="preserve"><value>Appearance and motion</value></data>
+  <data name="Framelet_Palette" xml:space="preserve"><value>Accent palette</value></data>
+  <data name="Framelet_Palette_Mint" xml:space="preserve"><value>Fresh mint</value></data>
+  <data name="Framelet_Palette_Sky" xml:space="preserve"><value>Morning sky</value></data>
+  <data name="Framelet_Palette_Iris" xml:space="preserve"><value>Soft iris</value></data>
+  <data name="Framelet_Palette_Peach" xml:space="preserve"><value>Peach blossom</value></data>
+  <data name="Framelet_Motion" xml:space="preserve"><value>Interface motion</value></data>
+  <data name="Framelet_Motion_Help" xml:space="preserve"><value>System honors reduced motion on Mac and Windows. Reduced keeps short fades without scaling or movement.</value></data>
+  <data name="Framelet_Motion_System" xml:space="preserve"><value>Follow system</value></data>
+  <data name="Framelet_Motion_Full" xml:space="preserve"><value>Full</value></data>
+  <data name="Framelet_Motion_Reduced" xml:space="preserve"><value>Fades only</value></data>
+  <data name="Framelet_Motion_Off" xml:space="preserve"><value>Off</value></data>
 </root>

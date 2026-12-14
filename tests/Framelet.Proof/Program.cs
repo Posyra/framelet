@@ -45,6 +45,7 @@ try
         ShortcutChecks.Run(Check);
         await ClipboardChecks.RunAsync(Check);
         Renders.Icon(output, Check);
+        await AppearanceChecks.RunAsync(host, Check);
         await PickerChecks.RunAsync(host, output, Check);
         await CanvasChecks.RunAsync(host, output, Check);
         await EditorChecks.RunAsync(host, output, Check);

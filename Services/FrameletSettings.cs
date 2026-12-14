@@ -41,6 +41,22 @@ public enum ThemeChoice
     [DynamicLocaleKey(LocaleKey.Framelet_ThemeChoice_Dark)] Dark,
 }
 
+public enum PaletteChoice
+{
+    [DynamicLocaleKey(LocaleKey.Framelet_Palette_Mint)] Mint,
+    [DynamicLocaleKey(LocaleKey.Framelet_Palette_Sky)] Sky,
+    [DynamicLocaleKey(LocaleKey.Framelet_Palette_Iris)] Iris,
+    [DynamicLocaleKey(LocaleKey.Framelet_Palette_Peach)] Peach,
+}
+
+public enum MotionChoice
+{
+    [DynamicLocaleKey(LocaleKey.Framelet_Motion_System)] System,
+    [DynamicLocaleKey(LocaleKey.Framelet_Motion_Full)] Full,
+    [DynamicLocaleKey(LocaleKey.Framelet_Motion_Reduced)] Reduced,
+    [DynamicLocaleKey(LocaleKey.Framelet_Motion_Off)] Off,
+}
+
 public enum FloatingPosition
 {
     [DynamicLocaleKey(LocaleKey.Framelet_Position_Pointer)] Pointer,
@@ -180,8 +196,16 @@ public sealed partial class FrameletSettings : ObservableObject
     public int MaxScrollFrames { get; set => SetProperty(ref field, Math.Clamp(value, 2, 50)); } = 18;
 
     [DynamicLocaleKey(LocaleKey.Framelet_Theme)]
-    [SettingsItem(Group = LocaleKey.Framelet_Group_Ink)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Appearance)]
     public ThemeChoice Theme { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : ThemeChoice.System); } = ThemeChoice.System;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_Palette)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Appearance)]
+    public PaletteChoice Palette { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : PaletteChoice.Mint); }
+
+    [DynamicLocaleKey(LocaleKey.Framelet_Motion, LocaleKey.Framelet_Motion_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Appearance)]
+    public MotionChoice Motion { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : MotionChoice.System); }
 
     [DynamicLocaleKey(LocaleKey.Framelet_PenColor)]
     [SettingsStringItem(Group = LocaleKey.Framelet_Group_Ink)]
@@ -416,6 +440,8 @@ public sealed partial class FrameletSettings : ObservableObject
 [JsonSerializable(typeof(CaptureMode))]
 [JsonSerializable(typeof(Completion))]
 [JsonSerializable(typeof(ThemeChoice))]
+[JsonSerializable(typeof(PaletteChoice))]
+[JsonSerializable(typeof(MotionChoice))]
 [JsonSerializable(typeof(PinDoubleClick))]
 [JsonSerializable(typeof(ChatTarget))]
 [JsonSerializable(typeof(Recipe))]

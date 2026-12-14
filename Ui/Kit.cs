@@ -19,27 +19,13 @@ namespace Posyra.Framelet.Ui;
 internal enum Tone { Plain, Soft, Accent, Solid, Warning, Key }
 
 /// <summary>Floating controls need a predictable contrast ratio against arbitrary desktop content.</summary>
-internal sealed class Kit(bool isDark)
+internal sealed partial class Kit(bool isDark, PaletteChoice palette, MotionChoice motion)
 {
-    public bool IsDark { get; } = isDark;
-    public IBrush Paper { get; } = Brush(isDark ? "#142429" : "#FFFFFF");
-    public IBrush Ground { get; } = Brush(isDark ? "#0D1A1F" : "#F3F6F6");
-    public IBrush Raised { get; } = Brush(isDark ? "#21343A" : "#F0F4F5");
-    public IBrush Line { get; } = Brush(isDark ? "#33484F" : "#DDE5E7");
-    public IBrush Ink { get; } = Brush(isDark ? "#F0F8F7" : "#152F35");
-    public IBrush Muted { get; } = Brush(isDark ? "#AAC1C6" : "#587077");
-    public IBrush Faint { get; } = Brush(isDark ? "#91AAB0" : "#637B82");
-    public IBrush Accent { get; } = Brush(isDark ? "#7CE6D2" : "#006C62");
-    public IBrush Tint { get; } = Brush(isDark ? "#164842" : "#DCF6EF");
-    public IBrush Solid { get; } = Brush(isDark ? "#85E9D5" : "#006E63");
-    public IBrush OnSolid { get; } = Brush(isDark ? "#0D3733" : "#FFFFFF");
-    public IBrush Danger { get; } = Brush(isDark ? "#FFA98F" : "#B1372B");
-    public IBrush Warm { get; } = Brush(isDark ? "#50382F" : "#FFF0E6");
-    public IBrush Hover { get; } = Brush(isDark ? "#30474F" : "#E3EBED");
     public ThemeVariant Theme => IsDark ? ThemeVariant.Dark : ThemeVariant.Light;
 
-    public static Kit For(FrameletSettings settings) => new(settings.Theme == ThemeChoice.Dark ||
-        settings.Theme == ThemeChoice.System && Application.Current?.ActualThemeVariant == ThemeVariant.Dark);
+    private static bool Dark(FrameletSettings settings) => settings.Theme == ThemeChoice.Dark ||
+        settings.Theme == ThemeChoice.System && Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
+    public static Kit For(FrameletSettings settings) => new(Dark(settings), settings.Palette, settings.Motion);
     public static IBrush Brush(string hex) => new ImmutableSolidColorBrush(Color.Parse(hex));
     public static IBrush Brush(SkiaSharp.SKColor color) => new ImmutableSolidColorBrush(Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue));
 
@@ -74,7 +60,7 @@ internal sealed class Kit(bool isDark)
             {
                 Margin = new Thickness(-padding - 1), IsHitTestVisible = false, CornerRadius = new CornerRadius(radius),
                 Background = background ?? Paper, BorderBrush = Line, BorderThickness = new Thickness(1),
-                BoxShadow = BoxShadows.Parse("0 7 25 0 #33052028, 0 1 4 0 #20052028")
+                BoxShadow = BoxShadows.Parse("0 12 36 -4 #38273555, 0 2 7 0 #20273555")
             };
             content = new Panel { Children = { backdrop, content } };
         }
@@ -135,12 +121,13 @@ internal sealed class Kit(bool isDark)
         };
         AutomationProperties.SetName(b, name);
         b.Tag = tone;
-        b.PointerEntered += (_, _) => { if (b.Tag is Tone t) b.Background = t switch { Tone.Solid => Solid, Tone.Warning => Warm, Tone.Accent => Tint, _ => Hover }; };
+        Motion.Interactive(b);
+        b.PointerEntered += (_, _) => { if (b.Tag is Tone t) b.Background = t switch { Tone.Solid => Main.Active, Tone.Warning => Warm, Tone.Accent => Tint, _ => Hover }; };
         b.PointerExited += (_, _) => { if (b.Tag is Tone t) b.Background = Background(t); };
         b.PropertyChanged += (_, e) =>
         {
             if (e.Property == Avalonia.Controls.Button.IsPressedProperty || e.Property == InputElement.IsEffectivelyEnabledProperty)
-                b.Opacity = !b.IsEffectivelyEnabled ? .38 : b.IsPressed ? .7 : 1;
+                b.Opacity = !b.IsEffectivelyEnabled ? .42 : b.IsPressed ? .8 : 1;
         };
         b.Click += (_, _) => click();
         return b;
@@ -148,6 +135,7 @@ internal sealed class Kit(bool isDark)
 
     public void SetTone(Button b, Tone tone)
     {
+        if (b.Tag is Tone current && current == tone) return;
         b.Tag = tone;
         b.Background = Background(tone);
         b.Foreground = Foreground(tone);
@@ -176,7 +164,8 @@ internal sealed class Kit(bool isDark)
             PlaceholderText = hint, TextWrapping = isMultiline ? TextWrapping.Wrap : TextWrapping.NoWrap,
             AcceptsReturn = isMultiline, FontSize = 14, MinHeight = 36, CornerRadius = new CornerRadius(9),
             Padding = new Thickness(11, 8), Background = Raised, BorderBrush = Line, BorderThickness = new Thickness(1),
-            Foreground = Ink, VerticalContentAlignment = isMultiline ? VerticalAlignment.Top : VerticalAlignment.Center
+            Foreground = Ink, CaretBrush = Accent, SelectionBrush = Solid, SelectionForegroundBrush = OnSolid,
+            VerticalContentAlignment = isMultiline ? VerticalAlignment.Top : VerticalAlignment.Center
         };
         AutomationProperties.SetName(input, hint);
         return input;

@@ -74,7 +74,7 @@
   <data name="Framelet_ScrollInterval" xml:space="preserve"><value>长截图采集间隔（毫秒）</value></data>
   <data name="Framelet_MaxScrollFrames" xml:space="preserve"><value>长截图最大帧数</value></data>
   <data name="Framelet_Group_Ink" xml:space="preserve"><value>编辑与标注</value></data>
-  <data name="Framelet_Theme" xml:space="preserve"><value>编辑器主题</value></data>
+  <data name="Framelet_Theme" xml:space="preserve"><value>帧贴主题</value></data>
   <data name="Framelet_PenColor" xml:space="preserve"><value>默认标注颜色（HEX）</value></data>
   <data name="Framelet_StrokeWidth" xml:space="preserve"><value>线条宽度（像素）</value></data>
   <data name="Framelet_TextSize" xml:space="preserve"><value>文字与编号大小（像素）</value></data>
@@ -164,4 +164,16 @@
   <data name="Framelet_Backdrop_Solid" xml:space="preserve"><value>纯色</value></data>
   <data name="Framelet_ShouldDismissClipboard" xml:space="preserve"><value>点击外部区域关闭剪贴板浮窗</value></data>
   <data name="Framelet_ShouldDismissClipboard_Help" xml:space="preserve"><value>点击其他窗口或切换应用时关闭，不选择、复制或粘贴任何内容。</value></data>
+  <data name="Framelet_Group_Appearance" xml:space="preserve"><value>外观与动效</value></data>
+  <data name="Framelet_Palette" xml:space="preserve"><value>主题配色</value></data>
+  <data name="Framelet_Palette_Mint" xml:space="preserve"><value>薄荷青</value></data>
+  <data name="Framelet_Palette_Sky" xml:space="preserve"><value>晴空蓝</value></data>
+  <data name="Framelet_Palette_Iris" xml:space="preserve"><value>鸢尾紫</value></data>
+  <data name="Framelet_Palette_Peach" xml:space="preserve"><value>蜜桃粉</value></data>
+  <data name="Framelet_Motion" xml:space="preserve"><value>界面动效</value></data>
+  <data name="Framelet_Motion_Help" xml:space="preserve"><value>跟随系统会读取 macOS 和 Windows 的减少动态效果偏好。轻柔模式仅保留短淡入淡出，取消平移和缩放。</value></data>
+  <data name="Framelet_Motion_System" xml:space="preserve"><value>跟随系统</value></data>
+  <data name="Framelet_Motion_Full" xml:space="preserve"><value>流畅</value></data>
+  <data name="Framelet_Motion_Reduced" xml:space="preserve"><value>轻柔</value></data>
+  <data name="Framelet_Motion_Off" xml:space="preserve"><value>关闭</value></data>
 </root>
