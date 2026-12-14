@@ -1,0 +1,445 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Everywhere.I18N;
+using Everywhere.Views;
+using Posyra.Framelet.Core;
+using Posyra.Framelet.Platform;
+using Posyra.Framelet.Services;
+using Posyra.Framelet.Ui;
+using static Posyra.Framelet.Core.Tr;
+using static Posyra.Framelet.Ui.Kit;
+using Glyph = Tabler.Avalonia.TablerIconKind;
+using LocaleKey = Posyra.Framelet.I18N.LocaleKey;
+
+namespace Posyra.Framelet.Views;
+
+/// <summary>Dedicated navigation route. The host owns page selection, layout and back history.</summary>
+internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
+{
+    public int Index => 46;
+    public Glyph Icon => Glyph.Screenshot;
+    public IDynamicLocaleKey TitleKey { get; } = new DynamicLocaleKey(LocaleKey.Framelet_Title);
+    public string RouteKey { get; }
+
+    private readonly FrameletSession _session;
+    private readonly Action _settings;
+    private readonly StackPanel _root = Col(18);
+    private readonly ScrollViewer _scroll;
+    private readonly Border _body = new();
+    private readonly WrapPanel _tabs = new();
+    private readonly List<Bitmap> _previews = [];
+    private readonly List<string> _selected = [];
+    private readonly List<Control> _tiles = [];
+    private readonly Border _commands = new();
+    private Kit _k;
+    private Section _section;
+    private int _visibleCount = 12;
+    private bool _isAttached, _isDisposed, _isQueued, _confirmClear, _confirmPins;
+    private bool _isStacked;
+    private int _columns;
+    private int _gap = 8;
+
+    public Hub(string route, FrameletSession session, Action openSettings)
+    {
+        Name = "FrameletHub";
+        RouteKey = route;
+        _session = session;
+        _settings = openSettings;
+        _k = Kit.For(session.Settings);
+        _scroll = Scroll(_root);
+        Child = _scroll;
+        _root.Margin = new Thickness(21, 20, 21, 25);
+        _root.MaxWidth = 1450;
+        AttachedToVisualTree += Attached;
+        DetachedFromVisualTree += Detached;
+        ActualThemeVariantChanged += UpdateTheme;
+        SizeChanged += Resize;
+        session.Changed += Queue;
+        session.Recent.History.Changed += Queue;
+        session.Clipboard.History.Changed += ClipboardChanged;
+        session.Clipboard.StatusChanged += ClipboardChanged;
+    }
+
+    private void Attached(object? sender, VisualTreeAttachmentEventArgs args)
+    {
+        if (_isDisposed) return;
+        _isAttached = true;
+        _session.SetMain(TopLevel.GetTopLevel(this) as Window);
+        Rebuild();
+    }
+
+    private void Detached(object? sender, VisualTreeAttachmentEventArgs args)
+    {
+        _isAttached = false;
+        _confirmClear = _confirmPins = false;
+        _selected.Clear();
+        _body.Child = null;
+        ReleaseImages();
+    }
+
+    private void UpdateTheme(object? sender, EventArgs args) => Rebuild();
+    private void ClipboardChanged() { if (_section == Section.Clipboard) Queue(); }
+
+    public void Rebuild()
+    {
+        if (!_isAttached || _isDisposed) return;
+        _k = Kit.For(_session.Settings);
+        Background = _k.Ground;
+        _root.Children.Clear();
+        var options = _k.Button(Glyph.Adjustments, null, Of("模组选项", "Mod preferences"), _settings, Tone.Soft, 36, 19).Named("Settings");
+        var open = _k.Button(Glyph.FolderOpen, Of("打开图片", "Open image"), Of("从文件导入并编辑", "Annotate an image file"), () =>
+        {
+            if (TopLevel.GetTopLevel(this) is Window owner) _session.OpenFile(owner);
+        }, Tone.Soft, 36).Named("Import");
+        var title = Row(11, Brand.Mark(41), Col(2, _k.Text(Title, 24, _k.Ink, FontWeight.SemiBold),
+            _k.Text("Framelet  /  EveryWhere", 11.5, _k.Muted, FontWeight.Medium)));
+        var heading = Columns("*,Auto,Auto", 8, title, open, options);
+        _root.Children.AddRange([heading, _commands, _tabs, _body]);
+        Refresh();
+    }
+
+    private void Queue()
+    {
+        if (_isDisposed || !_isAttached || _isQueued) return;
+        _isQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _isQueued = false;
+            if (_isDisposed || !_isAttached) return;
+            if (Kit.For(_session.Settings).IsDark != _k.IsDark) Rebuild(); else Refresh();
+        }, DispatcherPriority.Background);
+    }
+
+    private void Resize(object? sender, SizeChangedEventArgs args)
+    {
+        if (_isDisposed || !_isAttached || !args.WidthChanged) return;
+        if (_isStacked != (Bounds.Width < 710) || _columns != ColumnCount) Queue();
+        else SizeTiles();
+    }
+
+    private int ColumnCount => Math.Clamp((int)((Bounds.Width - 35) / 268), 1, 4);
+
+    private void SizeTiles()
+    {
+        var width = Math.Max(210, Math.Floor((Math.Min(1450, Bounds.Width - 52) + 1) / Math.Max(1, _columns)) - 12);
+        foreach (var tile in _tiles) tile.Width = width;
+    }
+
+    private void Refresh()
+    {
+        _isStacked = Bounds.Width < 710;
+        _columns = ColumnCount;
+        _commands.Child = Commands();
+        _tabs.Children.Clear();
+        foreach (var section in Enum.GetValues<Section>())
+        {
+            var (icon, name) = section switch
+            {
+                Section.Recent => (Glyph.History, Of("最近截图", "Recents")),
+                Section.Pins => (Glyph.Pinned, Of("贴图", "Pins") + $"  {_session.Board.Pins.Count}"),
+                Section.Clipboard => (Glyph.ClipboardList, Of("剪贴板", "Clipboard")),
+                _ => (Glyph.Keyboard, Of("快捷键", "Shortcuts"))
+            };
+            var tab = _k.Button(icon, name, name, () => Switch(section), section == _section ? Tone.Accent : Tone.Plain, 33, 16).Named("Page." + section);
+            tab.Margin = new Thickness(0, 0, 5, 3);
+            _tabs.Children.Add(tab);
+        }
+        _body.Child = null;
+        ReleaseImages();
+        _body.Child = _section switch
+        {
+            Section.Pins => Pins(), Section.Clipboard => ClipboardPage(), Section.Keys => Keys(), _ => Recents()
+        };
+        SizeTiles();
+    }
+
+    private void Switch(Section section)
+    {
+        _section = section;
+        _confirmPins = _confirmClear = false;
+        _selected.Clear();
+        Refresh();
+    }
+
+    private Control Commands()
+    {
+        var grab = Launch(Command.Capture, Glyph.Crop, Of("截图标注", "Capture"), Of("框选、标注与保存", "Select, mark up and save"), true);
+        var ask = Launch(Command.Ask, Glyph.Sparkles, Of("截图提问", "Ask EveryWhere"), Of("读图、翻译或提取文字", "Explain, translate or read text"));
+        var pin = Launch(Command.Pin, Glyph.Pin, Of("快捷贴图", "Pin clipboard"), Of("贴出最新图片、文字或颜色", "Latest image, note or color"));
+        var cards = _isStacked ? Rows("Auto,Auto,Auto", 7, grab, ask, pin) : Columns("*,*,*", 12, grab, ask, pin);
+        var row = new WrapPanel();
+        void Mode(string key, Glyph icon, string label, Action action, bool enabled = true)
+        {
+            var button = _k.Button(icon, label, label, action, Tone.Plain, 33, 16).Named("Quick." + key);
+            button.IsEnabled = enabled;
+            button.Padding = new Thickness(9, 0);
+            button.Margin = new Thickness(1, 1);
+            row.Children.Add(button);
+        }
+        Mode("Screen", Glyph.DeviceDesktop, Of("整屏", "Display"), () => _session.Capture(CaptureMode.Screen, true));
+        Mode("Window", Glyph.Window, Of("窗口", "Window"), () => _session.Capture(CaptureMode.Window, true));
+        Mode("Element", Glyph.Scan, Of("控件", "Element"), () => _session.Capture(CaptureMode.Element, true));
+        Mode("Region", Glyph.SquareDashed, Of("宿主选区", "Picker"), () => _session.Capture(CaptureMode.Native, true));
+        Mode("Scroll", Glyph.ArrowsUpDown, Of("长截图", "Scroll"), () => _session.Execute(Command.Scroll, true));
+        Mode("Countdown", Glyph.Clock, Of("延时 3 秒", "3 s timer"), () => _session.Capture(_session.Settings.Capture, true, delay: 3));
+        Mode("Repeat", Glyph.Refresh, Of("重截上次区域", "Repeat area"), () => _session.Execute(Command.Repeat, true), _session.CanRepeat);
+        Mode("Annotate", Glyph.PhotoEdit, Of("编辑剪贴板", "Edit clipboard"), _session.EditClipboard);
+        var content = Col(11, cards, _k.Card(row, 13, 4));
+        if (_session.Keys.Bindings.Values.Any(k => k.HasProblem || k.State == BindingState.Fallback))
+        {
+            var details = Of("有快捷键需要处理，点击查看分配状态", "A shortcut needs attention. Review bindings");
+            content.Children.Add(_k.Button(Glyph.AlertCircle, details, details, () => Switch(Section.Keys), Tone.Warning));
+        }
+        if (_session.Recent.HasStorageError)
+            content.Children.Add(_k.Text(Of("无法同步本地截图历史。请检查模组数据目录的权限和空间。", "Could not sync local history. Check permissions and available space."), 12, _k.Danger, wrap: true));
+        return content;
+    }
+
+    private Button Launch(Command command, Glyph icon, string title, string subtitle, bool primary = false)
+    {
+        var active = _session.Keys.Bindings.GetValueOrDefault(command);
+        var key = _k.Keycap(active.Label ?? "—", true);
+        var text = primary ? _k.OnSolid : _k.Ink;
+        var symbol = _k.Icon(icon, _isStacked ? 21 : 23, primary ? _k.OnSolid : _k.Accent);
+        var name = _k.Text(title, 16, text, FontWeight.SemiBold);
+        var hint = _k.Text(subtitle, 12, primary ? _k.OnSolid : _k.Muted);
+        hint.Opacity = .88;
+        var body = _isStacked ? (Control)Columns("Auto,*,Auto", 10, symbol, name, key) : Col(13, Columns("*,Auto", 0, Row(0, symbol), key), Col(5, name, hint));
+        var button = _k.Surface(body, title, () => _session.Execute(command, true), primary ? Tone.Solid : Tone.Plain).Named("Launch." + command);
+        button.Padding = new Thickness(16, _isStacked ? 10 : 15);
+        button.CornerRadius = new CornerRadius(15);
+        if (!primary)
+        {
+            button.BorderThickness = new Thickness(1);
+            button.BorderBrush = _k.Line;
+            button.Background = _k.Paper;
+            button.PointerExited += (_, _) => button.Background = _k.Paper;
+        }
+        return button;
+    }
+
+    private Control Keys()
+    {
+        var content = Col(5);
+        foreach (var command in Enum.GetValues<Command>())
+        {
+            if (!_session.Keys.Bindings.TryGetValue(command, out var binding)) continue;
+            var label = _k.Text(Shortcuts.Title(command), 13.5, _k.Ink, FontWeight.SemiBold);
+            var info = _k.Text(binding.Explanation, 12, binding.HasProblem ? _k.Danger : _k.Muted, wrap: true);
+            var row = Columns("*,Auto", 10, Col(3, label, info), _k.Keycap(binding.Label));
+            content.Children.Add(row.Margin(4, 7));
+            content.Children.Add(_k.Divider());
+        }
+        content.Children.Add(_k.Text(Of("在模组设置中改键或留空禁用。Mac 键盘可能需要同时按 Fn。", "Change or clear bindings in mod settings. Mac keyboards may require Fn."), 12, _k.Muted, wrap: true).Margin(4, 8));
+        var hints = Col(6,
+            _k.Text(Of("编辑时", "While editing"), 14, _k.Ink, FontWeight.SemiBold),
+            _k.Text(Of("拖动选区或边角进行调整。方向键微调，Shift 加速，Ctrl + 方向键调整边长。按住空格拖动画布，滚轮缩放，F4 隐藏或恢复工具条。",
+                "Drag a region or its corners. Arrows nudge, Shift accelerates, Ctrl + arrows resize. Hold Space to pan, scroll to zoom, F4 toggles tools."), 12.5, _k.Muted, wrap: true),
+            _k.Text(Of("贴图时", "On a pin"), 14, _k.Ink, FontWeight.SemiBold).Margin(0, 4),
+            _k.Text(Of("滚轮缩放，Ctrl / ⌘ + 滚轮调透明度。1、2 旋转，3、4 翻转，0 还原。Space 重新标注，A 提问，P 穿透。在本页「贴图」恢复交互。",
+                "Wheel zooms. Ctrl / ⌘ + wheel changes opacity. 1–2 rotate, 3–4 flip, 0 resets. Space edits, A asks, P passes clicks through. Restore from Pins."), 12.5, _k.Muted, wrap: true));
+        return Col(13, _k.Card(content), _k.Card(hints));
+    }
+
+    private Control ClipboardPage()
+    {
+        var shelf = _session.Clipboard;
+        if (!shelf.IsEnabled) return Empty(Glyph.ClipboardList, Of("剪贴板历史已关闭", "Clipboard history is off"),
+            Of("当前剪贴板仍可直接贴图。可在模组设置中开启历史。", "Pin the current clipboard at any time. Enable history in mod preferences."));
+        var state = shelf.IsPaused ? Of("已暂停", "Paused") : Of("仅保存在内存", "In memory only");
+        var status = _k.Text($"{state}   ·   {shelf.History.Items.Count} / {_session.Settings.ClipboardCount}", 13, _k.Muted, FontWeight.Medium);
+        var pause = _k.Button(shelf.IsPaused ? Glyph.PlayerPlay : Glyph.PlayerPause, shelf.IsPaused ? Of("继续", "Resume") : Of("暂停", "Pause"), state,
+            () => shelf.SetPaused(!shelf.IsPaused), Tone.Soft);
+        var clear = _k.Button(Glyph.Trash, _confirmClear ? Of("确认清空", "Confirm") : Of("清空", "Clear"), Of("清空历史", "Clear clipboard history"), () =>
+        {
+            if (_confirmClear) shelf.Clear();
+            _confirmClear = !_confirmClear;
+            Queue();
+        }, _confirmClear ? Tone.Warning : Tone.Soft);
+        var bar = Columns("*,Auto,Auto", 6, status, pause, clear);
+        var choose = _k.Button(Glyph.Search, Of("选择历史内容", "Search history"), Of("打开剪贴板列表", "Open clipboard picker"), () => _session.Execute(Command.PasteHistory, true), Tone.Soft);
+        var pin = _k.Button(Glyph.Pin, Of("选择历史贴图", "Pin from history"), Of("选择一条并贴图", "Pin a selected entry"), () => _session.Execute(Command.PinHistory, true), Tone.Solid).Named("OpenPinHistory");
+        var text = _k.Text(Of("在其他应用的输入框中按历史粘贴快捷键，选中后会尝试返回原位置粘贴。从此处打开时只复制。复制敏感信息前请暂停记录。",
+            "Use the paste-history shortcut while typing in another app to return there. Choosing here copies only. Pause before copying sensitive data."), 12, _k.Muted, wrap: true);
+        var content = Col(12, bar, Columns("*,*", 8, choose, pin), text);
+        if (shelf.History.Items.Count == 0) content.Children.Add(Empty(Glyph.ClipboardText, Of("暂无记录", "Clipboard is empty"),
+            Of("新复制的文字、图片和颜色会出现在这里。", "New text, images and colors will appear here.")));
+        foreach (var entry in shelf.History.Items.Take(12))
+        {
+            var visual = Visual(entry, 44, 60);
+            var title = entry.Kind == ClipKind.Image ? Of("图片 ", "Image ") + entry.Dimensions : entry.Preview;
+            var details = Col(4, _k.Text(title, 13, _k.Ink, FontWeight.Medium), _k.Text(entry.Time.LocalDateTime.ToString("g"), 11.5, _k.Muted));
+            var actions = Row(1, Small(Glyph.Copy, Of("复制", "Copy"), () => _session.Use(entry, PinAction.Copy)),
+                Small(Glyph.Pin, Of("贴图", "Pin"), () => _session.Use(entry, PinAction.Clone)),
+                Small(Glyph.X, Of("移除", "Remove"), () => shelf.History.Forget(entry.Id)));
+            content.Children.Add(_k.Card(Columns("Auto,*,Auto", 10, visual, details.CenterLeft(), actions), 11, 9));
+        }
+        return content;
+    }
+
+    private Control Recents()
+    {
+        var items = _session.Recent.History.Items;
+        _selected.RemoveAll(key => items.All(i => i.Id != key));
+        var isDisk = _session.Settings.CanPersistHistory && _session.Settings.HistoryLimit > 0;
+        var state = isDisk ? Of("本机历史", "On this device") : Of("仅保存在内存", "In memory only");
+        var caption = Row(7, _k.Icon(isDisk ? Glyph.DeviceFloppy : Glyph.ShieldCheck, 15, _k.Muted),
+            _k.Text($"{state}   ·   {items.Count} / {_session.Settings.HistoryLimit}", 12, _k.Muted));
+        if (items.Count == 0)
+        {
+            var hint = _session.Settings.HistoryLimit == 0 ? Of("截图历史已关闭，可在设置中调整保留数量。", "History is off. Adjust the retention limit in settings.") :
+                Of("完成复制、保存、贴图或提问后，在这里重新编辑或拼接截图。", "Copy, save, pin or ask about a capture to find it here for editing and stitching.");
+            return Col(12, caption, Empty(Glyph.PhotoScan, Of("还没有截图", "No captures yet"), hint));
+        }
+        var clear = _k.Button(Glyph.Trash, _confirmClear ? Of("确认清空", "Confirm clear") : Of("清空", "Clear"), Of("清空最近截图", "Clear recent images"), () =>
+        {
+            if (_confirmClear) _session.Recent.History.Clear();
+            _confirmClear = !_confirmClear;
+            Queue();
+        }, _confirmClear ? Tone.Warning : Tone.Plain, 28, 15);
+        var content = Col(11, Columns("*,Auto", 8, caption, clear));
+        if (_selected.Count != 0) content.Children.Add(CombineBar(items));
+        var tiles = new WrapPanel();
+        foreach (var entry in items.Take(_visibleCount))
+        {
+            var order = _selected.IndexOf(entry.Id);
+            var tick = _k.Button(order >= 0 ? Glyph.CircleCheck : Glyph.Circle, order >= 0 ? (order + 1).ToString() : null, Of("按选择顺序拼图", "Select in join order"), () =>
+            {
+                if (!_selected.Remove(entry.Id) && _selected.Count < 20) _selected.Add(entry.Id);
+                Refresh();
+            }, order >= 0 ? Tone.Accent : Tone.Soft, 26, 15).Named("Choose." + _tiles.Count);
+            tick.HorizontalAlignment = HorizontalAlignment.Left;
+            tick.VerticalAlignment = VerticalAlignment.Top;
+            tick.Margin = new Thickness(7);
+            var preview = _k.Surface(Visual(entry, 137), Of("重新编辑", "Edit again"), () => _session.Use(entry, PinAction.Edit));
+            var image = new Panel { Children = { preview, tick } };
+            var line = Columns("*,Auto", 4, _k.Text(entry.Dimensions + " px", 12, _k.Ink, FontWeight.SemiBold),
+                _k.Text(entry.Time.LocalDateTime.ToString("MM/dd HH:mm"), 11.5, _k.Muted));
+            var commands = Row(3,
+                Small(Glyph.Copy, Of("复制", "Copy"), () => _session.Use(entry, PinAction.Copy)),
+                Small(Glyph.Pin, Of("贴图", "Pin"), () => _session.Use(entry, PinAction.Clone)),
+                Small(Glyph.PhotoEdit, Of("标注", "Annotate"), () => _session.Use(entry, PinAction.Edit)),
+                Small(Glyph.Sparkles, Of("提问", "Ask"), () => _session.Use(entry, PinAction.Ask), Tone.Accent));
+            var actions = Columns("*,Auto", 4, commands, Small(Glyph.Trash, Of("移除", "Remove"), () => _session.Recent.History.Forget(entry.Id)));
+            var card = _k.Card(Col(9, image, line.Margin(3), actions), 14, 9);
+            if (order >= 0) card.BorderBrush = _k.Accent;
+            AddTile(tiles, card);
+        }
+        content.Children.Add(tiles);
+        if (items.Count > _visibleCount) content.Children.Add(_k.Button(Glyph.ChevronDown, Of("显示更多", "Show more"), Of("显示更多", "Show more"), () =>
+        {
+            _visibleCount += 12;
+            Refresh();
+        }, Tone.Soft));
+        return content;
+    }
+
+    private Control CombineBar(IReadOnlyList<Clip> items)
+    {
+        var panel = new WrapPanel();
+        var labels = _k.Text(Of($"已选 {_selected.Count} 张", $"{_selected.Count} selected"), 12.5, _k.Accent, FontWeight.SemiBold);
+        void Join(bool across) => _session.Join(_selected.Select(key => items.First(i => i.Id == key)).ToArray(), across, _gap);
+        var row = _k.Button(Glyph.Columns, Of("横拼", "Side by side"), Of("左右拼接", "Join horizontally"), () => Join(true), Tone.Accent, 30, 15);
+        var column = _k.Button(Glyph.LayoutRows, Of("竖拼", "Stack"), Of("上下拼接", "Join vertically"), () => Join(false), Tone.Accent, 30, 15);
+        row.IsEnabled = column.IsEnabled = _selected.Count >= 2;
+        var gap = _k.Button(null, Of($"间距 {_gap} px", $"Gap {_gap} px"), Of("切换拼图间距", "Cycle spacing"), () =>
+        {
+            _gap = _gap switch { 0 => 8, 8 => 16, 16 => 32, _ => 0 };
+            Refresh();
+        }, Tone.Soft, 30);
+        var cancel = Small(Glyph.X, Of("取消选择", "Deselect"), () => { _selected.Clear(); Refresh(); });
+        panel.Children.AddRange([labels.Margin(8, 5), row.Margin(3, 2), column.Margin(3, 2), gap.Margin(3, 2), cancel]);
+        return _k.Card(panel, 11, 6);
+    }
+
+    private Control Pins()
+    {
+        var board = _session.Board;
+        if (board.Pins.Count == 0) return Empty(Glyph.Pin, Of("没有打开的贴图", "No open pins"),
+            Of("使用快捷贴图，或从历史中选一张。即使隐藏或开启穿透，也能在这里找回。", "Pin your clipboard or a recent item. Hidden and click-through pins remain accessible here."));
+        var show = board.Pins.Any(p => !p.IsVisible || p.IsThrough);
+        var toggle = _k.Button(show ? Glyph.Eye : Glyph.EyeOff, show ? Of("全部恢复", "Restore all") : Of("全部隐藏", "Hide all"),
+            Of("切换所有贴图", "Toggle pins"), board.ToggleAll, Tone.Accent);
+        var clear = _k.Button(Glyph.X, _confirmPins ? Of("确认关闭", "Confirm") : Of("全部关闭", "Close all"), Of("关闭全部贴图", "Close all pins"), () =>
+        {
+            if (_confirmPins) board.CloseAll();
+            _confirmPins = !_confirmPins;
+            Queue();
+        }, _confirmPins ? Tone.Warning : Tone.Soft);
+        var tiles = new WrapPanel();
+        foreach (var pin in board.Pins)
+        {
+            var restore = pin.IsThrough || !pin.IsVisible;
+            var status = pin.IsThrough ? Of("穿透", "Click-through") : !pin.IsVisible ? Of("已隐藏", "Hidden") : pin.Topmost ? Of("已置顶", "On top") : Of("普通", "Normal");
+            var preview = _k.Surface(Visual(pin.Picture, 128), Of("恢复交互", "Restore input"), pin.RestoreInput);
+            var info = Columns("Auto,*", 6, _k.Text(status, 12, restore ? _k.Danger : _k.Accent, FontWeight.SemiBold),
+                _k.Text($"{pin.Picture.Dimensions}  ·  {pin.Opacity:P0}", 11.5, _k.Muted));
+            var commands = Row(3,
+                Small(restore ? Glyph.Eye : Glyph.EyeOff, restore ? Of("恢复", "Restore") : Of("隐藏", "Hide"), pin.ToggleVisibility, Tone.Accent),
+                Small(Glyph.Restore, Of("重置变换", "Reset"), pin.Reset),
+                Small(Glyph.Copy, Of("复制", "Copy"), () => _session.UsePin(pin, PinAction.Copy)),
+                Small(Glyph.Sparkles, Of("提问", "Ask"), () => _session.UsePin(pin, PinAction.Ask)));
+            AddTile(tiles, _k.Card(Col(9, preview, info.Margin(4), Columns("*,Auto", 4, commands, Small(Glyph.X, Of("关闭", "Close"), pin.Close))), 14, 9));
+        }
+        return Col(12, Row(7, toggle, clear), tiles);
+    }
+
+    private void AddTile(WrapPanel tiles, Control card)
+    {
+        card.Margin = new Thickness(0, 0, 12, 12);
+        tiles.Children.Add(card);
+        _tiles.Add(card);
+    }
+
+    private Border Visual(Clip entry, double height, double? width = null)
+    {
+        var panel = new Border { Height = height, CornerRadius = new CornerRadius(9), ClipToBounds = true, Background = _k.Ground };
+        if (width is { } fixedWidth) panel.Width = fixedWidth;
+        if (entry.Thumbnail is { } bytes)
+        {
+            using var stream = new MemoryStream(bytes, false);
+            var thumbnail = new Bitmap(stream);
+            _previews.Add(thumbnail);
+            panel.Child = new Image { Source = thumbnail, Stretch = Stretch.Uniform };
+        }
+        else if (entry.Kind == ClipKind.Color) panel.Background = Brush(entry.Color);
+        else panel.Child = _k.Icon(Glyph.ClipboardText, 20, _k.Muted);
+        return panel;
+    }
+
+    private Control Empty(Glyph icon, string title, string hint)
+    {
+        var caption = _k.Text(hint, 13, _k.Muted, wrap: true);
+        caption.MaxWidth = 410;
+        caption.TextAlignment = TextAlignment.Center;
+        return _k.Card(Col(11, _k.Icon(icon, 33, _k.Accent).Center(), _k.Text(title, 16, _k.Ink, FontWeight.SemiBold).Center(), caption.Center()).Margin(10, 26));
+    }
+
+    private Button Small(Glyph icon, string name, Action action, Tone tone = Tone.Plain) => _k.Button(icon, null, name, action, tone, 30, 16);
+
+    private void ReleaseImages()
+    {
+        _tiles.Clear();
+        foreach (var bitmap in _previews) bitmap.Dispose();
+        _previews.Clear();
+    }
+
+    public void Dispose()
+    {
+        if (_isDisposed) return;
+        _isDisposed = true;
+        _session.Changed -= Queue;
+        _session.Recent.History.Changed -= Queue;
+        _session.Clipboard.History.Changed -= ClipboardChanged;
+        _session.Clipboard.StatusChanged -= ClipboardChanged;
+        _body.Child = null;
+        ReleaseImages();
+    }
+
+    private enum Section { Recent, Pins, Clipboard, Keys }
+}

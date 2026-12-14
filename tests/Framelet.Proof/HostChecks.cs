@@ -20,6 +20,7 @@ internal static class HostChecks
         check(host.Mods.IsAvailable(Id), $"real host imports and activates Release ZIP ({result.Status})");
         if (!host.Mods.IsAvailable(Id)) return;
         CheckSettings(host, check);
+        await HubChecks.ExercisePackageAsync(host, check);
         var registry = host.Services.GetRequiredService<IModSettingsRegistry>();
         var stop = await host.ModManager.SetEnabledAsync(Id, false);
         foreach (var diagnostic in stop.Diagnostics) Console.WriteLine(diagnostic);

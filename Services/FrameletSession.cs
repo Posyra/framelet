@@ -1,0 +1,376 @@
+using System.ComponentModel;
+using System.Runtime.Loader;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input.Platform;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Everywhere.Chat;
+using Everywhere.Configuration;
+using Everywhere.Interop;
+using Everywhere.Modding.DevHost;
+using Everywhere.ProcessIsolation.Automation;
+using Everywhere.Storage;
+using Everywhere.Views;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Posyra.Framelet.Core;
+using Posyra.Framelet.Platform;
+using Posyra.Framelet.Views;
+using SkiaSharp;
+using static Posyra.Framelet.Core.Tr;
+
+namespace Posyra.Framelet.Services;
+
+/// <summary>Owns one mod activation. All ingress converges on the UI dispatcher, including global hotkeys.</summary>
+internal sealed partial class FrameletSession : IAsyncDisposable
+{
+    public FrameletSettings Settings { get; }
+    public RecentImages Recent { get; }
+    public PinBoard Board { get; }
+    public Shortcuts Keys { get; }
+    public ClipboardShelf Clipboard { get; }
+    public bool CanRepeat => _last is not null;
+    public bool IsCapturing => _isPicking || _scroll is not null;
+    public event Action? Changed;
+
+    private readonly IServiceProvider _services;
+    private readonly ILogger _logger;
+    private readonly IWindowHelper _windows;
+    private readonly INativeHelper _native;
+    private readonly DesktopCapture _capture;
+    private readonly AskEverywhere _ask;
+    private readonly CancellationTokenSource _lifetime;
+    private readonly List<Task> _jobs = [];
+    private readonly HashSet<EditorWindow> _editors = [];
+    private readonly DispatcherTimer _expire = new() { Interval = TimeSpan.FromMinutes(5) };
+    private readonly bool _isIsolated;
+    private Feedback? _feedback;
+    private ClipboardPicker? _picker;
+    private ScrollWindow? _scroll;
+    private Region? _last;
+    private bool _isPicking, _isChoosing, _isReading, _isStopping;
+    private CancellationTokenSource? _picking;
+    private WeakReference<Window>? _main;
+
+    public FrameletSession(IServiceProvider services, FrameletSettings settings, string directory, CancellationToken stop, ILogger logger)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        Settings = settings;
+        _services = services;
+        _logger = logger;
+        _lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        _windows = services.GetRequiredService<IWindowHelper>();
+        _native = services.GetRequiredService<INativeHelper>();
+        _capture = new(services.GetRequiredService<ChatVisualService>(), services.GetRequiredService<IScreenSelectionService>());
+        _ask = new(services.GetRequiredService<IBlobStorage>(), services.GetRequiredService<IChatContextManager>(),
+            services.GetRequiredService<IChatService>(), services.GetRequiredService<Settings>(), settings);
+        _isIsolated = services.GetService<ModDevHostRuntimeOptions>() is { IsDevHost: true } or { IsHeadless: true } ||
+            Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime;
+        var clipboard = services.GetService<IClipboard>() ?? services.GetRequiredService<ChatWindow>().Clipboard
+            ?? throw new InvalidOperationException("Everywhere has no clipboard service.");
+        Clipboard = new(clipboard, settings, _isIsolated ? () => null : ClipboardStamp.Read, _isIsolated ? () => false : ClipboardStamp.IsPrivate);
+        Keys = new(services, settings, key => Execute(key));
+        Board = new(settings, _windows);
+        Recent = new(directory, settings);
+        _expire.Tick += Expire;
+    }
+
+    public void Start()
+    {
+        Settings.PropertyChanged += OptionsChanged;
+        Keys.Changed += Notify;
+        Board.Requested += PinRequested;
+        Board.Changed += Notify;
+        Recent.StorageChanged += Notify;
+        Keys.Start();
+        if (_isIsolated) Clipboard.Configure(); else Clipboard.Start();
+        _expire.Start();
+        Run(Recent.LoadAsync);
+    }
+
+    public void SetMain(Window? main)
+    {
+        if (main is not null) _main = new(main);
+    }
+
+    public AssistantLabel Assistant()
+    {
+        var current = _ask.Selected;
+        return new(current?.Id, string.IsNullOrWhiteSpace(current?.Name) ? Of("当前助手", "Current assistant") : current.Name);
+    }
+
+    private void Expire(object? sender, EventArgs args)
+    {
+        Recent.History.Prune(DateTimeOffset.Now);
+        Clipboard.History.Prune(DateTimeOffset.Now);
+    }
+
+    private void OptionsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        var name = e.PropertyName ?? "";
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_isStopping) return;
+            if (name.EndsWith("Key", StringComparison.Ordinal) || name is nameof(Settings.IsHotkeysEnabled) or nameof(Settings.IsFallbackEnabled) or nameof(Settings.IsClipboardEnabled))
+                Keys.Schedule();
+            if (name.Contains("Clipboard", StringComparison.Ordinal) || name is nameof(Settings.CanRememberImages) or nameof(Settings.CanRememberText) or nameof(Settings.IsPrivateFilterEnabled))
+            {
+                Clipboard.Configure();
+                if (!Settings.IsClipboardEnabled) _picker?.Close();
+            }
+            if (name.Contains("History", StringComparison.Ordinal)) Recent.Configure();
+            Notify();
+        });
+    }
+
+    private void Notify() => Changed?.Invoke();
+
+    public void Execute(Command command, bool fromMain = false)
+    {
+        if (_isStopping || _lifetime.IsCancellationRequested) return;
+        if (_scroll is { } scrolling && command is Command.Capture or Command.Scroll)
+        {
+            scrolling.Stop(true);
+            return;
+        }
+        if (_picking is not null && command is Command.Capture or Command.Ask or Command.Scroll)
+        {
+            _picking.Cancel();
+            return;
+        }
+        if (command is Command.Capture or Command.Ask or Command.Pin &&
+            _editors.FirstOrDefault(e => e.IsActive || e.DesktopBounds is not null) is { } active)
+        {
+            active.Shortcut(command switch
+            {
+                Command.Ask => EditorWindow.CommandKey.Ask,
+                Command.Pin => EditorWindow.CommandKey.Pin,
+                _ => EditorWindow.CommandKey.Capture
+            });
+            return;
+        }
+        switch (command)
+        {
+            case Command.Capture: Capture(Settings.Capture, fromMain); break;
+            case Command.Ask: Capture(Settings.Capture, fromMain, ask: true); break;
+            case Command.Scroll: Capture(CaptureMode.Freeze, fromMain, scroll: true); break;
+            case Command.Repeat: Run(token => RepeatAsync(fromMain, token)); break;
+            case Command.Pin: Run(token => FromClipboardAsync(true, token)); break;
+            case Command.PinHistory: Run(token => ChooseAsync(ClipAction.Pin, fromMain, token)); break;
+            case Command.PasteHistory: Run(token => ChooseAsync(ClipAction.Paste, fromMain, token)); break;
+            case Command.TogglePins: Board.ToggleAll(); break;
+        }
+    }
+
+    public void Capture(CaptureMode mode, bool fromMain, bool ask = false, bool scroll = false, int? delay = null)
+    {
+        if (IsCapturing || _isStopping) return;
+        Run(token => CaptureAsync(mode, fromMain, ask, scroll, delay ?? Settings.DelaySeconds, token));
+    }
+
+    public void EditClipboard() => Run(token => FromClipboardAsync(false, token));
+
+    public void OpenFile(Window owner) => Run(async token =>
+    {
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = Of("选择要标注的图片", "Open an image to annotate"), AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType(Of("图片", "Images")) { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif"] }]
+        });
+        if (files.Count == 0) return;
+        using var file = files[0];
+        await using var stream = await file.OpenReadAsync();
+        if (!stream.CanSeek || stream.Length is <= 0 or > Pixels.MaxBytes) throw new InvalidDataException("Image size is unavailable or excessive.");
+        var data = new byte[(int)stream.Length];
+        await stream.ReadExactlyAsync(data, token);
+        var bitmap = await Task.Run(() => Pixels.Decode(data), token);
+        Open(new(bitmap));
+    });
+
+    private async Task FromClipboardAsync(bool pin, CancellationToken token)
+    {
+        if (_isReading) return;
+        _isReading = true;
+        try
+        {
+            var item = await Clipboard.LatestAsync(token);
+            token.ThrowIfCancellationRequested();
+            if (item is null) throw new UserNotice(Of("剪贴板没有可用图片、文字或颜色。", "Copy an image, text or color first."));
+            if (pin) await Board.AddAsync(item, token);
+            else await EditAsync(item, false, token);
+        }
+        finally { _isReading = false; }
+    }
+
+    private async Task ChooseAsync(ClipAction mode, bool fromMain, CancellationToken token)
+    {
+        if (_isChoosing) { _picker?.Activate(); return; }
+        if (!Settings.IsClipboardEnabled) throw new UserNotice(Of("请在设置中打开剪贴板历史。", "Enable clipboard history in settings."));
+        _isChoosing = true;
+        try
+        {
+            using var target = !fromMain && !_isIsolated && Settings.ShouldPaste ? PasteTarget.Capture() : null;
+            if (!_isIsolated) await Clipboard.RefreshAsync();
+            token.ThrowIfCancellationRequested();
+            _picker = new ClipboardPicker(Clipboard, Settings, mode);
+            _picker.Show();
+            _windows.BringToForeground(_picker);
+            var choice = await _picker.Completion;
+            _picker = null;
+            token.ThrowIfCancellationRequested();
+            if (choice is null) return;
+            if (choice.Action == ClipAction.Pin)
+            {
+                await Board.AddAsync(choice.Item, token);
+                return;
+            }
+            await Clipboard.WriteAsync(choice.Item, token);
+            if (choice.Action == ClipAction.Paste && target is not null && Settings.ShouldPaste)
+            {
+                var stamp = ClipboardStamp.Read();
+                if (await target.PasteAsync(() => ClipboardStamp.Read() == stamp && Settings.ShouldPaste, token)) return;
+            }
+            if (choice.Action == ClipAction.Paste)
+                Tell(OperatingSystem.IsMacOS() ? Of("已复制，请在目标位置按 ⌘V 粘贴。", "Copied. Press ⌘V in the target field.") :
+                    Of("已复制，请在目标位置按 Ctrl+V 粘贴。", "Copied. Press Ctrl+V in the target field."), true);
+            else Tell(Of("已复制", "Copied"));
+        }
+        finally { _isChoosing = false; _picker = null; }
+    }
+
+    public void Use(Clip clip, PinAction action) => Run(token => UseAsync(clip, action, token));
+
+    public void UsePin(PinWindow window, PinAction action) => PinRequested(window, action);
+
+    private void PinRequested(PinWindow window, PinAction action) => Run(async token =>
+    {
+        var clip = action == PinAction.CopyText ? window.Original : await window.GetImageAsync(token);
+        await UseAsync(clip, action, token);
+    });
+
+    private async Task UseAsync(Clip clip, PinAction action, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        switch (action)
+        {
+            case PinAction.Clone: await Board.AddAsync(clip, token); break;
+            case PinAction.Edit or PinAction.Ask: await EditAsync(clip, action == PinAction.Ask, token); break;
+            case PinAction.CopyText or PinAction.Copy:
+                await Clipboard.WriteAsync(clip, token);
+                Tell(Of("已复制", "Copied"));
+                break;
+            case PinAction.Save: await SaveAsync(clip, token); break;
+        }
+    }
+
+    public void Join(Clip[] clips, bool horizontal, int gap) => Run(async token =>
+    {
+        var result = await Task.Run(() => Combine.Join(clips, horizontal, gap, SKColors.White, token), token);
+        await EditAsync(result, false, token);
+    });
+
+    private async Task EditAsync(Clip clip, bool ask, CancellationToken token)
+    {
+        var size = Settings.NoteSize;
+        var bitmap = await Task.Run(() => clip.Open(size), token);
+        Open(new(bitmap), ask);
+    }
+
+    private async Task SaveAsync(Clip clip, CancellationToken token)
+    {
+        var path = await Files.QuickSaveAsync(clip, Settings, token);
+        token.ThrowIfCancellationRequested();
+        Tell(Of("已保存 ", "Saved ") + Path.GetFileName(path));
+        if (Settings.ShouldRevealSave) _native.OpenFileLocation(path);
+    }
+
+    private async Task<bool> SaveAsAsync(Window window, Clip clip, CancellationToken token)
+    {
+        var format = Settings.Format;
+        var options = Enum.GetValues<SaveFormat>().OrderBy(f => f != format).Select(f => new FilePickerFileType(f.ToString().ToUpperInvariant())
+        {
+            Patterns = f == SaveFormat.Jpeg ? ["*.jpg", "*.jpeg"] : ["*." + Files.Suffix(f)]
+        }).ToArray();
+        using var file = await window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = Of("保存截图", "Save screenshot"), DefaultExtension = Files.Suffix(format), ShowOverwritePrompt = true,
+            SuggestedFileName = Files.Stem(Settings.FilePattern, clip, DateTimeOffset.Now) + "." + Files.Suffix(format), FileTypeChoices = options
+        });
+        if (file is null) return false;
+        format = Path.GetExtension(file.Name).ToLowerInvariant() switch
+        {
+            ".jpg" or ".jpeg" => SaveFormat.Jpeg, ".webp" => SaveFormat.Webp, ".png" => SaveFormat.Png,
+            _ => throw new UserNotice(Of("文件扩展名应为 .png、.jpg 或 .webp。", "Use .png, .jpg or .webp as the extension."))
+        };
+        var quality = Settings.Quality;
+        var bytes = await Task.Run(() => Files.Encode(clip, format, quality), token);
+        token.ThrowIfCancellationRequested();
+        await using var output = await file.OpenWriteAsync();
+        if (output.CanSeek) output.SetLength(0);
+        await output.WriteAsync(bytes);
+        await output.FlushAsync();
+        Tell(Of("截图已保存", "Image saved"));
+        return true;
+    }
+
+    private void Run(Func<CancellationToken, Task> action)
+    {
+        if (_isStopping || _lifetime.IsCancellationRequested) return;
+        _jobs.RemoveAll(t => t.IsCompletedSuccessfully);
+        _jobs.Add(ExecuteAsync(action));
+    }
+
+    private async Task ExecuteAsync(Func<CancellationToken, Task> action)
+    {
+        using var framework = AssemblyLoadContext.EnterContextualReflection(null);
+        try { await action(_lifetime.Token); }
+        catch (OperationCanceledException) when (_isStopping || _lifetime.IsCancellationRequested || _picking?.IsCancellationRequested == true) { }
+        catch (UserNotice notice) { Tell(notice.Message, true); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _logger.LogWarning("Framelet operation failed ({FailureKind}).", ex.GetType().Name);
+            var message = ex switch
+            {
+                UnauthorizedAccessException => Of("无法访问该资源，请检查系统权限。", "Access denied. Check system permissions."),
+                InvalidDataException => Of("图片过大、损坏，或格式不受支持。", "The image is too large, damaged or unsupported."),
+                IOException => Of("无法读取或写入文件，请检查目录和空间。", "Check the selected folder and available storage."),
+                _ => Of("操作未完成。请检查桌面权限，或从帧贴页重试。", "Action unavailable. Check desktop permissions or try again from Framelet.")
+            };
+            Tell(message, true);
+        }
+    }
+
+    private void Tell(string text, bool error = false)
+    {
+        if (_isStopping || _lifetime.IsCancellationRequested || !error && !Settings.HasNotifications) return;
+        _feedback?.Close();
+        var window = new Feedback(Settings, _windows, text, error);
+        _feedback = window;
+        window.Closed += (_, _) => { if (ReferenceEquals(_feedback, window)) _feedback = null; };
+        window.Show();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_isStopping) return;
+        _isStopping = true;
+        _lifetime.Cancel();
+        Settings.PropertyChanged -= OptionsChanged;
+        _expire.Stop();
+        _expire.Tick -= Expire;
+        Changed = null;
+        _picker?.Close();
+        _feedback?.Close();
+        _scroll?.Stop(false);
+        foreach (var editor in _editors.ToArray()) editor.Close();
+        var release = Keys.DisposeAsync();
+        Board.Dispose();
+        await Task.WhenAll(_jobs.ToArray());
+        await release;
+        await Clipboard.DisposeAsync();
+        await Recent.DisposeAsync();
+        _lifetime.Dispose();
+    }
+}
