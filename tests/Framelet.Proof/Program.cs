@@ -37,6 +37,7 @@ try
     await ModTestHost.RunAsync(async host =>
     {
         Check(Dispatcher.UIThread.CheckAccess(), "isolated EveryWhere UI thread");
+        if (args.Contains("--picker")) { await PickerChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--vision")) { await VisionChecks.RunAsync(host, Check); return; }
         await desktop.CheckAsync(host, Check);
         if (args.Contains("--capture")) return;

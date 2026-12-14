@@ -37,27 +37,39 @@ internal sealed class ClipboardPicker : Window
         _pointer = currentPointer;
         var kit = Kit.For(settings);
         Title = Of("帧贴 · 剪贴板历史", "Framelet · Clipboard history");
-        Width = 530;
-        Height = 600;
-        MinWidth = 390;
-        MinHeight = 315;
         var placement = FloatingPlacement.Choose(Screens, settings.ClipboardPosition, pointer);
-        Width = Math.Min(Width, Math.Max(MinWidth, placement.Work.Width / placement.Density - 30));
-        Height = Math.Min(Height, Math.Max(MinHeight, placement.Work.Height / placement.Density - 40));
         WindowStartupLocation = WindowStartupLocation.Manual;
-        Position = placement.Locate(Width, Height);
+        MinWidth = 320;
+        MinHeight = 244;
+        var surface = kit.Card(new Panel(), 17, 9, kit.Paper).Named("ClipboardChooser");
+        void SizePopup(bool small)
+        {
+            var work = !IsVisible ? placement : FloatingPlacement.Choose(Screens, FloatingPosition.Display,
+                this.PointToScreen(new Point(ClientSize.Width / 2, ClientSize.Height / 2)));
+            var requestWidth = small ? settings.ClipboardPopupWidth : Math.Max(520, settings.ClipboardPopupWidth);
+            var requestHeight = small ? 121 + settings.ClipboardPopupRows * (settings.IsCompactClipboard ? 31 : 36) : 584;
+            Width = Math.Min(requestWidth, Math.Max(MinWidth, work.Work.Width / work.Density - 18));
+            Height = Math.Min(requestHeight, Math.Max(MinHeight, work.Work.Height / work.Density - 18));
+            var origin = IsVisible ? Position : work.Locate(Width, Height);
+            Position = new PixelPoint(Math.Clamp(origin.X, work.Work.X, Math.Max(work.Work.X, work.Work.Right - (int)Math.Ceiling(Width * work.Density))),
+                Math.Clamp(origin.Y, work.Work.Y, Math.Max(work.Work.Y, work.Work.Bottom - (int)Math.Ceiling(Height * work.Density))));
+            surface.Padding = new Thickness(small ? 9 : 14);
+        }
+        SizePopup(settings.IsLightweightClipboard);
         WindowDecorations = WindowDecorations.None;
         Topmost = true;
         ShowInTaskbar = false;
         Background = Brushes.Transparent;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         RequestedThemeVariant = kit.Theme;
-        _browser = new ClipboardBrowser(kit, shelf, settings, action, SetResult, Close);
-        Content = kit.Card(_browser, 18, 15).Named("ClipboardChooser");
+        _browser = new ClipboardBrowser(kit, shelf, settings, action, SetResult, Close, SizePopup);
+        surface.Child = _browser;
+        Content = surface;
         _browser.Heading.PointerPressed += (_, e) => { if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginMoveDrag(e); };
         AddHandler(KeyDownEvent, _browser.HandleKey, RoutingStrategies.Tunnel);
         Opened += (_, _) =>
         {
+            kit.Motion.Enter(surface, y: 3, scale: .98, duration: 155);
             _browser.FocusQuery();
             SetDismissal(settings.ShouldDismissClipboard);
         };
@@ -106,14 +118,19 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
     private readonly FrameletSettings _settings;
     private readonly Action<ClipChoice> _choose;
     private readonly Action _cancel;
+    private readonly Action<bool> _resize;
+    private readonly Panel _layoutButton = new();
+    private readonly TextBlock _title;
+    private bool _small;
+    private bool _narrow;
     private readonly TextBox _query;
-    private readonly StackPanel _filters = Row(3);
-    private readonly StackPanel _list = Col(3);
+    private readonly StackPanel _filters = Row(2);
+    private readonly StackPanel _list = Col(2);
     private readonly ScrollViewer _scroll;
     private readonly Panel _mode = new(), _pause = new(), _clear = new(), _footer = new();
-    private readonly TextBlock _count;
+    private TextBlock? _count;
     private readonly List<Button> _rows = [];
-    private readonly List<Bitmap> _thumbnails = [];
+    private readonly Dictionary<string, Bitmap> _thumbnails = [];
     private ClipAction _action;
     private ClipKind? _kind;
     private Clip[] _results = [];
@@ -122,7 +139,7 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
     private bool _isConfirming;
     private bool _isDisposed;
 
-    public ClipboardBrowser(Kit kit, ClipboardShelf shelf, FrameletSettings settings, ClipAction action, Action<ClipChoice> choose, Action cancel)
+    public ClipboardBrowser(Kit kit, ClipboardShelf shelf, FrameletSettings settings, ClipAction action, Action<ClipChoice> choose, Action cancel, Action<bool> resize)
     {
         _k = kit;
         _shelf = shelf;
@@ -130,20 +147,39 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         _action = action;
         _choose = choose;
         _cancel = cancel;
-        _query = kit.Input(Of("搜索文字、颜色或图片尺寸", "Search text, colors or dimensions")).Named("SearchHistory");
+        _small = settings.IsLightweightClipboard;
+        _resize = resize;
+        _query = kit.Input(Of("搜索剪贴板…", "Search clipboard…")).Named("SearchHistory");
         _query.MaxLength = 300;
+        _query.MinHeight = _query.Height = 32;
+        _query.MinWidth = 0;
+        _query.Background = Brushes.Transparent;
+        _query.BorderThickness = default;
+        _query.Padding = new Thickness(4, 5);
+        _query.FontSize = 13.5;
         _query.TextChanged += (_, _) => Refresh(false);
-        _count = kit.Text("", 12, kit.Muted, FontWeight.Medium);
+        _list.Margin = new Thickness(0, 0, 4, 0);
         _scroll = Scroll(_list);
-        Heading = Row(9, Brand.Mark(29), kit.Text(Of("剪贴板历史", "Clipboard history"), 17, kit.Ink, FontWeight.SemiBold), _count);
-        var title = Columns("*,Auto,Auto,Auto", 3, Heading, _pause, _clear,
-            kit.Button(Glyph.X, null, Of("关闭  Esc", "Close  Esc"), cancel, height: 30).Named("CloseHistory"));
-        var input = Columns("*,Auto", 8, _query, _mode);
-        _look = kit.Button(Glyph.Eye, null, Of("预览所选内容  F4", "Preview selection  F4"), ToggleLook, height: 28).Named("Look");
-        _favorites = kit.Button(Glyph.Star, null, Of("仅显示收藏", "Show favorites only"), ToggleFavorites, height: 28).Named("Starred");
-        var filters = Columns("*,Auto,Auto", 3, _filters, _favorites, _look);
-        var results = new Panel { Children = { _scroll, _preview } };
-        Child = Rows("Auto,Auto,Auto,*,Auto", 10, title, input, filters, results, _footer);
+        _title = kit.Text(Of("剪贴板", "History"), 15, kit.Ink, FontWeight.SemiBold);
+        Heading = new Border
+        {
+            Background = Brushes.Transparent, Padding = new Thickness(2, 1), Child = Row(7, Brand.Mark(23), _title),
+            Cursor = new Cursor(StandardCursorType.SizeAll)
+        }.Named("HistoryGrip");
+        ToolTip.SetTip(Heading, Of("拖动浮窗", "Drag to move"));
+        var close = kit.Button(Glyph.X, null, Of("关闭  Esc", "Close  Esc"), cancel, height: 26, iconSize: 15).Named("CloseHistory");
+        var input = Columns("Auto,*,Auto,Auto,Auto", 3, Heading, _query, _mode, _layoutButton, close);
+        _look = kit.Button(Glyph.Eye, null, Of("预览所选内容  F4", "Preview selection  F4"), ToggleLook, height: 26, iconSize: 16).Named("Look");
+        _favorites = kit.Button(Glyph.Star, null, Of("仅显示收藏", "Show favorites only"), ToggleFavorites, height: 26, iconSize: 16).Named("Starred");
+        var filters = Columns("*,Auto,Auto,Auto,Auto,Auto", 1, _filters, _favorites, _look, kit.Divider(true), _pause, _clear);
+        var results = new Panel { Children = { _scroll, _preview } }.Named("HistoryResults");
+        Child = Rows("Auto,Auto,Auto,*,Auto", 5, input, kit.Divider(), filters, results, _footer);
+        SizeChanged += (_, args) =>
+        {
+            if (_narrow == (args.NewSize.Width < 336)) return;
+            _narrow = args.NewSize.Width < 336;
+            UpdateActions();
+        };
         shelf.History.Changed += OnHistoryChanged;
         shelf.StatusChanged += OnStatusChanged;
         UpdateActions();
@@ -152,21 +188,48 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
 
     public void FocusQuery() => _query.Focus();
 
+    private void ToggleLayout()
+    {
+        _small = !_small;
+        _resize(_small);
+        UpdateActions();
+        Refresh(true);
+        _k.Motion.Enter(_showLook ? _preview : _scroll, y: 3, duration: 150);
+        FocusQuery();
+    }
+
     private void OnStatusChanged() { UpdateActions(); Refresh(true); }
-    private void OnHistoryChanged() => Refresh(true);
+    private void OnHistoryChanged()
+    {
+        Refresh(true);
+        // Dropped and expired items must not linger in a popup's thumbnail cache.
+        if (_thumbnails.Count == 0) return;
+        var live = _shelf.History.Items.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var id in _thumbnails.Keys.Where(id => !live.Contains(id)).ToArray())
+            if (_thumbnails.Remove(id, out var bitmap)) bitmap.Dispose();
+    }
 
     private void UpdateActions()
     {
         if (_isDisposed) return;
         var paste = _action == ClipAction.Paste;
+        _title.IsVisible = !_small && !_narrow;
+        _layoutButton.Children.Clear();
+        var title = _small ? Of("展开详细列表", "Show details") : Of("切换轻量浮窗", "Use small popup");
+        _layoutButton.Children.Add(_k.Button(_small ? Glyph.ArrowsDiagonal : Glyph.ArrowsDiagonalMinimize, null,
+            title + (OperatingSystem.IsMacOS() ? "  ⌘E" : "  Ctrl+E"), ToggleLayout, height: 26, iconSize: 15).Named("HistoryLayout"));
         _mode.Children.Clear();
-        _mode.Children.Add(Row(3,
-            _k.Button(null, Of("粘贴", "Paste"), Of("选择后粘贴", "Paste the selection"), () => SetMode(ClipAction.Paste), paste ? Tone.Accent : Tone.Soft, 36).Named("PasteMode"),
-            _k.Button(null, Of("贴图", "Pin"), Of("贴到桌面", "Pin above the desktop"), () => SetMode(ClipAction.Pin), paste ? Tone.Soft : Tone.Accent, 36).Named("PinMode")));
+        var pasteMode = _k.Button(_narrow ? Glyph.Clipboard : null, _narrow ? null : Of("粘贴", "Paste"),
+            Of("选择后粘贴", "Paste the selection"), () => SetMode(ClipAction.Paste), paste ? Tone.Solid : Tone.Plain, 26, 15).Named("PasteMode");
+        var pinMode = _k.Button(_narrow ? Glyph.Pin : null, _narrow ? null : Of("贴图", "Pin"),
+            Of("贴到桌面", "Pin above the desktop"), () => SetMode(ClipAction.Pin), paste ? Tone.Plain : Tone.Solid, 26, 15).Named("PinMode");
+        if (!_narrow) pasteMode.Padding = pinMode.Padding = new Thickness(8, 0);
+        _mode.Children.Add(new Border { Child = Row(2, pasteMode, pinMode), Background = _k.Raised,
+            Padding = new Thickness(2), CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Center });
         _pause.Children.Clear();
         _pause.Children.Add(_k.Button(_shelf.IsPaused ? Glyph.PlayerPlay : Glyph.PlayerPause, null,
             _shelf.IsPaused ? Of("继续记录", "Resume collection") : Of("暂停记录", "Pause collection"),
-            () => _shelf.SetPaused(!_shelf.IsPaused), _shelf.IsPaused ? Tone.Warning : Tone.Plain, 30).Named("PauseHistory"));
+            () => _shelf.SetPaused(!_shelf.IsPaused), _shelf.IsPaused ? Tone.Warning : Tone.Plain, 26, 15).Named("PauseHistory"));
         _clear.Children.Clear();
         _clear.Children.Add(_k.Button(_isConfirming ? Glyph.Check : Glyph.Trash, null,
             _isConfirming ? Of("确认清空", "Confirm clear") : Of("清空历史", "Clear history"), () =>
@@ -174,26 +237,46 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
                 if (_isConfirming) _shelf.Clear();
                 _isConfirming = !_isConfirming;
                 UpdateActions();
-            }, _isConfirming ? Tone.Warning : Tone.Plain, 30).Named("ClearHistory"));
+            }, _isConfirming ? Tone.Warning : Tone.Plain, 26, 15).Named("ClearHistory"));
         _filters.Children.Clear();
         foreach (var option in new ClipKind?[] { null, ClipKind.Text, ClipKind.Image, ClipKind.Color })
         {
             var name = KindName(option);
-            _filters.Children.Add(_k.Button(null, name, name, () =>
+            var icon = option switch { ClipKind.Text => Glyph.LetterT, ClipKind.Image => Glyph.Photo, ClipKind.Color => Glyph.ColorSwatch, _ => Glyph.LayoutList };
+            var filter = _k.Button(_narrow ? icon : null, _narrow ? null : name, name, () =>
             {
                 _kind = option;
                 UpdateActions();
                 Refresh(false);
                 FocusQuery();
-            }, _kind == option ? Tone.Accent : Tone.Plain, 28).Named("HistoryFilter." + (option?.ToString() ?? "All")));
+            }, _kind == option ? Tone.Accent : Tone.Plain, 26, 15).Named("HistoryFilter." + (option?.ToString() ?? "All"));
+            if (!_narrow) filter.Padding = new Thickness(_small ? 6 : 10, 0);
+            _filters.Children.Add(filter);
         }
+        UpdateFooter();
+    }
+
+    private void UpdateFooter()
+    {
         _footer.Children.Clear();
-        var hint = _isConfirming ? Of("再次点击对勾清空历史 · Esc 取消", "Click the check mark to clear · Esc cancels") :
-            _shelf.IsPaused ? Of("已暂停 · 新复制的内容不会进入历史", "Paused · New copies are not collected") :
-            _shelf.HasReadError ? Of("剪贴板忙，正在重试", "Clipboard busy. Retrying…") :
-            Of("↑ ↓ 选择    F4 预览    ↵ 确认    ⇧↵ 切换动作", "↑ ↓ Move    F4 Preview    ↵ Use    ⇧↵ Switch");
-        _footer.Children.Add(Col(10, _k.Divider(), Columns("*,Auto", 8, _k.Text(hint, 11.5, _isConfirming ? _k.Danger : _k.Muted),
-            _k.Text(Of("仅内存", "Memory only"), 11.5, _k.Accent, FontWeight.SemiBold))));
+        var warning = _isConfirming ? Of("再按一次确认清空 · Esc 取消", "Click again to clear · Esc cancels") :
+            _shelf.IsPaused ? Of("已暂停记录", "Collection paused") :
+            _shelf.HasReadError ? Of("剪贴板忙，正在重试", "Clipboard busy. Retrying…") : null;
+        var footer = new Border { Height = 17, Margin = new Thickness(4, 0) };
+        if (warning is not null) footer.Child = _k.Text(warning, 11.5, _isConfirming ? _k.Danger : _k.Muted);
+        else
+        {
+            _count = _k.Text(CountLabel(), 11, _k.Muted, FontWeight.Medium).Named("ClipboardCount");
+            var memory = Row(4, _k.Icon(Glyph.ShieldCheck, 13, _k.Accent), _count);
+            ToolTip.SetTip(memory, Of("仅保存在本次运行的内存中", "Stored in memory for this session only"));
+            var paste = _action == ClipAction.Paste;
+            var primary = paste ? Of("粘贴", "Paste") : Of("贴图", "Pin");
+            var alternate = paste ? Of("贴图", "Pin") : Of("粘贴", "Paste");
+            var shortcuts = Row(12, _k.Text(_showLook ? Of("Esc  返回", "Esc  Back") : Of("F4  预览", "F4  Preview"), 11, _k.Muted),
+                _k.Text("⇧↵  " + alternate, 11, _k.Muted), _k.Text("↵  " + primary, 11.5, _k.Accent, FontWeight.SemiBold));
+            footer.Child = Columns("*,Auto", 4, memory, shortcuts);
+        }
+        _footer.Children.Add(Col(6, _k.Divider(), footer));
     }
 
     private static string KindName(ClipKind? kind) => kind switch
@@ -210,6 +293,8 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         FocusQuery();
     }
 
+    private string CountLabel() => _small ? Of($"{_results.Length} 条", $"{_results.Length} items") : Of($"仅内存 · {_results.Length} 条", $"In memory · {_results.Length}");
+
     private void Refresh(bool preserve)
     {
         if (_isDisposed) return;
@@ -217,18 +302,20 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         ReleaseRows();
         _results = _shelf.History.Items.Where(i => (!_onlyStars || _shelf.History.IsStarred(i)) && i.Matches(_query.Text ?? "", _kind) &&
             (_action != ClipAction.Pin || _settings.CanPinText || i.Kind == ClipKind.Image)).ToArray();
-        _count.Text = _results.Length.ToString();
+        if (_count is not null) _count.Text = CountLabel();
         var index = current is null ? -1 : Array.FindIndex(_results, c => c.Id == current);
         _active = index >= 0 ? index : preserve ? Math.Clamp(_active, 0, Math.Max(0, _results.Length - 1)) : 0;
         _shown = 0;
+        var wasLooking = _showLook;
         UpdateLook();
+        if (wasLooking != _showLook) UpdateFooter();
         if (_results.Length == 0)
         {
             var message = _onlyStars ? Of("没有匹配的收藏。按 Ctrl / ⌘ + S 收藏一条记录。", "No matching favorites. Press Ctrl / ⌘ + S to star an item.") :
                 _shelf.History.Items.Count > 0 ? Of("没有匹配项", "No matching entries") :
                 _shelf.IsEnabled ? Of("复制文字、图片或色值后，可在这里找回", "Copy text, an image or a color to see it here") :
                 Of("请在模组设置中开启剪贴板历史", "Enable clipboard history in mod settings");
-            _list.Children.Add(Col(12, _k.Icon(Glyph.ClipboardList, 36, _k.Accent).Center(), _k.Text(message, 13, _k.Muted, wrap: true).Center()).Margin(15, 60));
+            _list.Children.Add(Col(12, _k.Icon(Glyph.ClipboardList, 36, _k.Accent).Center(), _k.Text(message, 13, _k.Muted, wrap: true).Center()).Margin(15, _small ? 22 : 60));
             return;
         }
         AddRows(Math.Max(18, _active + 5));
@@ -242,48 +329,10 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         for (; _shown < Math.Min(end, _results.Length); _shown++)
         {
             var entry = _results[_shown];
-            var isCompact = _settings.IsCompactClipboard;
-            var icon = Thumbnail(entry, isCompact ? 30 : 42);
-            var title = entry.Text is null ? Of("图片", "Image") + "   " + entry.Dimensions : entry.Preview;
-            var description = entry.Kind switch
-            {
-                ClipKind.Image => "PNG",
-                ClipKind.Color => Pixels.Rgb(entry.Color),
-                _ => Of($"{entry.Text?.Length} 字符", $"{entry.Text?.Length} characters")
-            };
-            var line = _k.Text(title, 13.5, _k.Ink, FontWeight.Medium);
-            var body = isCompact ? Col(0, line) : Col(4, line, _k.Text($"{description}   ·   {entry.Time.LocalDateTime:t}", 11.5, _k.Muted));
-            var number = _shown < 9 ? _k.Keycap((OperatingSystem.IsMacOS() ? "⌘" : "Ctrl+") + (_shown + 1)) : new Border();
-            var select = _k.Surface(Columns("Auto,*,Auto", 11, icon, body, number), title, () => Pick(entry, _action), _shown == _active ? Tone.Accent : Tone.Plain)
-                .Named("HistoryRow." + _shown);
-            select.Padding = new Thickness(8, 6);
-            _rows.Add(select);
-            var copy = _k.Button(Glyph.Copy, null, Of("仅复制", "Copy only"), () => Pick(entry, ClipAction.Copy), height: 28, iconSize: 15);
-            var remove = _k.Button(Glyph.X, null, Of("移除这条记录", "Remove this entry"), () => _shelf.History.Forget(entry.Id), height: 28, iconSize: 15);
-            var star = StarButton(entry).Named("Star." + _shown);
-            _list.Children.Add(Columns("*,Auto,Auto,Auto", 0, select, star, copy, remove));
+            _list.Children.Add(_small ? QuickRow(entry, _shown) : DetailedRow(entry, _shown));
         }
         if (_shown < _results.Length)
             _list.Children.Add(_k.Button(Glyph.ChevronDown, Of("显示更多", "Show more"), Of("显示更多", "Show more"), () => AddRows(_shown + 18), Tone.Soft));
-    }
-
-    private Border Thumbnail(Clip entry, int size)
-    {
-        var thumbnail = new Border
-        {
-            Width = size + 8, Height = size, Background = _k.Raised, CornerRadius = new CornerRadius(7),
-            BorderThickness = new Thickness(1), BorderBrush = _k.Line, ClipToBounds = true
-        };
-        if (entry.Kind == ClipKind.Color) thumbnail.Background = Brush(entry.Color);
-        else if (entry.Thumbnail is { } bytes)
-        {
-            using var stream = new MemoryStream(bytes, false);
-            var bitmap = Bitmap.DecodeToWidth(stream, 108);
-            _thumbnails.Add(bitmap);
-            thumbnail.Child = new Image { Source = bitmap, Stretch = Stretch.UniformToFill };
-        }
-        else thumbnail.Child = _k.Icon(Glyph.AlignLeft, 18, _k.Muted);
-        return thumbnail;
     }
 
     public void HandleKey(object? sender, KeyEventArgs e)
@@ -298,6 +347,7 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
             else if (!string.IsNullOrEmpty(_query.Text)) _query.Text = "";
             else _cancel();
         }
+        else if (primary && e.Key == Key.E) ToggleLayout();
         else if (primary && e.Key == Key.F) { FocusQuery(); _query.SelectAll(); }
         else if (primary && idx is >= 0 and < 9 && idx < _results.Length) Pick(_results[idx], _action);
         else if (_results.Length == 0) return;
@@ -305,7 +355,8 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         else if (primary && e.Key == Key.S) Star(_results[_active]);
         else if (e.Key is Key.Up or Key.Down or Key.PageUp or Key.PageDown)
         {
-            Move(e.Key switch { Key.Up => -1, Key.Down => 1, Key.PageUp => -6, _ => 6 });
+            var step = _small ? _settings.ClipboardPopupRows - 1 : 7;
+            Move(e.Key switch { Key.Up => -1, Key.Down => 1, Key.PageUp => -step, _ => step });
         }
         else if (e.Key == Key.Enter)
         {
@@ -328,8 +379,6 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
     {
         _list.Children.Clear();
         _rows.Clear();
-        foreach (var bitmap in _thumbnails) bitmap.Dispose();
-        _thumbnails.Clear();
     }
 
     public void Dispose()
@@ -340,6 +389,8 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         _shelf.StatusChanged -= OnStatusChanged;
         ReleaseLook();
         ReleaseRows();
+        foreach (var bitmap in _thumbnails.Values) bitmap.Dispose();
+        _thumbnails.Clear();
         _results = [];
     }
 }

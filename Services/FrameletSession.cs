@@ -144,11 +144,12 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             if (_isStopping) return;
             if (name.EndsWith("Key", StringComparison.Ordinal) || name is nameof(Settings.IsHotkeysEnabled) or nameof(Settings.IsFallbackEnabled) or nameof(Settings.IsClipboardEnabled))
                 Keys.Schedule();
-            if (name.Contains("Clipboard", StringComparison.Ordinal) || name is nameof(Settings.CanRememberImages) or nameof(Settings.CanRememberText) or nameof(Settings.IsPrivateFilterEnabled))
+            if (name == nameof(Settings.ShouldDismissClipboard)) _picker?.SetDismissal(Settings.ShouldDismissClipboard);
+            if (name is nameof(Settings.IsClipboardEnabled) or nameof(Settings.ClipboardCount) or nameof(Settings.ClipboardMB) or
+                nameof(Settings.ClipboardMinutes) or nameof(Settings.CanRememberImages) or nameof(Settings.CanRememberText) or nameof(Settings.IsPrivateFilterEnabled))
             {
                 Clipboard.Configure();
                 if (!Settings.IsClipboardEnabled) _picker?.Close();
-                else if (name == nameof(Settings.ShouldDismissClipboard)) _picker?.SetDismissal(Settings.ShouldDismissClipboard);
             }
             if (name.Contains("History", StringComparison.Ordinal)) Recent.Configure();
             Notify();

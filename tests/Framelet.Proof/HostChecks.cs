@@ -42,6 +42,7 @@ internal static class HostChecks
         var data = persisted.RootElement;
         check(data.GetProperty("FutureOption").GetInt32() == 42 && data.GetProperty("PinOpacity").GetInt32() == 100 &&
             data.GetProperty("UndoLimit").GetInt32() == 4 && data.GetProperty("Theme").GetInt32() == 0 &&
+            data.GetProperty("IsLightweightClipboard").GetBoolean() && data.GetProperty("ShouldDismissClipboard").GetBoolean() &&
             !data.GetProperty("CanPersistHistory").GetBoolean(), "settings clamp invalid values, retain unknown fields and default to memory only");
     }
 
@@ -51,7 +52,7 @@ internal static class HostChecks
         var view = registry.CreateView(Id) as SettingsItemsControl;
         var groups = view?.ItemsSource?.OfType<SettingsGroupItem>().ToArray() ?? [];
         var items = groups.SelectMany(g => g.Children ?? []).ToArray();
-        check(groups.Length == 9 && items.Length >= 82, $"native settings expose {items.Length} controls across {groups.Length} groups");
+        check(groups.Length == 9 && items.Length >= 85, $"native settings expose {items.Length} controls across {groups.Length} groups");
         check(items.All(i => i.HeaderKey is DynamicLocaleKey { Key: string key } &&
             LocaleManager.TryGetString(key, LocaleName.ZhHans, out var zh) && !string.IsNullOrWhiteSpace(zh) &&
             LocaleManager.TryGetString(key, LocaleName.En, out var en) && !string.IsNullOrWhiteSpace(en)),

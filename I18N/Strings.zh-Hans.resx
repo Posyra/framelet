@@ -176,4 +176,8 @@
   <data name="Framelet_Motion_Full" xml:space="preserve"><value>流畅</value></data>
   <data name="Framelet_Motion_Reduced" xml:space="preserve"><value>轻柔</value></data>
   <data name="Framelet_Motion_Off" xml:space="preserve"><value>关闭</value></data>
+  <data name="Framelet_IsLightweightClipboard" xml:space="preserve"><value>默认使用轻量剪贴板浮窗</value></data>
+  <data name="Framelet_IsLightweightClipboard_Help" xml:space="preserve"><value>每条只占一行。关闭后使用详细列表与大预览。可用展开按钮或 Ctrl / ⌘ + E 临时切换。</value></data>
+  <data name="Framelet_ClipboardPopupWidth" xml:space="preserve"><value>轻量浮窗宽度（逻辑像素）</value></data>
+  <data name="Framelet_ClipboardPopupRows" xml:space="preserve"><value>轻量浮窗可见行数</value></data>
 </root>

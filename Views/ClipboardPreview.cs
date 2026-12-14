@@ -45,7 +45,9 @@ internal sealed partial class ClipboardBrowser
     {
         _showLook = !_showLook;
         UpdateLook();
+        UpdateFooter();
         if (!_showLook && _active < _rows.Count) _rows[_active].BringIntoView();
+        _k.Motion.Enter(_showLook ? _preview : _scroll, y: 0, x: _showLook ? 8 : -8, duration: 145);
         FocusQuery();
     }
 

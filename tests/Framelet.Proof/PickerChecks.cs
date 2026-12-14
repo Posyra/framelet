@@ -84,13 +84,18 @@ internal static class PickerChecks
                 KeyPress(picker, Key.Escape);
                 check(picker.IsVisible && !picker.Completion.IsCompleted, "choosing an IME candidate never pastes or dismisses clipboard history");
                 input.PreeditText = null;
-                check(Find<Button>(picker, "HistoryRow.0").Bounds.Width > 315 && surface.Bounds.Height > 550, "real chooser lays out search, filters and rows");
+                var row = Find<Button>(picker, "HistoryRow.0");
+                var results = Find<Panel>(picker, "HistoryResults");
+                check(settings.IsLightweightClipboard && row.Bounds.Width > 315 && row.Bounds.Height is >= 28 and <= 36 &&
+                    surface.Bounds.Height <= 380 && surface.Bounds.Width <= 380 && results.Bounds.Height >= 250,
+                    $"the default popup fits seven full rows in a small surface ({surface.Bounds.Size}, rows {results.Bounds.Height:0})");
                 KeyPress(picker, Key.Down);
                 await SettleAsync(host, picker);
                 KeyPress(picker, Key.S, KeyModifiers.Control);
                 await SettleAsync(host, picker);
                 check(shelf.History.IsStarred(picture), "a keyboard favorite keeps the selected image");
-                Renders.Save(surface, output, chinese ? "clipboard.zh-Hans" : "clipboard", 1.6);
+                await Task.Delay(185);
+                Renders.Save(surface, output, chinese ? "clipboard.zh-Hans" : "clipboard", 2);
                 KeyPress(picker, Key.F4);
                 await SettleAsync(host, picker);
                 var browser = picker.GetVisualDescendants().OfType<ClipboardBrowser>().Single();
@@ -98,7 +103,8 @@ internal static class PickerChecks
                 await SettleAsync(host, picker);
                 check(Find<Image>(picker, "LookPicture").Source is Avalonia.Media.Imaging.Bitmap { PixelSize.Width: 1280 },
                     "quick look upgrades the thumbnail to a bounded high-resolution image");
-                Renders.Save(surface, output, chinese ? "look.zh-Hans" : "look", 1.6);
+                await Task.Delay(170);
+                Renders.Save(surface, output, chinese ? "look.zh-Hans" : "look", 2);
                 KeyPress(picker, Key.Down);
                 await SettleAsync(host, picker);
                 check(Find<Border>(picker, "LookSwatch").IsEffectivelyVisible, "quick look follows arrow keys to a swatch");
@@ -122,6 +128,7 @@ internal static class PickerChecks
                 KeyPress(picker, Key.Enter);
                 var picked = await picker.Completion.WaitAsync(TimeSpan.FromSeconds(2));
                 check(picked?.Item.Id == picture.Id && picked.Action == (chinese ? ClipAction.Pin : ClipAction.Paste), "arrows and Enter return the selected image and requested action");
+                await LayoutsAsync(shelf, settings, host, output, chinese, picture, check);
                 var filtered = new ClipboardPicker(shelf, settings, ClipAction.Paste);
                 filtered.Show();
                 await SettleAsync(host, filtered);
@@ -160,6 +167,69 @@ internal static class PickerChecks
             "moving focus during clipboard verification cancels paste");
         target.HasFocus = true;
         check(await target.PasteAsync(() => true, Verified, default) && target.Sent == 1, "one explicit selection produces exactly one paste gesture");
+    }
+
+    private static async Task LayoutsAsync(ClipboardShelf shelf, FrameletSettings settings, IModTestContext host,
+        string output, bool chinese, Clip picture, Action<bool, string> check)
+    {
+        var popup = new ClipboardPicker(shelf, settings, ClipAction.Pin);
+        popup.Show();
+        await SettleAsync(host, popup);
+        var search = Find<TextBox>(popup, "SearchHistory");
+        var cached = Find<Image>(popup, "HistoryThumbnail").Source;
+        search.Text = picture.Width.ToString();
+        await SettleAsync(host, popup);
+        Click(popup, Find<Button>(popup, "HistoryLayout"));
+        await SettleAsync(host, popup);
+        check(ReferenceEquals(cached, Find<Image>(popup, "HistoryThumbnail").Source),
+            "filtering and switching layouts reuse the decoded thumbnail");
+        check(popup.ClientSize.Width >= 500 && popup.ClientSize.Height >= 540 && search.Text == picture.Width.ToString() &&
+            Find<Button>(popup, "HistoryRow.0").Bounds.Height >= 50 && settings.IsLightweightClipboard,
+            "expansion preserves search and leaves the next invocation small");
+        KeyPress(popup, Key.E, KeyModifiers.Control);
+        await SettleAsync(host, popup);
+        check(popup.ClientSize.Width == settings.ClipboardPopupWidth && search.Text == picture.Width.ToString(),
+            "the layout shortcut collapses the same results");
+        KeyPress(popup, Key.Enter);
+        check(await popup.Completion.WaitAsync(TimeSpan.FromSeconds(2)) is { Item.Id: var chosen, Action: ClipAction.Pin } && chosen == picture.Id,
+            "both layouts commit the same item and action");
+        var custom = new FrameletSettings { IsLightweightClipboard = false, Theme = settings.Theme };
+        var detailed = new ClipboardPicker(shelf, custom, ClipAction.Paste);
+        detailed.Show();
+        await SettleAsync(host, detailed);
+        await Task.Delay(175);
+        Renders.Save(Find<Border>(detailed, "ClipboardChooser"), output, chinese ? "detailed.zh-Hans" : "detailed", 1.4);
+        check(detailed.ClientSize.Width == 520 && Find<Button>(detailed, "HistoryRow.1").Bounds.Height >= 50,
+            "choosing detailed history in preferences opens the larger list directly");
+        detailed.Close();
+        custom.IsLightweightClipboard = true;
+        custom.IsCompactClipboard = true;
+        custom.ClipboardPopupRows = 1;
+        custom.ClipboardPopupWidth = 120;
+        var tiny = new ClipboardPicker(shelf, custom, ClipAction.Pin);
+        tiny.Show();
+        await SettleAsync(host, tiny);
+        await Task.Delay(170);
+        var area = Find<Panel>(tiny, "HistoryResults");
+        check(custom.ClipboardPopupRows == 4 && tiny.ClientSize.Width == 320 && area.Bounds.Height >= 122 &&
+            Find<Button>(tiny, "HistoryRow.3").Bounds.Height == 29, $"minimum popup supports four dense rows ({area.Bounds.Height:0})");
+        foreach (var name in new[] { "HistoryFilter.Color", "CloseHistory", "Starred", "Look", "PinMode", "ClearHistory" })
+        {
+            var button = Find<Button>(tiny, name);
+            var origin = button.TranslatePoint(default, tiny);
+            check(origin is { X: >= 0 } && origin.Value.X + button.Bounds.Width <= tiny.Bounds.Width && button.Bounds.Width > 20,
+                $"{name} is reachable at minimum popup width");
+        }
+        Renders.Save(Find<Border>(tiny, "ClipboardChooser"), output, chinese ? "tiny.zh-Hans" : "tiny", 2);
+        var first = Find<Button>(tiny, "HistoryRow.0");
+        var copy = Find<Button>(tiny, "CopyHistory.0");
+        var location = first.TranslatePoint(new Point(30, 15), tiny) ?? throw new InvalidOperationException();
+        tiny.MouseMove(location);
+        await Task.Delay(120);
+        check(copy.Parent is StackPanel { IsHitTestVisible: true }, "hover reveals per-item actions without starting a paste");
+        Click(tiny, copy);
+        check(await tiny.Completion.WaitAsync(TimeSpan.FromSeconds(2)) is { Action: ClipAction.Copy },
+            "the inline copy command overrides pin mode without activating the item underneath");
     }
 
     private static async Task DismissalAsync(Window owner, ClipboardShelf shelf, FrameletSettings settings,

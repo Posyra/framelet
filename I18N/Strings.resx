@@ -176,4 +176,8 @@
   <data name="Framelet_Motion_Full" xml:space="preserve"><value>Full</value></data>
   <data name="Framelet_Motion_Reduced" xml:space="preserve"><value>Fades only</value></data>
   <data name="Framelet_Motion_Off" xml:space="preserve"><value>Off</value></data>
+  <data name="Framelet_IsLightweightClipboard" xml:space="preserve"><value>Open history as a small popup</value></data>
+  <data name="Framelet_IsLightweightClipboard_Help" xml:space="preserve"><value>Show one line per item. Turn off for details and larger previews. Switch temporarily with the expand button or Ctrl/⌘+E.</value></data>
+  <data name="Framelet_ClipboardPopupWidth" xml:space="preserve"><value>Small popup width (logical pixels)</value></data>
+  <data name="Framelet_ClipboardPopupRows" xml:space="preserve"><value>Visible rows in small popup</value></data>
 </root>
