@@ -3,6 +3,7 @@ using Everywhere.AI;
 using Everywhere.Chat;
 using Everywhere.Configuration;
 using Everywhere.Modding.Testing;
+using Everywhere.Harness;
 using Everywhere.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Posyra.Framelet.Core;
@@ -119,15 +120,25 @@ internal static class HandoffChecks
         using var reduced = Pixels.Decode(AskEverywhere.Prepare(clip, 512));
         check(reduced.Width == 512 && reduced.Height == 341, "chat size limit preserves image aspect ratio");
         var selected = hostSettings.Model.SelectedCustomAssistant;
-        var fake = new CustomAssistant { Name = "Framelet offline test" };
+        var fake = new CustomAssistant { Name = "Framelet offline test",
+            Configuration = new AdvancedAssistantConfiguration { InputModalities = Modalities.Text | Modalities.Image, ModelId = "fixture" } };
         hostSettings.Model.CustomAssistants.Add(fake);
         hostSettings.Model.SelectedCustomAssistant = fake;
         try
         {
             await ask.HandOffAsync(clip, new("Read only this selection", ChatTarget.Current, false, fake.Id), default);
-            check(recorder.Calls == 1 && recorder.Last is { Content: "Read only this selection", Attachments.Count: 1 } &&
+            await ask.DrainAsync();
+            check(recorder.Calls == 1 && recorder.Prompt == "Read only this selection" && recorder.Png?.SequenceEqual(clip.Png!) == true &&
                 draft.Text == "Explain the route" && draft.AttachmentsSource.Count == 1 && ReferenceEquals(recorder.Assistant, fake),
                 "direct handoff submits one standalone message to the selected assistant and leaves other draft contents untouched");
+            var approved = ask.Vision;
+            fake.Configuration.ModelId = "different-fixture";
+            try { await ask.HandOffAsync(clip, new("model changed", ChatTarget.Current, false, fake.Id, approved), default); check(false, "changed model"); }
+            catch (UserNotice) { check(recorder.Calls == 1, "changing the model behind an open preview requires another review"); }
+            fake.Configuration.InputModalities = Modalities.Text;
+            try { await ask.HandOffAsync(clip, new("no images", ChatTarget.Current, false, fake.Id), default); check(false, "text only"); }
+            catch (UserNotice) { check(recorder.Calls == 1, "a text-only assistant cannot receive a misleading file-only prompt"); }
+            fake.Configuration.InputModalities = Modalities.Text | Modalities.Image;
             settings.CanSend = false;
             try { await ask.HandOffAsync(clip, new("not allowed", ChatTarget.New, false, fake.Id), default); check(false, "draft-only mode"); }
             catch (UserNotice) { check(recorder.Calls == 1, "draft-only mode prevents direct submission"); }
@@ -142,16 +153,19 @@ internal static class HandoffChecks
     public class LocalAdmission : DispatchProxy
     {
         public int Calls { get; private set; }
-        public UserChatMessage? Last { get; private set; }
+        public string? Prompt { get; private set; }
+        public byte[]? Png { get; private set; }
         public Assistant? Assistant { get; private set; }
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
-            if (method?.Name != nameof(IChatService.SendMessageAsync) || args is not [ChatContext, UserChatMessage message, Assistant assistant])
+            if (method?.Name != nameof(IChatService.AnalyzeImagesAsync) || args is not [ChatContext, Assistant assistant,
+                    IReadOnlyList<ChatImageInput> images, string prompt, CancellationToken])
                 throw new InvalidOperationException("Unexpected chat call.");
             Calls++;
-            Last = message;
+            Prompt = prompt;
+            Png = images.Single().Image.Bytes;
             Assistant = assistant;
-            return Task.FromResult(true);
+            return Task.FromResult("Image received");
         }
     }
 }

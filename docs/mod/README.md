@@ -5,7 +5,7 @@ An independent EveryWhere mod by [Posyra](https://github.com/Posyra). Open Frame
 ## From capture to answer
 
 - **F1** freezes the display under the pointer. Drag to select an area. Press **C** to copy a color. Add arrows, numbered steps or labels and cover sensitive details. Press **Enter** to copy or **Esc** to step back or cancel.
-- **F2** selects an area to ask EveryWhere about. In the editor, F2 uses the current selection. Inspect the preview and choose an explanation, text extraction, translation, table or your own prompt. Send it or start a new draft. Recognition and translation use your assistant’s vision model.
+- **F2** selects an area to ask EveryWhere about. In the editor, F2 uses the current selection. Inspect the preview and choose an explanation, text extraction, translation, table or your own prompt. Send it or start a new draft. Direct sending uses the image and this question without including prior chat messages. Select a vision model or assign an Image Understanding assistant.
 - **F3** pins the current clipboard image, text or color. In the editor, it pins the selection. Scroll to zoom, right-click for more actions or double-click for a thumbnail. Restore a click-through pin from the Pins tab.
 
 ## Clipboard history

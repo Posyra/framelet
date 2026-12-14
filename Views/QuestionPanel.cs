@@ -13,7 +13,7 @@ using Glyph = Tabler.Avalonia.TablerIconKind;
 
 namespace Posyra.Framelet.Views;
 
-internal sealed record AssistantLabel(Guid? Id, string Name);
+internal sealed record AssistantLabel(Guid? Id, string Name, VisionTarget? Vision = null);
 
 /// <summary>The preview is made from the exact flattened clip passed to the host.</summary>
 internal sealed class QuestionPanel : Border, IDisposable
@@ -48,7 +48,7 @@ internal sealed class QuestionPanel : Border, IDisposable
         _target = kit.Button(null, Prompts.Target(_destination), Of("切换对话目标", "Switch chat destination"), CycleTarget, Tone.Accent, 28).Named("Target");
         _send = kit.Button(Glyph.Send, Of("发送", "Send"), Of("发送至当前助手  ⌘ / Ctrl + Enter", "Send to the selected assistant  ⌘ / Ctrl + Enter"),
             () => Submit(false), Tone.Solid, 38).Named("Send");
-        _send.IsVisible = settings.CanSend && assistant.Id is not null;
+        _send.IsVisible = settings.CanSend && assistant.Id is not null && assistant.Vision?.IsImageEnabled != false;
         var draft = kit.Button(Glyph.MessageCirclePlus, Of("放入草稿", "Create draft"), Of("只放入聊天，不发送", "Review in chat without sending"),
             () => Submit(true), _send.IsVisible ? Tone.Soft : Tone.Solid, 38).Named("Draft");
         _question.TextChanged += (_, _) => _send.IsEnabled = !string.IsNullOrWhiteSpace(_question.Text);
@@ -87,8 +87,10 @@ internal sealed class QuestionPanel : Border, IDisposable
             ToolTip.SetTip(extra, _extra);
             input.Children.Add(extra);
         }
-        var notice = kit.Text(Of("仅将已裁剪、已标注的图交给聊天。发送后，当前模型服务商可能会收到图片。",
-            "Chat gets just this marked crop. Sending may share it with your configured model provider."), 11.5, kit.Muted, wrap: true);
+        var notice = kit.Text(assistant.Vision?.IsImageEnabled == false ? Of("当前助手未启用图片输入。请配置图像理解助手，或先放入草稿。",
+            "Image input is off. Configure Image Understanding or create a draft.") :
+            Of("发送时仅将标注后的选区和问题交给图像模型，不附带聊天历史。",
+                "Send shares the marked crop and question with your vision model. Chat history stays out of this request."), 11.5, kit.Muted, wrap: true);
         var actions = _send.IsVisible ? Columns("*,*", 8, draft, _send) : Columns("*", 0, draft);
         var content = Col(13, heading, imageLine, kit.Divider(), input, notice, actions);
         Child = kit.Card(Scroll(content), 17, 17, shadow: true);
@@ -126,7 +128,7 @@ internal sealed class QuestionPanel : Border, IDisposable
         var text = _question.Text?.Trim() ?? "";
         if (!draft && (text.Length == 0 || !_settings.CanSend || _assistant.Id is null)) return;
         if (_extra.Length != 0) text = (text + "\n\n" + _extra).Trim();
-        _submit(new Question(text, _destination, draft, _assistant.Id));
+        _submit(new Question(text, _destination, draft, _assistant.Id, _assistant.Vision));
     }
 
     public void Dispose() => _thumbnail?.Dispose();

@@ -4,6 +4,7 @@ using Everywhere.AI;
 using Everywhere.Chat;
 using Everywhere.Configuration;
 using Everywhere.I18N;
+using Everywhere.Harness;
 using Everywhere.Messages;
 using Everywhere.Storage;
 using Posyra.Framelet.Core;
@@ -11,7 +12,12 @@ using static Posyra.Framelet.Core.Tr;
 
 namespace Posyra.Framelet.Services;
 
-internal sealed record Question(string Text, ChatTarget Target, bool IsDraft, Guid? AssistantId);
+internal sealed record VisionTarget(Assistant Assistant, string? ModelId, string? Endpoint)
+{
+    public bool IsImageEnabled => Assistant.Configuration.InputModalities.HasFlag(Modalities.Image);
+    public string Name => (Assistant as CustomAssistant)?.Name ?? Assistant.Configuration.Name ?? ModelId ?? Of("图像理解助手", "Image assistant");
+}
+internal sealed record Question(string Text, ChatTarget Target, bool IsDraft, Guid? AssistantId, VisionTarget? Vision = null);
 internal sealed class UserNotice(string text) : Exception(text);
 
 internal static class Prompts
@@ -63,10 +69,30 @@ internal static class Prompts
         .Replace("{height}", h.ToString()).Replace("{language}", language);
 }
 
-/// <summary>Publishes one flattened PNG through the same blob store and admission service as the native composer.</summary>
-internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chats, IChatService chatService, Settings hostSettings, FrameletSettings settings)
+/// <summary>Drafts use the native composer. Direct questions use the host's image-input API, never a file reference alone.</summary>
+internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chats, IChatService chatService, Settings hostSettings,
+    FrameletSettings settings, AssistantSpecializationResolver? resolver = null, CancellationToken lifetime = default)
 {
+    private readonly List<Task> _requests = [];
     public CustomAssistant? Selected => hostSettings.Model.SelectedCustomAssistant;
+
+    public VisionTarget? Vision
+    {
+        get
+        {
+            var selected = Selected;
+            if (selected is null) return null;
+            Assistant assistant = selected;
+            if (!selected.Configuration.InputModalities.HasFlag(Modalities.Image) && resolver is not null)
+            {
+                var explicitChoice = resolver.ResolveDetailed(hostSettings.SystemAssistant.ImageUnderstandingAssistant, selected);
+                if (explicitChoice.IsExplicitlyConfigured) assistant = explicitChoice.Assistant;
+            }
+            return new(assistant, assistant.Configuration.ModelId, assistant.Configuration.Endpoint);
+        }
+    }
+
+    public Task DrainAsync() => Task.WhenAll(_requests.ToArray());
 
     public static byte[] Prepare(Clip image, int limit)
     {
@@ -88,18 +114,23 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
         if (!question.IsDraft && (text.Length == 0 || !settings.CanSend))
             throw new UserNotice(Of("请填写问题或放入草稿。", "Enter a question or create a draft."));
         if (text.Length > 100_000) throw new UserNotice(Of("问题太长。", "The question is too long."));
-        var assistant = Selected;
-        if (!question.IsDraft && (assistant is null || assistant.Id != question.AssistantId))
+        var vision = question.IsDraft ? null : Vision;
+        if (!question.IsDraft && (vision is null || Selected?.Id != question.AssistantId ||
+                                  question.Vision is not null && question.Vision != vision))
             throw new UserNotice(Of("当前助手已变化或不可用，请重新选择或放入草稿。", "The assistant changed or is unavailable. Review your choice or create a draft."));
+        if (vision is { IsImageEnabled: false })
+            throw new UserNotice(Of("请在 EveryWhere 选择支持图像的助手，或指定图像理解助手。", "Select a vision-capable assistant or configure Image Understanding in EveryWhere."));
         var limit = settings.AiMaxSide;
         var captured = chats.CaptureNavigationSnapshot();
         VerifyDestination(captured, question);
         var png = await Task.Run(() => Prepare(image, limit), token);
         using var stream = new MemoryStream(png, false);
         var blob = await blobs.StorageBlobAsync(stream, "image/png", cancellationToken: token);
+        var prepared = question.IsDraft ? null : await Task.Run(() => ChatImage.Read(blob.LocalPath), token);
         token.ThrowIfCancellationRequested();
+        lifetime.ThrowIfCancellationRequested();
         VerifyDestination(captured, question);
-        if (!question.IsDraft && (!settings.CanSend || !ReferenceEquals(assistant, Selected)))
+        if (!question.IsDraft && (!settings.CanSend || Selected?.Id != question.AssistantId || Vision != vision || vision?.IsImageEnabled != true))
             throw new UserNotice(Of("发送设置已更改，请重新确认。", "Send settings changed. Review your choice."));
         var attachment = new FileAttachment(new DirectLocaleKey(Title), blob.LocalPath, blob.Sha256, blob.MimeType);
         var destination = question.Target == ChatTarget.Current ? captured.Context : chats.CreateChat(question.Target == ChatTarget.Temporary);
@@ -111,11 +142,72 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
         }
         else
         {
-            // Submit a standalone message. No other draft's text, strategy, files or attachments can be included.
-            var accepted = await chatService.SendMessageAsync(destination, new UserChatMessage(text, [attachment]), assistant);
-            if (!accepted) throw new UserNotice(Of("聊天未接收图片，已保留编辑内容。", "Chat declined this image. Your edits are intact."));
+            // FileAttachment in a normal chat turn is projected as a path and requires a tool call.
+            // This explicit single-image request carries the actual pixels, even with tools disabled.
+            await BeginVisionAsync(destination, new UserChatMessage(text, [attachment]), prepared!, vision!, token);
         }
         if (ReferenceEquals(chats.Current, destination)) WeakReferenceMessenger.Default.Send(new CloakChatWindowMessage(false));
+    }
+
+    private async Task BeginVisionAsync(ChatContext destination, UserChatMessage message, ChatImage image,
+        VisionTarget vision, CancellationToken editor)
+    {
+        var admitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = destination.ExecuteAsync(async token =>
+        {
+            var reply = new AssistantChatMessage { IsBusy = true };
+            await destination.DispatchAsync(() =>
+            {
+                editor.ThrowIfCancellationRequested();
+                token.ThrowIfCancellationRequested();
+                var data = destination.Data;
+                var shouldName = !data.HasHistory && string.IsNullOrWhiteSpace(data.Metadata.Topic);
+                var node = data.StartTurn(message);
+                if (shouldName) data.Metadata.Rename(Title);
+                data.Append(node, reply);
+            });
+            admitted.TrySetResult();
+            // Closing the capture editor must not cancel an admitted chat turn. The host's
+            // Stop button and mod deactivation both cancel the foreground operation.
+            string? answer = null;
+            var canceled = false;
+            var failed = false;
+            try
+            {
+                answer = await chatService.AnalyzeImagesAsync(destination, vision.Assistant,
+                    [new ChatImageInput("Framelet.png", image)], message.Content, token);
+                token.ThrowIfCancellationRequested();
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { canceled = true; }
+            catch (Exception e) when (e is not OutOfMemoryException) { failed = true; }
+            finally
+            {
+                await destination.DispatchAsync(() =>
+                {
+                    reply.IsCanceled = canceled || token.IsCancellationRequested;
+                    if (!reply.IsCanceled)
+                    {
+                        if (failed || string.IsNullOrWhiteSpace(answer))
+                            reply.ErrorMessageKey = new DirectLocaleKey(Of("图像理解未返回结果。请检查助手的图像能力、连接和配额。",
+                                "Image analysis returned no answer. Check vision support, connectivity and your provider quota."));
+                        else reply.AddSpan(new AssistantChatMessageTextSpan(answer));
+                    }
+                    reply.FinishedAt = DateTimeOffset.Now;
+                    reply.IsBusy = false;
+                });
+            }
+        }, lifetime);
+        _requests.RemoveAll(r => r.IsCompleted);
+        _requests.Add(ObserveAsync(request));
+        // An admission failure must propagate to the still-open editor.
+        if (await Task.WhenAny(admitted.Task, request) == request) await request;
+        await admitted.Task;
+    }
+
+    private static async Task ObserveAsync(Task request)
+    {
+        try { await request.ConfigureAwait(false); }
+        catch (Exception error) when (error is not OutOfMemoryException) { /* A chat can be closed during teardown. */ }
     }
 
     private void VerifyDestination(ChatNavigationSnapshot captured, Question question)

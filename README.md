@@ -62,9 +62,9 @@ Filter history by type, or search as you type. Press `F4` to [preview an image, 
 
 ### Ask EveryWhere
 
-Configure a vision-capable assistant in EveryWhere. Ask for an explanation, text extraction, translation, a table, troubleshooting, a summary or your own prompt. Set the target language, extra instructions, longest image edge and default recipe. Custom prompts understand `{language}`, `{width}` and `{height}`. Recognition and translation use the selected model. Its provider’s billing and data policies apply.
+Configure a vision-capable assistant in EveryWhere. For text-only chat models, explicitly assign a vision-capable assistant to Image Understanding under System Assistants. The preview names the assistant that will receive the image. Ask for an explanation, text extraction, translation, a table, troubleshooting, a summary or your own prompt. Set the target language, extra instructions, longest image edge and default recipe. Custom prompts understand `{language}`, `{width}` and `{height}`. Recognition and translation use the selected model. Its provider’s billing and data policies apply.
 
-Start in a temporary chat by default, or choose a new or current conversation. Opening the preview sends nothing. Prepare a draft for further editing, or disable direct sending entirely. Copy, pin, export and preview share the same cropped, annotated image. The assistant can receive a smaller copy.
+**Send** uses EveryWhere’s image analysis service to supply the actual pixels and this question without requiring a file tool or including other chat messages. Stop the request in chat. The answer appears in the chosen conversation. Start in a temporary chat by default, or choose a new or current conversation. Opening the preview sends nothing. Prepare a draft for further editing, or disable direct sending entirely. Copy, pin, export and preview share the same cropped, annotated image. The assistant can receive a smaller copy.
 
 ## Permissions and privacy
 

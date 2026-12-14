@@ -67,7 +67,8 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         _native = services.GetRequiredService<INativeHelper>();
         _capture = new(services.GetRequiredService<ChatVisualService>(), services.GetRequiredService<IScreenSelectionService>());
         _ask = new(services.GetRequiredService<IBlobStorage>(), services.GetRequiredService<IChatContextManager>(),
-            services.GetRequiredService<IChatService>(), services.GetRequiredService<Settings>(), settings);
+            services.GetRequiredService<IChatService>(), services.GetRequiredService<Settings>(), settings,
+            services.GetService<Everywhere.AI.AssistantSpecializationResolver>(), _lifetime.Token);
         _isIsolated = services.GetService<ModDevHostRuntimeOptions>() is { IsDevHost: true } or { IsHeadless: true } ||
             Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime;
         var clipboard = services.GetService<IClipboard>() ?? services.GetRequiredService<ChatWindow>().Clipboard
@@ -125,7 +126,8 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     public AssistantLabel Assistant()
     {
         var current = _ask.Selected;
-        return new(current?.Id, string.IsNullOrWhiteSpace(current?.Name) ? Of("当前助手", "Current assistant") : current.Name);
+        var vision = _ask.Vision;
+        return new(current?.Id, vision?.Name ?? Of("当前助手", "Current assistant"), vision);
     }
 
     private void Expire(object? sender, EventArgs args)
@@ -402,6 +404,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         var release = Keys.DisposeAsync();
         Board.Dispose();
         await Task.WhenAll(_jobs.ToArray());
+        await _ask.DrainAsync();
         await release;
         await Clipboard.DisposeAsync();
         _x11Clipboard?.Dispose();

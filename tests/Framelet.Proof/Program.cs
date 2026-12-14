@@ -35,6 +35,7 @@ try
     await ModTestHost.RunAsync(async host =>
     {
         Check(Dispatcher.UIThread.CheckAccess(), "isolated EveryWhere UI thread");
+        if (args.Contains("--vision")) { await VisionChecks.RunAsync(host, Check); return; }
         PixelChecks.Run(Check);
         StitchChecks.Run(Check);
         ShortcutChecks.Run(Check);
@@ -46,6 +47,7 @@ try
         await PinChecks.RunAsync(host, output, Check);
         await ScrollChecks.RunAsync(host, Check);
         await HandoffChecks.RunAsync(host, Check);
+        await VisionChecks.RunAsync(host, Check);
         await HubChecks.RunAsync(host, output, Check);
         await host.DrainUIAsync();
         if (args.Contains("--integration")) await HostChecks.RunAsync(host, zip, output, Check);
@@ -53,6 +55,7 @@ try
     {
         ShouldAutoLoadStagedMods = false, IsOnlyDevMods = true,
         ConfigureServices = services => services.AddSingleton<Everywhere.Interop.IScreenSelectionService, FixturePicker>()
+            .AddSingleton<Everywhere.Harness.IModelSessionFactory, OfflineVision>()
     });
     if (args.Contains("--bundle")) await BundleChecks.RunAsync(zip, Check);
 }
