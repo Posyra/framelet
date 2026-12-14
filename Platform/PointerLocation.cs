@@ -3,7 +3,7 @@ using Avalonia;
 
 namespace Posyra.Framelet.Platform;
 
-/// <summary>Sample one desktop coordinate at invocation. No monitoring or input hook is needed.</summary>
+/// <summary>Read a desktop point on demand without installing an input hook.</summary>
 internal static class PointerLocation
 {
     public static PixelPoint? Read()
@@ -38,11 +38,16 @@ internal static class PointerLocation
         return null;
     }
 
+    // Combined session, left / right / other button down. No keyboard events or event data.
+    public static uint MacPressCount() => unchecked(CGEventSourceCounterForEventType(0, 1) +
+        CGEventSourceCounterForEventType(0, 3) + CGEventSourceCounterForEventType(0, 25));
+
     private const string Graphics = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
     private const string X11 = "libX11.so.6";
     [StructLayout(LayoutKind.Sequential)] private readonly record struct Position(int X, int Y);
     [StructLayout(LayoutKind.Sequential)] private readonly record struct DesktopPoint(double X, double Y);
     [DllImport("user32")] private static extern bool GetCursorPos(out Position position);
+    [DllImport(Graphics)] private static extern uint CGEventSourceCounterForEventType(int state, uint eventType);
     [DllImport(Graphics)] private static extern nint CGEventCreate(nint source);
     [DllImport(Graphics)] private static extern DesktopPoint CGEventGetLocation(nint ev);
     [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")] private static extern void CFRelease(nint obj);

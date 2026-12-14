@@ -335,6 +335,10 @@ public sealed partial class FrameletSettings : ObservableObject
     [SettingsItem(Group = LocaleKey.Framelet_Group_Clipboard)]
     public FloatingPosition ClipboardPosition { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : FloatingPosition.Pointer); } = FloatingPosition.Pointer;
 
+    [DynamicLocaleKey(LocaleKey.Framelet_ShouldDismissClipboard, LocaleKey.Framelet_ShouldDismissClipboard_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Clipboard)]
+    public bool ShouldDismissClipboard { get; set => SetProperty(ref field, value); } = true;
+
     [DynamicLocaleKey(LocaleKey.Framelet_IsCompactClipboard)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Clipboard)]
     public bool IsCompactClipboard { get; set => SetProperty(ref field, value); } = false;

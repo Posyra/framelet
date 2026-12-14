@@ -162,4 +162,6 @@
   <data name="Framelet_Backdrop_Paper" xml:space="preserve"><value>Paper</value></data>
   <data name="Framelet_Backdrop_Transparent" xml:space="preserve"><value>Transparent</value></data>
   <data name="Framelet_Backdrop_Solid" xml:space="preserve"><value>Solid</value></data>
+  <data name="Framelet_ShouldDismissClipboard" xml:space="preserve"><value>Close history when clicking outside</value></data>
+  <data name="Framelet_ShouldDismissClipboard_Help" xml:space="preserve"><value>Dismiss when focus moves to another window. This never selects, copies or pastes an item.</value></data>
 </root>

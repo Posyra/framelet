@@ -26,9 +26,15 @@ internal sealed class ClipboardPicker : Window
     private readonly TaskCompletionSource<ClipChoice?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly ClipboardBrowser _browser;
     private ClipChoice? _choice;
+    private PopupDismissal? _dismissal;
+    private readonly Func<uint>? _presses;
+    private readonly Func<PixelPoint?>? _pointer;
 
-    public ClipboardPicker(ClipboardShelf shelf, FrameletSettings settings, ClipAction action, PixelPoint? pointer = null)
+    public ClipboardPicker(ClipboardShelf shelf, FrameletSettings settings, ClipAction action, PixelPoint? pointer = null,
+        Func<uint>? presses = null, Func<PixelPoint?>? currentPointer = null)
     {
+        _presses = presses;
+        _pointer = currentPointer;
         var kit = Kit.For(settings);
         Title = Of("帧贴 · 剪贴板历史", "Framelet · Clipboard history");
         Width = 530;
@@ -50,13 +56,23 @@ internal sealed class ClipboardPicker : Window
         Content = kit.Card(_browser, 18, 15).Named("ClipboardChooser");
         _browser.Heading.PointerPressed += (_, e) => { if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginMoveDrag(e); };
         AddHandler(KeyDownEvent, _browser.HandleKey, RoutingStrategies.Tunnel);
-        Opened += (_, _) => _browser.FocusQuery();
-        Deactivated += (_, _) => { if (IsVisible) Close(); };
+        Opened += (_, _) =>
+        {
+            _browser.FocusQuery();
+            SetDismissal(settings.ShouldDismissClipboard);
+        };
         Closed += (_, _) =>
         {
+            SetDismissal(false);
             _browser.Dispose();
             _ = CompleteAsync();
         };
+    }
+
+    public void SetDismissal(bool enabled)
+    {
+        if (enabled && IsVisible) _dismissal ??= new PopupDismissal(this, () => _browser.HasComposition, _presses, _pointer);
+        else { _dismissal?.Dispose(); _dismissal = null; }
     }
 
     private async Task CompleteAsync()
@@ -83,6 +99,7 @@ internal sealed class ClipboardPicker : Window
 internal sealed partial class ClipboardBrowser : Border, IDisposable
 {
     public Control Heading { get; }
+    public bool HasComposition => IsComposing(_query);
 
     private readonly Kit _k;
     private readonly ClipboardShelf _shelf;

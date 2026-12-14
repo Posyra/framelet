@@ -72,6 +72,7 @@ internal static class PickerChecks
                     Clip.Plain("summer-railway / references / coast"), Clip.Plain("#E9DCC1")
                 };
                 for (var i = entries.Length - 1; i >= 0; i--) shelf.History.Remember(entries[i] with { Time = originalTime.AddMinutes(-i * 4) });
+                if (!chinese) await DismissalAsync(owner, shelf, settings, host, check);
                 var picker = new ClipboardPicker(shelf, settings, chinese ? ClipAction.Pin : ClipAction.Paste);
                 picker.Show();
                 await SettleAsync(host, picker);
@@ -159,6 +160,59 @@ internal static class PickerChecks
             "moving focus during clipboard verification cancels paste");
         target.HasFocus = true;
         check(await target.PasteAsync(() => true, Verified, default) && target.Sent == 1, "one explicit selection produces exactly one paste gesture");
+    }
+
+    private static async Task DismissalAsync(Window owner, ClipboardShelf shelf, FrameletSettings settings,
+        IModTestContext host, Action<bool, string> check)
+    {
+        uint down = 0;
+        var reads = 0;
+        PixelPoint? pointer = null;
+        ClipboardPicker Open()
+        {
+            var popup = new ClipboardPicker(shelf, settings, ClipAction.Paste, presses: () => { reads++; return down; }, currentPointer: () => pointer);
+            popup.Show();
+            return popup;
+        }
+        var first = Open();
+        await SettleAsync(host, first);
+        pointer = first.PointToScreen(new Point(28, 70));
+        down++;
+        await Task.Delay(125);
+        check(settings.ShouldDismissClipboard && first.IsVisible, "a click inside the floating history leaves it open");
+        first.Position += new PixelPoint(80, 30);
+        pointer = first.PointToScreen(new Point(first.ClientSize.Width - 15, 105));
+        down++;
+        await Task.Delay(125);
+        check(first.IsVisible, "dismissal uses current coordinates after a move");
+        var input = Find<TextBox>(first, "SearchHistory").GetVisualDescendants().OfType<TextPresenter>().First();
+        input.PreeditText = "wen";
+        pointer = first.PointToScreen(new Point(-12, 82));
+        down++;
+        await Task.Delay(125);
+        check(first.IsVisible, "a non-activating IME click during composition does not cancel the picker");
+        input.PreeditText = null;
+        down++;
+        check(await first.Completion.WaitAsync(TimeSpan.FromSeconds(2)) is null, "an outside press dismisses without selecting or pasting");
+        var closed = reads;
+        await Task.Delay(125);
+        check(reads == closed, "mouse counters retire immediately after dismissal");
+        settings.ShouldDismissClipboard = false;
+        var persistent = Open();
+        await SettleAsync(host, persistent);
+        down++;
+        owner.MouseDown(new Point(6, 10), MouseButton.Left);
+        owner.MouseUp(new Point(6, 10), MouseButton.Left);
+        await Task.Delay(125);
+        check(persistent.IsVisible && reads == closed, "disabling outside dismissal does not monitor presses or close on other windows");
+        settings.ShouldDismissClipboard = true;
+        persistent.SetDismissal(true);
+        var outsideClicks = 0;
+        owner.AddHandler(InputElement.PointerPressedEvent, (_, _) => outsideClicks++, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        owner.MouseDown(new Point(6, 10), MouseButton.Left);
+        owner.MouseUp(new Point(6, 10), MouseButton.Left);
+        check(await persistent.Completion.WaitAsync(TimeSpan.FromSeconds(2)) is null && outsideClicks == 1,
+            "outside clicks still reach their intended window after the preference changes");
     }
 
     private sealed class Focus : PasteTarget

@@ -148,6 +148,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             {
                 Clipboard.Configure();
                 if (!Settings.IsClipboardEnabled) _picker?.Close();
+                else if (name == nameof(Settings.ShouldDismissClipboard)) _picker?.SetDismissal(Settings.ShouldDismissClipboard);
             }
             if (name.Contains("History", StringComparison.Ordinal)) Recent.Configure();
             Notify();
@@ -244,7 +245,8 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             using var target = !fromMain && !_isIsolated && Settings.ShouldPaste ? PasteTarget.Capture() : null;
             if (!_isIsolated) await Clipboard.RefreshAsync();
             token.ThrowIfCancellationRequested();
-            _picker = new ClipboardPicker(Clipboard, Settings, mode, pointer);
+            _picker = new ClipboardPicker(Clipboard, Settings, mode, pointer,
+                !_isIsolated && OperatingSystem.IsMacOS() ? PointerLocation.MacPressCount : null, Pointer);
             _picker.Show();
             _windows.BringToForeground(_picker);
             var choice = await _picker.Completion;

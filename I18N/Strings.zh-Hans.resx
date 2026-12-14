@@ -162,4 +162,6 @@
   <data name="Framelet_Backdrop_Paper" xml:space="preserve"><value>暖纸</value></data>
   <data name="Framelet_Backdrop_Transparent" xml:space="preserve"><value>透明</value></data>
   <data name="Framelet_Backdrop_Solid" xml:space="preserve"><value>纯色</value></data>
+  <data name="Framelet_ShouldDismissClipboard" xml:space="preserve"><value>点击外部区域关闭剪贴板浮窗</value></data>
+  <data name="Framelet_ShouldDismissClipboard_Help" xml:space="preserve"><value>点击其他窗口或切换应用时关闭，不选择、复制或粘贴任何内容。</value></data>
 </root>
