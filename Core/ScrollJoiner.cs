@@ -95,7 +95,7 @@ internal sealed class ScrollJoiner : IDisposable
         // A later frame may reveal wider lines, an inline image or an additional column.
         // Never paint over an area already observed to contain real moving content.
         field = before.Field.Include(field);
-        var sides = !_fillSides ? default : field == before.Field ? before.Sides : ScrollSides.Detect(_original, field, token);
+        var sides = !_fillSides ? default : field == before.Field ? before.Sides : ScrollSides.Detect(_original, field, Math.Abs(match.Shift), token);
         var direction = Math.Sign(match.Shift);
         var advance = Math.Abs(match.Shift);
         var nextCut = direction > 0 ? match.Seam : h - match.Seam;

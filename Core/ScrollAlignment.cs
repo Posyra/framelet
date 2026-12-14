@@ -95,7 +95,22 @@ internal static class ScrollAlignment
             }
             else if (entry.Score > alternate.Score && Math.Abs(shift - best.Shift) > 1) alternate = entry;
         }
-        if (best.Score < 4 || best.Good < best.Tested * .53 || alternate.Score > best.Score * .93) return null;
+        var ambiguous = best.Score < 4 || best.Good < best.Tested * .53 || alternate.Score > best.Score * .93;
+        if (ambiguous || alternate.Score > best.Score * .54)
+        {
+            // A full-line displacement may lose the first vote to an alias. Search
+            // beyond the shortlist, then still demand broad agreement from the page.
+            var shift = ScrollLandmarks.Resolve(a, b, width, height, stride, field, radius, token);
+            if (shift != 0)
+            {
+                var unique = Verify(a, b, width, height, stride, field, shift, horizontalDetail < 4, token);
+                if (unique.Good >= 4 && unique.Good >= unique.Tested * .66 && unique.Score >= 4 &&
+                    unique.End - unique.Start >= Math.Max(6, minimum / 2))
+                    return new(shift, ChooseSeam(a, b, field, stride, unique),
+                        Math.Clamp((int)Math.Round(93d * unique.Good / unique.Tested), 1, 100), field);
+            }
+            if (ambiguous) return null;
+        }
         var seam = ChooseSeam(a, b, field, stride, best);
         var confidence = (int)Math.Round(100 * (best.Good / (double)best.Tested) * (1 - .28 * alternate.Score / best.Score));
         return new(best.Shift, seam, Math.Clamp(confidence, 1, 100), field);

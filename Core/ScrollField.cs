@@ -78,8 +78,13 @@ internal readonly record struct ScrollField(int Left, int Right, int Top, int Bo
             // A blinking cursor, spinner, clock or translating scrollbar can have very
             // strong edges. Do not accept its displacement on behalf of a whole page.
             var activeRows = BitOperations.PopCount(rows);
-            if (populated <= 3 || right - left <= Math.Min(14, width / 24) && activeRows < 32) continue;
-            if (right - left < icon && (bottom - top < icon || activeRows < 3)) continue;
+            var clusters = BitOperations.PopCount(rows & ~(rows << 1));
+            var occupied = activeRows * height / 64;
+            // The leading and trailing halves of a dragged thumb may be far apart.
+            // Distinguish them from small row identifiers distributed through a list.
+            if (populated <= 3 || right - left <= Math.Min(14, width / 24) && clusters <= 2) continue;
+            if (right - left < icon && (bottom - top < icon || activeRows < 3 ||
+                clusters == 2 && occupied <= icon * 3 / 2)) continue;
             field = field.Include(new(left, right, top, bottom));
         }
         if (field.Width == 0) return field;

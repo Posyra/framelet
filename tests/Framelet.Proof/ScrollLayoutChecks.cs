@@ -14,6 +14,7 @@ internal static class ScrollLayoutChecks
 
     public static void Run(Action<bool, string> check)
     {
+        ScrollEdgeChecks.Run(check);
         var desktop = new Layout(1100, 610, 247, 321, 65, 86);
         using var content = PixelChecks.Pattern(desktop.ContentWidth, 2400);
         using (var idle = new ScrollJoiner(Frame(desktop, content, 0, 0)))

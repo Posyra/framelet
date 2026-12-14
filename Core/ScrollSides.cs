@@ -13,23 +13,26 @@ internal readonly record struct ScrollSides(int Left, int Right, int LeftRow, in
 {
     public bool Active => LeftRow > 0 || RightRow > 0;
 
-    public static ScrollSides Detect(SKBitmap first, ScrollField field, CancellationToken token)
+    public static ScrollSides Detect(SKBitmap first, ScrollField field, int advance, CancellationToken token)
     {
         if (field.Width < 1 || field.Height < 3) return default;
-        var a = Boundary(first, field, field.Left, -1);
-        var b = Boundary(first, field, field.Right, 1);
+        var a = Boundary(first, field, field.Left, -1, advance, token);
+        var b = Boundary(first, field, field.Right, 1, advance, token);
         return new(a, b, Seam(first, 0, a, field, token), Seam(first, b, first.Width, field, token));
     }
 
-    private static int Boundary(SKBitmap source, ScrollField field, int from, int sign)
+    private static int Boundary(SKBitmap source, ScrollField field, int from, int sign, int advance, CancellationToken token)
     {
         // Text and cards have indents. Snap outwards to the actual gutter so that
         // low-contrast shadows and the blurred edge of a footer stay with the page.
         var pixels = MemoryMarshal.Cast<byte, uint>(source.GetPixelSpan());
         var stride = source.RowBytes / 4;
         var step = Math.Max(1, field.Height / 90);
-        for (var x = from; x > 0 && x < source.Width && Math.Abs(x - from) <= 192; x += sign)
+        // An exactly row-aligned scroll can change only a badge on the far side of
+        // a wide table. Preserve all the identical cells up to the real pane divider.
+        for (var x = from; x > 0 && x < source.Width; x += sign)
         {
+            if ((x & 127) == 0) token.ThrowIfCancellationRequested();
             var edges = 0;
             var total = 0;
             for (var y = field.Top; y < field.Bottom; y += step)
@@ -40,7 +43,29 @@ internal readonly record struct ScrollSides(int Left, int Right, int LeftRow, in
             }
             if (edges >= total * .68) return x;
         }
-        return from;
+        // With borderless lists a whole-row displacement leaves the repeated labels
+        // unchanged. Look for the same vertical edges one measured step apart before
+        // deciding to extend this area as a fixed panel.
+        var edge = sign < 0 ? 0 : source.Width;
+        var left = Math.Min(from, edge);
+        var right = Math.Max(from, edge);
+        var matched = 0;
+        var samples = 0;
+        var rowStep = Math.Max(1, (field.Height - advance) / 320);
+        var columnStep = Math.Max(1, (right - left) / 128);
+        for (var y = field.Top; y + advance + 1 < field.Bottom; y += rowStep)
+        {
+            token.ThrowIfCancellationRequested();
+            for (var x = left; x < right; x += columnStep)
+            {
+                var i = y * stride + x;
+                if (Difference(pixels[i], pixels[i + stride]) < 15) continue;
+                var j = i + advance * stride;
+                samples++;
+                if (Difference(pixels[i], pixels[j]) + Difference(pixels[i + stride], pixels[j + stride]) <= 6) matched++;
+            }
+        }
+        return samples >= 8 && matched >= samples * .93 ? edge : from;
     }
 
     private static int Seam(SKBitmap bitmap, int left, int right, ScrollField field, CancellationToken token)
