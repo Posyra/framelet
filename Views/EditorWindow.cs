@@ -44,6 +44,7 @@ internal sealed partial class EditorWindow : Window
     private readonly bool _isNewCapture;
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(4) };
     private QuestionPanel? _ask;
+    private QuestionDraft? _draft;
     private FramePanel? _framePanel;
     private FrameStyle _style;
     private Border? _textEditor;
@@ -232,7 +233,7 @@ internal sealed partial class EditorWindow : Window
         {
             if (_isBusy) { if (!_isCancelling) { _isCancelling = true; _lifetime.Cancel(); } }
             else if (_canvas.IsDragging) { _canvas.AbortGesture(); RefreshTools(); }
-            else if (_ask is not null) EndAsk();
+            else if (_ask is not null) { if (!_ask.Back()) EndAsk(); }
             else if (_framePanel is not null) EndFrame();
             else if (_textEditor is not null) EndText(false);
             else if (_hex.IsFocused) _canvas.Focus();
@@ -391,12 +392,17 @@ internal sealed partial class EditorWindow : Window
 
     private void Ask() => Submit(EditorAction.Ask);
 
-    private void ShowAsk(Clip clip)
+    private async Task ShowAskAsync(Clip clip, CancellationToken token)
     {
-        _ask = new QuestionPanel(_k, _settings, clip, _assistant(), question => Submit(EditorAction.Ask, clip, question), EndAsk)
+        var image = await Task.Run(() => QuestionPanel.ReadPreview(clip), token);
+        if (_isClosed || token.IsCancellationRequested) { image.Dispose(); return; }
+        if (_draft?.ImageId != clip.Id) _draft = new QuestionDraft(clip.Id, _settings.DefaultRecipe, _settings.Chat);
+        try
         {
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16)
-        };
+            _ask = new QuestionPanel(_k, _settings, clip, image, _assistant(), _draft,
+                question => Submit(EditorAction.Ask, clip, question), EndAsk);
+        }
+        catch { image.Dispose(); throw; }
         SetInputLayer(true);
         _layers.Children.Insert(_layers.Children.Count - 1, _ask);
         _canvas.IsBlocked = true;
@@ -465,7 +471,7 @@ internal sealed partial class EditorWindow : Window
                 }, token);
             }
             token.ThrowIfCancellationRequested();
-            if (action == EditorAction.Ask && question is null && flattened is not null) ShowAsk(flattened);
+            if (action == EditorAction.Ask && question is null && flattened is not null) await ShowAskAsync(flattened, token);
             else if (await _deliver(this, new EditorResult(action, flattened, scene.Crop, question, color), token) && !_isClosed) Close();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }

@@ -111,8 +111,27 @@ internal static class EditorChecks
                     prompt.CaretIndex = prompt.Text.Length;
                     prompt.SelectionStart = prompt.SelectionEnd = prompt.CaretIndex;
                     await SettleAsync(host, editor);
+                    var written = prompt.Text;
+                    Click(editor, Find<Button>(editor, "Recipe.Explain"));
+                    Click(editor, Find<Button>(editor, "Recipe.Custom"));
+                    check(prompt.Text == written && prompt.Text?.Length > 10, "each prompt recipe remembers edits within this crop");
+                    prompt.CaretIndex = prompt.Text?.Length ?? 0;
+                    prompt.SelectionStart = prompt.SelectionEnd = prompt.CaretIndex;
+                    await Task.Delay(285);
+                    await SettleAsync(host, editor);
+                    var preview = Find<Image>(editor, "QuestionPreview");
+                    check(preview.IsEffectivelyVisible && preview.Bounds.Width >= 360 && preview.Source is Avalonia.Media.Imaging.Bitmap { PixelSize.Width: > 900 },
+                        $"wide prompt has a sharp, substantial crop preview ({preview.Bounds.Size})");
                     Renders.Save(surface, output, "ask" + suffix);
                     if (chinese) Renders.Save(surface, output, "ask-high", 1.5);
+                    Click(editor, Find<Button>(editor, "Inspect"));
+                    await SettleAsync(host, editor);
+                    Click(editor, Find<Button>(editor, "ZoomProof"));
+                    KeyPress(editor, Key.Enter, KeyModifiers.Control);
+                    check(Find<Border>(editor, "ImageDetail").IsEffectivelyVisible && received is null, "reviewing larger image pixels never submits a prompt");
+                    KeyPress(editor, Key.Escape);
+                    await SettleAsync(host, editor);
+                    check(prompt.IsFocused && prompt.Text == written, "Escape from enlarged review returns to the exact question");
                     Click(editor, Find<Button>(editor, "Draft"));
                     await editor.Pending;
                     check(received?.Question is { IsDraft: true, Target: ChatTarget.Temporary } && received.Question.Text == prompt.Text &&
@@ -122,6 +141,11 @@ internal static class EditorChecks
                     KeyPress(editor, Key.Escape);
                     check(editor.Topmost && layers is [true, false, true, false] && canvas.IsFocused,
                         "returning from the question restores the overlay and selection focus");
+                    KeyPress(editor, Key.F2);
+                    await editor.Pending;
+                    await SettleAsync(host, editor);
+                    check(Find<TextBox>(editor, "Question").Text == written, "F2 restores unsent edits when returning to the same image");
+                    KeyPress(editor, Key.Escape);
                     KeyPress(editor, Key.Enter);
                     await editor.Pending;
                     check(received?.Action == EditorAction.Copy && received.Image?.Id == sent && sent is not null, "copy and AI use byte-identical flattened PNGs");
@@ -163,6 +187,7 @@ internal static class EditorChecks
                     KeyPress(editor, Key.F2);
                     await editor.Pending;
                     await SettleAsync(host, editor);
+                    check(Find<TextBox>(editor, "Question").Text != written, "a different exported image starts a fresh question");
                     Click(editor, Find<Button>(editor, "Draft"));
                     await editor.Pending;
                     check(received.Image.Id == styled && canvas.Scene.Marks.Length == 4, "AI uses the same framed PNG and editable marks remain intact");
@@ -188,6 +213,17 @@ internal static class EditorChecks
                     check(origin is { X: >= 0, Y: >= 0 } && origin.Value.X + button.Bounds.Width <= narrow.Bounds.Width + .5 &&
                         origin.Value.Y + button.Bounds.Height <= narrow.Bounds.Height + .5, $"narrow editor keeps {name} on screen");
                 }
+                KeyPress(narrow, Key.F2);
+                await narrow.Pending;
+                await SettleAsync(host, narrow);
+                await Task.Delay(300);
+                Renders.Save(surface, output, "narrow-ask");
+                var question = Find<TextBox>(narrow, "Question");
+                var confirm = Find<Button>(narrow, "Send");
+                check(question.IsFocused && question.IsEffectivelyVisible && !Find<Border>(narrow, "QuestionImage").IsVisible &&
+                    confirm.TranslatePoint(default, narrow) is { X: > 0 and < 430, Y: > 0 and < 424 },
+                    "a narrow prompt keeps keyboard focus and its send action on screen");
+                KeyPress(narrow, Key.Escape);
                 KeyPress(narrow, Key.G);
                 await narrow.Pending;
                 await SettleAsync(host, narrow);

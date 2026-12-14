@@ -1,9 +1,11 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Posyra.Framelet.Core;
 using Posyra.Framelet.Services;
 using Posyra.Framelet.Ui;
@@ -15,7 +17,16 @@ namespace Posyra.Framelet.Views;
 
 internal sealed record AssistantLabel(Guid? Id, string Name, VisionTarget? Vision = null);
 
-/// <summary>The preview is made from the exact flattened clip passed to the host.</summary>
+/// <summary>Editor-local state. Never share unfinished text with another image or serialize it to settings.</summary>
+internal sealed class QuestionDraft(string id, Recipe recipe, ChatTarget destination)
+{
+    public string ImageId { get; } = id;
+    public Recipe Recipe { get; set; } = recipe;
+    public ChatTarget Destination { get; set; } = destination;
+    public Dictionary<Recipe, string> Prompts { get; } = [];
+}
+
+/// <summary>Both the thumbnail and the enlarged proof come from the exact flattened clip passed to the host.</summary>
 internal sealed class QuestionPanel : Border, IDisposable
 {
     private readonly Kit _kit;
@@ -23,47 +34,63 @@ internal sealed class QuestionPanel : Border, IDisposable
     private readonly AssistantLabel _assistant;
     private readonly TextBox _question;
     private readonly Button _send, _target;
+    private readonly TextBlock _destination, _count;
     private readonly Dictionary<Recipe, Button> _recipes = [];
-    private readonly Bitmap? _thumbnail;
+    private readonly Bitmap _image;
     private readonly string _extra;
     private readonly Action<Question> _submit;
-    private ChatTarget _destination;
-    private string _custom = string.Empty;
-    private Recipe _recipe;
+    private readonly QuestionDraft _draft;
+    private readonly Grid _split;
+    private readonly Border _main, _preview;
+    private readonly Button _attachment;
+    private readonly Panel _stage;
+    private readonly ScrollViewer _form;
+    private readonly StackPanel _input;
+    private readonly Control _sparkle;
+    private readonly Grid _metrics;
+    private Border? _detail;
+    private bool? _wide;
+    private bool _disposed;
 
-    public QuestionPanel(Kit kit, FrameletSettings settings, Clip clip, AssistantLabel assistant, Action<Question> submit, Action cancel)
+    public QuestionPanel(Kit kit, FrameletSettings settings, Clip clip, Bitmap image, AssistantLabel assistant, QuestionDraft draft,
+        Action<Question> submit, Action cancel)
     {
         _kit = kit;
         _settings = settings;
         _assistant = assistant;
         _submit = submit;
-        _destination = settings.Chat;
+        _draft = draft;
+        _image = image;
         _extra = Prompts.Extra(settings, clip.Width, clip.Height);
-        _recipe = settings.DefaultRecipe;
-        _custom = Prompts.Compose(Recipe.Custom, settings, clip.Width, clip.Height);
-        _question = kit.Input(Of("针对选区提问…", "Ask about this selection…"), true).Named("Question");
-        _question.Height = 100;
-        _question.LineHeight = 20;
+        Background = kit.Scrim;
+        this.Named("AskPanel");
+        _question = kit.Input(Of("想了解选区里的什么？", "What would you like to know about this image?"), true).Named("Question");
+        _question.Height = 118;
+        _question.LineHeight = 22;
+        _question.FontSize = 14.5;
         _question.MaxLength = 16_000;
-        _target = kit.Button(null, Prompts.Target(_destination), Of("切换对话目标", "Switch chat destination"), CycleTarget, Tone.Accent, 28).Named("Target");
+        _question.Background = Brushes.Transparent;
+        _question.BorderThickness = default;
+        _question.Padding = new Thickness(12, 10, 12, 5);
+        _question.CornerRadius = new CornerRadius(12);
+        _destination = kit.Text(Prompts.Target(draft.Destination), 12, kit.Accent, FontWeight.Medium);
+        _target = kit.Surface(Row(5, kit.Icon(Glyph.Messages, 15, kit.Accent), _destination, kit.Icon(Glyph.SwitchHorizontal, 14, kit.Accent)),
+            Of("切换对话目标", "Switch chat destination"), CycleTarget, Tone.Accent).Named("Target");
+        ToolTip.SetTip(_target, Of("切换临时、新建或当前对话", "Cycle between temporary, new and current chat"));
+        _target.Padding = new Thickness(9, 6);
         _send = kit.Button(Glyph.Send, Of("发送", "Send"), Of("发送至当前助手  ⌘ / Ctrl + Enter", "Send to the selected assistant  ⌘ / Ctrl + Enter"),
-            () => Submit(false), Tone.Solid, 38).Named("Send");
+            () => Submit(false), Tone.Solid, 39).Named("Send");
         _send.IsVisible = settings.CanSend && assistant.Id is not null && assistant.Vision?.IsImageEnabled != false;
-        var draft = kit.Button(Glyph.MessageCirclePlus, Of("放入草稿", "Create draft"), Of("只放入聊天，不发送", "Review in chat without sending"),
-            () => Submit(true), _send.IsVisible ? Tone.Soft : Tone.Solid, 38).Named("Draft");
-        _question.TextChanged += (_, _) => _send.IsEnabled = !string.IsNullOrWhiteSpace(_question.Text);
-        var heading = Columns("Auto,*,Auto", 9, Brand.Mark(28), kit.Text(Of("询问 EveryWhere", "Ask EveryWhere"), 17, kit.Ink, FontWeight.SemiBold),
+        var save = kit.Button(Glyph.MessageCirclePlus, Of("放入草稿", "Create draft"), Of("只放入聊天，不发送", "Review in chat without sending"),
+            () => Submit(true), _send.IsVisible ? Tone.Soft : Tone.Solid, 39).Named("Draft");
+        _count = kit.Text("", 11, kit.Muted, FontWeight.Medium);
+        _question.TextChanged += (_, _) => UpdateInput();
+        var header = Columns("Auto,*,Auto", 9, Brand.Mark(30), kit.Text(Of("询问 EveryWhere", "Ask EveryWhere"), 19, kit.Ink, FontWeight.SemiBold),
             kit.Button(Glyph.X, null, Of("返回编辑  Esc", "Back to editing  Esc"), cancel, height: 30).Named("CloseAsk"));
-        var preview = new Border { Width = 80, Height = 56, ClipToBounds = true, CornerRadius = new CornerRadius(8), Background = kit.Ground };
-        if (clip.Thumbnail is { } bytes)
-        {
-            using var stream = new MemoryStream(bytes, false);
-            _thumbnail = new Bitmap(stream);
-            preview.Child = new Image { Source = _thumbnail, Stretch = Stretch.Uniform };
-        }
         var model = assistant.Id is null ? Of("未选助手 · 可先创建草稿", "No assistant · Draft available") : assistant.Name;
-        var imageLine = Columns("Auto,*", 11, preview, Col(4, kit.Text(model, 13, kit.Ink, FontWeight.SemiBold),
-            kit.Text($"PNG   ·   {clip.Dimensions} px", 12, kit.Muted)).CenterLeft());
+        var assistantName = kit.Text(model, 12.5, kit.Muted, FontWeight.Medium);
+        ToolTip.SetTip(assistantName, model);
+        _sparkle = kit.Icon(Glyph.Sparkles, 17, kit.Iris.Ink);
         var recipes = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (var kind in Enum.GetValues<Recipe>())
         {
@@ -72,64 +99,212 @@ internal sealed class QuestionPanel : Border, IDisposable
                 Recipe.Explain => Glyph.Sparkles, Recipe.Ocr => Glyph.TextRecognition, Recipe.Translate => Glyph.Language,
                 Recipe.Table => Glyph.Table, Recipe.Solve => Glyph.Code, Recipe.Summarize => Glyph.AlignLeft, _ => Glyph.Pencil
             };
-            var item = kit.Button(icon, Prompts.Name(kind), Prompts.Name(kind), () => Choose(kind), Tone.Soft, 30, 14).Named("Recipe." + kind);
-            item.Margin = new Thickness(0, 0, 5, 6);
-            item.Padding = new Thickness(8, 0);
+            var item = kit.Button(icon, Prompts.Name(kind), Prompts.Name(kind), () => Choose(kind), Tone.Soft, 31, 15).Named("Recipe." + kind);
+            item.Margin = new Thickness(0, 0, 6, 6);
+            item.Padding = new Thickness(9, 0);
+            item.CornerRadius = new CornerRadius(10);
             _recipes.Add(kind, item);
             recipes.Children.Add(item);
         }
-        var title = Columns("*,Auto", 8, kit.Text(Of("提问方式", "Quick actions"), 12, kit.Muted, FontWeight.Medium), _target);
-        var input = Col(7, title, recipes, _question);
+        var sendKey = OperatingSystem.IsMacOS() ? "⌘ ↵" : "Ctrl + Enter";
+        var actionTip = _send.IsVisible ? Of("发送", "Send") : Of("放入草稿", "Create draft");
+        _metrics = Columns("*,Auto", 5, _count, kit.Text($"{sendKey}  {actionTip}", 11, kit.Muted));
+        _metrics.Margin = new Thickness(12, 0, 12, 9);
+        var field = new Border
+        {
+            CornerRadius = new CornerRadius(14), Background = kit.Ground, BorderThickness = new Thickness(1.25),
+            BorderBrush = kit.Line, Child = Col(3, _question, _metrics)
+        }.Named("QuestionField");
+        _question.GotFocus += (_, _) => field.BorderBrush = kit.Accent;
+        _question.LostFocus += (_, _) => field.BorderBrush = kit.Line;
+        var inspect = Of("放大查看选区", "Inspect selection");
+        _preview = Preview(clip, inspect, cancel);
+        var thumbnail = new Border { Height = 30, Width = 52, Child = new Image { Source = image, Stretch = Stretch.Uniform },
+            Background = kit.Raised, CornerRadius = new CornerRadius(7), ClipToBounds = true };
+        _attachment = kit.Surface(thumbnail, inspect, ShowDetail, Tone.Soft).Named("InspectSmall");
+        ToolTip.SetTip(_attachment, $"{inspect}   {clip.Dimensions} px");
+        var identity = Columns("Auto,*,Auto", 7, new Panel { Children = { _sparkle, _attachment } }, assistantName, _target);
+        _input = Col(10, identity, recipes, field);
         if (_extra.Length > 0)
         {
-            var extra = kit.Text(_extra, 11.5, kit.Muted, wrap: true);
-            extra.MaxHeight = 72;
-            ToolTip.SetTip(extra, _extra);
-            input.Children.Add(extra);
+            var extra = kit.Text(_extra, 12, kit.Muted, wrap: true).Named("ExtraInstructions");
+            _input.Children.Add(Col(4, kit.Text(Of("附加指令", "Additional instructions"), 12, kit.Ink, FontWeight.SemiBold), extra));
         }
-        var notice = kit.Text(assistant.Vision?.IsImageEnabled == false ? Of("当前助手未启用图片输入。请配置图像理解助手，或先放入草稿。",
+        var unavailable = assistant.Vision?.IsImageEnabled == false;
+        var notice = kit.Text(unavailable ? Of("当前助手未启用图片输入。可先放入草稿，或配置图像理解助手。",
             "Image input is off. Configure Image Understanding or create a draft.") :
-            Of("发送时仅将标注后的选区和问题交给图像模型，不附带聊天历史。",
-                "Send shares the marked crop and question with your vision model. Chat history stays out of this request."), 11.5, kit.Muted, wrap: true);
-        var actions = _send.IsVisible ? Columns("*,*", 8, draft, _send) : Columns("*", 0, draft);
-        var content = Col(13, heading, imageLine, kit.Divider(), input, notice, actions);
-        Child = kit.Card(Scroll(content), 17, 17, shadow: true);
-        Width = 382;
-        this.Named("AskPanel");
-        Choose(_recipe, false);
+            _send.IsVisible ? Of("仅发送标注后的选区和问题，不附带历史消息。", "Only this marked image and question are sent. No chat history.") :
+            Of("草稿会在聊天窗口中打开，确认后再发送。", "Review the image and question in chat before sending."), 11.5,
+            unavailable ? kit.Danger : kit.Muted, wrap: true);
+        _input.Children.Add(Columns("Auto,*", 6, kit.Icon(unavailable ? Glyph.InfoCircle : Glyph.ShieldCheck, 15, unavailable ? kit.Danger : kit.Accent), notice).Margin(2));
+        _form = Scroll(_input);
+        var actions = _send.IsVisible ? Columns("*,*", 8, save, _send) : Columns("*", 0, save);
+        var right = Rows("Auto,*,Auto", 14, header, _form, actions);
+        right.Margin = new Thickness(3, 3, 5, 4);
+        _split = Columns("*,416", 20, _preview, right);
+        _main = kit.Card(_split, 23, 16, kit.Paper, true).Named("QuestionSurface");
+        _main.Margin = new Thickness(14);
+        _main.MaxWidth = 948;
+        _main.MaxHeight = 454;
+        _main.SizeChanged += (_, args) => Reflow(args.NewSize);
+        _stage = new Panel { Children = { _main } };
+        Child = _stage;
+        kit.Motion.Enter(_main, y: 10, scale: .975, duration: 245);
+        kit.Motion.Enter(recipes, y: 4, delay: 35, duration: 205);
+        Choose(draft.Recipe, false);
 
         void Choose(Recipe recipe, bool focus = true)
         {
-            if (focus && _recipe == Recipe.Custom) _custom = _question.Text ?? string.Empty;
-            _recipe = recipe;
+            if (focus) Remember();
+            _draft.Recipe = recipe;
             foreach (var (key, button) in _recipes) kit.SetTone(button, key == recipe ? Tone.Accent : Tone.Soft);
-            _question.Text = recipe == Recipe.Custom ? _custom : Prompts.Compose(recipe, settings, clip.Width, clip.Height);
-            _send.IsEnabled = !string.IsNullOrWhiteSpace(_question.Text);
+            _question.Text = _draft.Prompts.TryGetValue(recipe, out var saved) ? saved : Prompts.Compose(recipe, settings, clip.Width, clip.Height);
+            UpdateInput();
             if (focus) FocusInput();
         }
     }
 
-    public void FocusInput()
+    public static Bitmap ReadPreview(Clip clip)
     {
+        using var stream = new MemoryStream(clip.Png ?? throw new InvalidDataException("Expected a PNG."), false);
+        const int limit = 1600;
+        if (Math.Max(clip.Width, clip.Height) <= limit) return new Bitmap(stream);
+        return clip.Width >= clip.Height ? Bitmap.DecodeToWidth(stream, limit) : Bitmap.DecodeToHeight(stream, limit);
+    }
+
+    private Border Preview(Clip clip, string inspect, Action cancel)
+    {
+        var k = _kit;
+        var head = Columns("Auto,*,Auto", 6, k.Icon(Glyph.Photo, 16, k.Accent), k.Text(Of("选区预览", "Selection preview"), 13, k.Ink, FontWeight.SemiBold),
+            k.Button(Glyph.ArrowsDiagonal, null, inspect, ShowDetail, height: 28, iconSize: 16).Named("Inspect"));
+        var image = new Image { Source = _image, Stretch = Stretch.Uniform }.Named("QuestionPreview");
+        var matte = new Border { CornerRadius = new CornerRadius(11), ClipToBounds = true, Child = image, Background = k.Ground };
+        var photo = k.Surface(matte, inspect, ShowDetail).Named("PreviewButton");
+        photo.CornerRadius = new CornerRadius(11);
+        var framed = new Border { Child = photo, CornerRadius = new CornerRadius(11), Background = k.Paper,
+            BoxShadow = BoxShadows.Parse("0 7 20 -3 #30253655, 0 1 4 0 #19253655") }.Center();
+        var area = new Panel { ClipToBounds = false, Children = { framed } };
+        area.SizeChanged += (_, e) =>
+        {
+            var limit = e.NewSize;
+            var ratio = Math.Min(1, Math.Min(limit.Width / clip.Width, limit.Height / clip.Height));
+            framed.Width = Math.Max(1, Math.Floor(clip.Width * ratio));
+            framed.Height = Math.Max(1, Math.Floor(clip.Height * ratio));
+        };
+        var foot = Columns("*,Auto", 6, k.Text($"{clip.Dimensions} px  ·  PNG", 12, k.Muted, FontWeight.Medium),
+            k.Button(Glyph.PhotoEdit, Of("返回标注", "Edit image"), Of("返回编辑  Esc", "Back to editing  Esc"), cancel, Tone.Plain, 30, 15).Named("BackToEdit"));
+        return new Border
+        {
+            Background = Wash(k.Main.Tint, k.Iris.Tint), CornerRadius = new CornerRadius(16), Padding = new Thickness(15, 12),
+            Child = Rows("Auto,*,Auto", 10, head, area, foot), ClipToBounds = true
+        }.Named("QuestionImage");
+    }
+
+    private void Reflow(Size size)
+    {
+        if (_disposed) return;
+        var wide = size.Width >= 820;
+        var compact = !wide || size.Height < 430;
+        _question.Height = size.Height < 368 ? 76 : compact ? 100 : 126;
+        _input.Spacing = compact ? 7 : 10;
+        _metrics.IsVisible = size.Height >= 405;
+        if (_wide == wide) return;
+        _wide = wide;
+        _preview.IsVisible = wide;
+        _attachment.IsVisible = !wide;
+        _sparkle.IsVisible = wide;
+        _split.ColumnDefinitions = new ColumnDefinitions(wide ? "*,416" : "0,*");
+        _split.ColumnSpacing = wide ? 20 : 0;
+    }
+
+    private void UpdateInput()
+    {
+        var length = _question.Text?.Length ?? 0;
+        _count.Text = Of($"{length} 字符", $"{length} characters");
+        _send.IsEnabled = !string.IsNullOrWhiteSpace(_question.Text);
+    }
+
+    private void ShowDetail()
+    {
+        if (_detail is not null || _disposed) return;
+        var k = _kit;
+        var picture = new Image { Source = _image, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly };
+        var scroll = Scroll(picture);
+        scroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        var fit = true;
+        void Toggle()
+        {
+            fit = !fit;
+            scroll.HorizontalScrollBarVisibility = scroll.VerticalScrollBarVisibility = fit ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+            picture.Stretch = fit ? Stretch.Uniform : Stretch.None;
+            picture.Cursor = new Cursor(fit ? StandardCursorType.Hand : StandardCursorType.Arrow);
+        }
+        picture.Cursor = new Cursor(StandardCursorType.Hand);
+        picture.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(picture).Properties.IsLeftButtonPressed) return;
+            Toggle();
+            e.Handled = true;
+        };
+        var bar = Columns("*,Auto,Auto", 6, k.Text(Of("检查发送内容", "Review image"), 15, k.Ink, FontWeight.SemiBold),
+            k.Button(Glyph.ZoomIn, null, Of("切换适应窗口与原始预览尺寸", "Fit or view preview pixels"), Toggle, Tone.Soft, 31).Named("ZoomProof"),
+            k.Button(Glyph.ArrowLeft, Of("返回提问", "Back to question"), "Esc", () => Back(), Tone.Accent, 31).Named("BackToQuestion"));
+        _detail = k.Card(Rows("Auto,*", 8, bar, scroll), 17, 12).Named("ImageDetail");
+        _detail.Margin = new Thickness(16);
+        _main.IsVisible = false;
+        _stage.Children.Add(_detail);
+        k.Motion.Enter(_detail, y: 0, scale: .984, duration: 185);
+    }
+
+    public bool Back()
+    {
+        if (_detail is null) return false;
+        _stage.Children.Remove(_detail);
+        _detail = null;
+        _main.IsVisible = true;
+        FocusInput(selectAll: false);
+        return true;
+    }
+
+    public void FocusInput(bool selectAll = true)
+    {
+        if (_disposed || _detail is not null) return;
         _question.Focus();
-        _question.SelectAll();
+        if (selectAll) _question.SelectAll();
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_disposed || _detail is not null || !_question.IsFocused) return;
+            if (_form.Extent.Height <= _form.Viewport.Height + 1) _form.Offset = default;
+            else _question.BringIntoView();
+        }, DispatcherPriority.Loaded);
     }
 
     private void CycleTarget()
     {
-        _destination = (ChatTarget)(((int)_destination + 1) % 3);
-        _target.Content = _kit.Text(Prompts.Target(_destination), 12.5, _kit.Accent, FontWeight.SemiBold).Center();
+        _draft.Destination = (ChatTarget)(((int)_draft.Destination + 1) % 3);
+        _destination.Text = Prompts.Target(_draft.Destination);
+        _kit.Motion.Enter(_destination, y: 2, duration: 115);
     }
 
-    public void Confirm() => Submit(!_send.IsVisible);
+    public void Confirm() { if (_detail is null) Submit(!_send.IsVisible); }
 
     private void Submit(bool draft)
     {
+        if (_disposed || _detail is not null || IsComposing(_question)) return;
         var text = _question.Text?.Trim() ?? "";
-        if (!draft && (text.Length == 0 || !_settings.CanSend || _assistant.Id is null)) return;
+        if (!draft && (text.Length == 0 || !_settings.CanSend || _assistant.Id is null || !_send.IsVisible)) return;
         if (_extra.Length != 0) text = (text + "\n\n" + _extra).Trim();
-        _submit(new Question(text, _destination, draft, _assistant.Id, _assistant.Vision));
+        _submit(new Question(text, _draft.Destination, draft, _assistant.Id, _assistant.Vision));
     }
 
-    public void Dispose() => _thumbnail?.Dispose();
+    private void Remember() => _draft.Prompts[_draft.Recipe] = _question.Text ?? string.Empty;
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        Remember();
+        _image.Dispose();
+    }
 }

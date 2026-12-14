@@ -216,14 +216,7 @@ internal sealed partial class EditorWindow
         _bar.MaxWidth = Math.Max(316, w - 20);
         _bar.Measure(new Size(_bar.MaxWidth, h));
         _palette.Measure(new Size(w, h));
-        var box = _canvas.View.ToView(_canvas.Scene.Crop);
         DockControls(w, h);
-        if (_ask is not null)
-        {
-            _ask.MaxHeight = Math.Max(160, h - 32);
-            _ask.Width = Math.Min(382, Math.Max(280, w - 28));
-            _ask.HorizontalAlignment = box.MidX > w * .57 ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        }
     }
 
     private static void Place(Control panel, double x, double y)
