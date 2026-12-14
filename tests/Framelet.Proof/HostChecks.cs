@@ -11,7 +11,7 @@ internal static class HostChecks
 {
     public const string Id = "posyra.framelet";
 
-    public static async Task RunAsync(IModTestContext host, string zip, Action<bool, string> check)
+    public static async Task RunAsync(IModTestContext host, string zip, string output, Action<bool, string> check)
     {
         var file = Path.Combine(host.GetModDataDirectory(Id), "settings.json");
         await File.WriteAllTextAsync(file, """{"Version":"1.0.0","FutureOption":42,"PinOpacity":1000,"UndoLimit":-9,"Theme":-1}""");
@@ -21,6 +21,7 @@ internal static class HostChecks
         if (!host.Mods.IsAvailable(Id)) return;
         CheckSettings(host, check);
         await HubChecks.ExercisePackageAsync(host, check);
+        await ShowcaseChecks.RunAsync(host, output, check);
         var registry = host.Services.GetRequiredService<IModSettingsRegistry>();
         var stop = await host.ModManager.SetEnabledAsync(Id, false);
         foreach (var diagnostic in stop.Diagnostics) Console.WriteLine(diagnostic);

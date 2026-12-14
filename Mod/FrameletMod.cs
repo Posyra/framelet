@@ -21,6 +21,7 @@ public sealed class FrameletMod : IMod, IAsyncDisposable
     private SettingsRegistration? _registration;
     private FrameletSession? _session;
     private Hub? _hub;
+    private ShowcaseMount? _showcase;
     private IAsyncDisposable? _route;
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private Task? _shutdown;
@@ -44,9 +45,14 @@ public sealed class FrameletMod : IMod, IAsyncDisposable
             {
                 _hub = new Hub(context.ModId, _session, () => main.NavigateTo(MainViewNavigateMessage.ToMod(context.ModId)));
                 _route = main.RegisterNavigationItem(_hub);
+                _showcase = new ShowcaseMount(context, logger);
             }
             WeakReferenceMessenger.Default.Register<FrameletMod, LocaleChangedMessage>(this,
-                static (mod, _) => Dispatcher.UIThread.Post(() => mod._hub?.Rebuild()));
+                static (mod, _) => Dispatcher.UIThread.Post(() =>
+                {
+                    mod._hub?.Rebuild();
+                    mod._showcase?.Relocalize();
+                }));
             _desktop = Avalonia.Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
             if (_desktop is not null) _desktop.Exit += Exit;
         });
@@ -73,6 +79,8 @@ public sealed class FrameletMod : IMod, IAsyncDisposable
         finally
         {
             _session = null;
+            if (_showcase is not null) await _showcase.DisposeAsync();
+            _showcase = null;
             if (!exiting && _route is not null) await _route.DisposeAsync();
             _route = null;
             Brand.Release();

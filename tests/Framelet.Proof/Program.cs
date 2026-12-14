@@ -40,7 +40,7 @@ try
         var version = typeof(FrameletMod).Assembly.GetName().Version?.ToString(3);
         var zip = Path.GetFullPath(Environment.GetEnvironmentVariable("FRAMELET_PROOF_PACKAGE") ??
             $"bin/Release/net11.0/{HostChecks.Id}-{version}.zip");
-        if (args.Contains("--integration")) await HostChecks.RunAsync(host, zip, Check);
+        if (args.Contains("--integration")) await HostChecks.RunAsync(host, zip, output, Check);
     }, new ModTestHostOptions
     {
         ShouldAutoLoadStagedMods = false, IsOnlyDevMods = true,
