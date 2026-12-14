@@ -16,7 +16,7 @@ An independent EveryWhere mod by [Posyra](https://github.com/Posyra). Open Frame
 
 ## Longer images and export
 
-Choose Scroll, select the scrolling area and slowly scroll down with overlap. Check the preview, finish and refine the result in the editor. You can also select recent captures in order to join them horizontally or vertically. Export as PNG, JPEG or WebP.
+Choose Scroll, select the scrolling area and slowly scroll down with overlap. Check the preview, finish and refine the result in the editor. You can also select recent captures in order to join them horizontally or vertically. Press **G** in the editor to preview a background, padding, rounded corners and a shadow. Save your style as a default or use it once. Export as PNG, JPEG or WebP.
 
 ## Permissions and storage
 

@@ -50,6 +50,7 @@ Click any screenshot to enlarge it. With the mod enabled, the same gallery is av
 - **Mark up** with `R` rectangle, `O` ellipse, `A` arrow, `L` line, `P` pen, `H` highlighter, `T` text, `N` numbered step, `S` spotlight or `U` pixel ruler. Press `I` to sample ink, `[` and `]` to adjust size, `V` to select and move, `E` to erase, `Ctrl/⌘+Z` to undo and add `Shift` to redo.
 - **Review before sharing.** `K` applies an opaque cover. Extend it over the entire sensitive area and inspect the result. `M` mosaic and `B` blur can leave recognizable information.
 - **Scroll** by selecting a fixed region, then moving down slowly with some overlap between views. Framelet looks for shared rows and appends new content. Pause and check the result on repetitive pages, fast movement or animations. Alternatively, select images in Recents to join them across or down in selection order.
+- **Frame** with `G` for a [live presentation preview](docs/examples/frame.png). Choose a gradient, solid color or transparency. Adjust padding, corners and shadow. Check *Use as default* to reuse the style for new captures. Reopening a pin or recent image leaves its existing frame alone.
 - **Finish** with `Enter` to copy, `F3` to pin, `F2` to ask, `Ctrl/⌘+S` to save or `Ctrl/⌘+Shift+S` to save as. `F4` hides the toolbar. Export PNG, JPEG or WebP to the `Framelet` folder in Pictures or a folder you choose. Filenames support `{date}`, `{time}`, `{width}` and `{height}`. A numeric suffix keeps existing files intact.
 
 ### Pins and clipboard history
