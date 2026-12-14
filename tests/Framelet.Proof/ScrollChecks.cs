@@ -91,6 +91,7 @@ internal static class ScrollChecks
                 "the full-screen capture callback runs with the entire toolbar and thumbnail hidden, then restores both");
         }
         finally { overlay.Stop(false); await overlay.Completion.WaitAsync(TimeSpan.FromSeconds(3)); }
+        await FinalSampleAsync(host, region, check);
         await AnimatedAsync(host, output, check);
         await ManualAsync(host, settings, check);
         await RecoverAsync(host, output, check);
@@ -100,6 +101,59 @@ internal static class ScrollChecks
         second.Show();
         cancel.Cancel();
         check(await second.Completion.WaitAsync(TimeSpan.FromSeconds(3)) is null && !second.IsVisible, "cancellation releases a scroll session without exporting pixels");
+    }
+
+    private static async Task FinalSampleAsync(IModTestContext host, Region region, Action<bool, string> check)
+    {
+        var settings = new FrameletSettings { ScrollInterval = 2500, Motion = MotionChoice.Off };
+        var helper = host.Services.GetRequiredService<IWindowHelper>();
+        foreach (var mode in new[] { "active", "paused", "interrupted" })
+        {
+            var calls = 0;
+            var dock = new ScrollWindow(PixelChecks.Pattern(310, 250), region, settings, helper, _ =>
+            {
+                calls++;
+                if (mode == "interrupted") throw new IOException("Synthetic interruption");
+                return Task.FromResult(PixelChecks.Pattern(310, 250, 93));
+            }, 1, default);
+            dock.Show();
+            try
+            {
+                await SettleAsync(host, dock);
+                if (mode == "paused") Click(dock, Find<Button>(dock, "PauseScroll"));
+                dock.Stop(true);
+                dock.Stop(true);
+                using var output = await dock.Completion.WaitAsync(TimeSpan.FromSeconds(3));
+                using var reference = PixelChecks.Pattern(310, mode == "active" ? 343 : 250);
+                check(calls == (mode == "paused" ? 0 : 1) && output is not null && output.GetPixelSpan().SequenceEqual(reference.GetPixelSpan()),
+                    $"finishing before the next timer tick keeps all pixels without duplicate samples (reader {mode})");
+            }
+            finally { if (!dock.Completion.IsCompleted) dock.Stop(false); }
+        }
+        // Finalization requested while a reader holds the viewport must remain single threaded.
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int active = 0, peak = 0, reads = 0;
+        var busy = new ScrollWindow(PixelChecks.Pattern(310, 250), region, new FrameletSettings { ScrollInterval = 160 }, helper, async token =>
+        {
+            var index = ++reads;
+            peak = Math.Max(peak, ++active);
+            started.TrySetResult();
+            try { await release.Task.WaitAsync(token); return PixelChecks.Pattern(310, 250, index * 61); }
+            finally { active--; }
+        }, 1, default);
+        busy.Show();
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            busy.Stop(true);
+            release.SetResult();
+            using var assembled = await busy.Completion.WaitAsync(TimeSpan.FromSeconds(3));
+            using var expected = PixelChecks.Pattern(310, 372);
+            check(peak == 1 && reads == 2 && assembled is not null && assembled.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()),
+                "a finish during a pending capture drains it and checks the final position without concurrent screen reads");
+        }
+        finally { if (!busy.Completion.IsCompleted) busy.Stop(false); }
     }
 
     private static async Task AnimatedAsync(IModTestContext host, string output, Action<bool, string> check)

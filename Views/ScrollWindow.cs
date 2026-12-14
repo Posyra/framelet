@@ -31,7 +31,7 @@ internal sealed class ScrollWindow : Window
     private readonly WindowMotion _trajectory;
     private readonly Border _bar;
     private TaskCompletionSource? _retired;
-    private bool _pickOnce, _correcting, _applying, _finishAfterAdjustment;
+    private bool _pickOnce, _correcting, _applying, _finishAfterAdjustment, _finalSample;
     private readonly Border _dot;
     private readonly StackPanel _panel;
     private readonly PixelRect _work;
@@ -180,6 +180,11 @@ internal sealed class ScrollWindow : Window
     {
         if (!_showPreview) return;
         using var thumb = _join.Thumbnail(476, 512);
+        DisplayPreview(thumb);
+    }
+
+    private void DisplayPreview(SKBitmap thumb)
+    {
         _preview.Update(thumb, _join.Count, _join.LastShift, _join.Height);
         AutomationProperties.SetName(_previewButton, Of($"长截图预览，{_join.Width} × {_join.Height} 像素，点击切换大小",
             $"Live preview, {_join.Width} × {_join.Height} pixels. Click to resize"));
@@ -189,6 +194,23 @@ internal sealed class ScrollWindow : Window
     {
         if (_isClosed || _sampling.IsCancellationRequested) return;
         if (keep && (_adjustment is not null || _applying)) { _finishAfterAdjustment = true; return; }
+        if (keep && _started && !_isPaused && !_manual && _review is null)
+        {
+            // F1 can land between the final wheel tick and the next scheduled sample.
+            // Let the single reader finish once, even if it is currently matching a pair.
+            if (_finalSample) return;
+            _finalSample = _step = true;
+            _afterSample = null;
+            _bar.IsHitTestVisible = false;
+            if (!_busy) State(Of("正在收尾…", "Finishing…"));
+            return;
+        }
+        EndSampling(keep);
+    }
+
+    private void EndSampling(bool keep)
+    {
+        if (_isClosed || _sampling.IsCancellationRequested) return;
         _isFinishing = keep;
         if (IsVisible && Opacity > 0)
         {
@@ -343,6 +365,7 @@ internal sealed class ScrollWindow : Window
                     await Task.Delay(_isPaused ? 70 : (int)Math.Clamp(due - now, 12, 100), token);
                     continue;
                 }
+                var finishing = _finalSample;
                 _busy = true;
                 EnableActions();
                 try
@@ -361,19 +384,28 @@ internal sealed class ScrollWindow : Window
                         State(Of("长时间未滚动，已暂停。可继续或完成。", "Paused after inactivity. Resume or finish."));
                         continue;
                     }
-                    var received = forced.HasValue ? _pending : await ReadAsync(token);
+                    using var timeout = finishing ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
+                    timeout?.CancelAfter(800);
+                    var received = forced.HasValue ? _pending : await ReadAsync(timeout?.Token ?? token);
                     if (forced.HasValue) _pending = null;
                     using var next = received;
                     if (!revise && (next is null || _isPaused && !single && forced is null)) continue;
                     token.ThrowIfCancellationRequested();
-                    var result = await Task.Run(() => revise ? _join.CorrectLast(forced!.Value, token) : _join.Append(next!, token, forced), token);
-                    if (_isClosed || token.IsCancellationRequested) continue;
+                    var show = _showPreview && !finishing;
+                    var sample = await Task.Run(() =>
+                    {
+                        var status = revise ? _join.CorrectLast(forced!.Value, token) : _join.Append(next!, token, forced);
+                        var preview = show && status == JoinState.Added && !token.IsCancellationRequested ? _join.Thumbnail(476, 512) : null;
+                        return (status, preview);
+                    }, token);
+                    using var preview = sample.preview;
+                    if (_isClosed || token.IsCancellationRequested || finishing) continue;
                     _pending?.Dispose();
                     _pending = null;
-                    switch (result)
+                    switch (sample.status)
                     {
                         case JoinState.Added:
-                            RefreshPreview();
+                            if (preview is not null) DisplayPreview(preview);
                             lastProgress = Environment.TickCount64;
                             _misses = 0;
                             _atImageLimit = false;
@@ -422,7 +454,7 @@ internal sealed class ScrollWindow : Window
                 finally
                 {
                     _busy = _applying = false;
-                    if (_finishAfterAdjustment) Stop(true);
+                    if (finishing || _finishAfterAdjustment) EndSampling(true);
                     var action = _afterSample;
                     _afterSample = null;
                     if (!_isClosed && !token.IsCancellationRequested) action?.Invoke();
