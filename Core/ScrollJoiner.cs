@@ -133,6 +133,7 @@ internal sealed class ScrollJoiner : IDisposable
         var h = before.Previous.Height;
         var field = match.Field;
         if (_fillSides && field.Width == 0) field = ScrollField.Scan(before.Previous, next, token);
+        if (_fillSides) field = field.IncludeAlignedEdges(before.Previous, next, match.Shift, token);
         // A later frame may reveal wider lines, an inline image or an additional column.
         // Never paint over an area already observed to contain real moving content.
         field = before.Field.Include(field);

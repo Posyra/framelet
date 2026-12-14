@@ -23,6 +23,7 @@ internal static class ScrollEdgeChecks
                 "a skipped page in the same repeated template cannot create a false match");
         var shortPane = list with { Height = 387, Top = 76, Bottom = 56 };
         Series(shortPane, source, [0, 112, 269, 315, 321], "short repeated list dominated by fixed UI", check);
+        EdgeDetail(check);
         IdleMotion(check);
         Animated(check);
         MovingChrome(check);
@@ -68,6 +69,25 @@ internal static class ScrollEdgeChecks
         using var actual = join.Finish();
         using var whole = Frame(p with { Height = p.Height + positions.Max() - positions.Min() }, content, positions.Min(), 0);
         check(actual.GetPixelSpan().SequenceEqual(whole.GetPixelSpan()), $"every identifier survives {label}");
+    }
+
+    private static void EdgeDetail(Action<bool, string> check)
+    {
+        var p = new Layout(932, 474, 221, 251, 52, 62);
+        using var content = Pixels.New(p.ContentWidth, 989);
+        using var card = PixelChecks.Pattern(content.Width - 28, content.Height);
+        using (var canvas = new SKCanvas(content))
+        using (var ink = new SKPaint { Color = SKColors.DarkSlateGray })
+        {
+            canvas.Clear(SKColors.AliceBlue);
+            canvas.DrawBitmap(card, 14, 0, Pixels.Sharp);
+            // A pair of very thin nested indicators appear only at opposite ends of
+            // the content. Neither should be mistaken for a stationary outer rail.
+            canvas.DrawRect(4, 812, 1, 166, ink);
+            canvas.DrawRect(content.Width - 6, 2, 2, 124, ink);
+        }
+        Series(p, content, [0, 1, 3, 22, 68, 171, 274, 377, 480, 583, 629], "a thin leading rule emerging outside the card edge", check);
+        Series(p, content, [629, 583, 480, 377, 274, 171, 68, 22, 3, 1, 0], "a nested indicator emerging during upward scrolling", check);
     }
 
     private static void IdleMotion(Action<bool, string> check)

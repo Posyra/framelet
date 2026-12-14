@@ -32,6 +32,52 @@ internal readonly record struct ScrollField(int Left, int Right, int Top, int Bo
     internal static int Difference(uint a, uint b) => Math.Abs((int)(a & 255) - (int)(b & 255)) +
         Math.Abs((int)((a >> 8) & 255) - (int)((b >> 8) & 255)) + Math.Abs((int)((a >> 16) & 255) - (int)((b >> 16) & 255));
 
+    // Thin rules, nested scroll indicators and code guides cannot establish motion
+    // by themselves. After the page has proved its shift, protect narrow details that
+    // actually share it, including ones that were absent from the first viewport.
+    public ScrollField IncludeAlignedEdges(SKBitmap previous, SKBitmap current, int shift, CancellationToken token)
+    {
+        if (Width == 0 || Left == 0 && Right == previous.Width) return this;
+        var a = MemoryMarshal.Cast<byte, uint>(previous.GetPixelSpan());
+        var b = MemoryMarshal.Cast<byte, uint>(current.GetPixelSpan());
+        var stride = current.RowBytes / 4;
+        var start = 1 + Math.Max(0, -shift);
+        var end = current.Height - 1 - Math.Max(0, shift);
+        var left = Extend(a, b, stride, shift, start, end, Left, Math.Max(0, Left - 160), -1, token);
+        var right = Extend(a, b, stride, shift, start, end, Right, Math.Min(current.Width, Right + 160), 1, token);
+        return this with { Left = left, Right = right };
+    }
+
+    private static int Extend(ReadOnlySpan<uint> a, ReadOnlySpan<uint> b, int stride, int shift,
+        int start, int end, int from, int to, int direction, CancellationToken token)
+    {
+        var boundary = from;
+        var span = 0;
+        for (var edge = from; edge != to; edge += direction)
+        {
+            if ((edge & 31) == 0) token.ThrowIfCancellationRequested();
+            var x = direction < 0 ? edge - 1 : edge;
+            var moving = false;
+            for (var y = start; y < end; y++)
+            {
+                var j = y * stride + x;
+                var i = j + shift * stride;
+                if (a[j] == b[j] && a[i] == b[i]) continue;
+                if (Difference(a[i], b[j]) > 3 || Math.Max(Difference(a[j], b[j]), Difference(a[i], b[i])) < 6) continue;
+                if (Difference(b[j], b[j - stride]) + Difference(b[j], b[j + stride]) < 6) continue;
+                if (Difference(a[i - stride], b[j - stride]) + Difference(a[i + stride], b[j + stride]) > 6) continue;
+                moving = true;
+                break;
+            }
+            if (moving) { span++; continue; }
+            // An unrelated animated icon can momentarily travel at the same speed.
+            // Wide motion was already handled by Scan; only restore thin accents here.
+            if (span is > 0 and <= 6) boundary = edge;
+            span = 0;
+        }
+        return span is > 0 and <= 6 ? to : boundary;
+    }
+
     public static ScrollField Scan(SKBitmap previous, SKBitmap current, CancellationToken token)
     {
         var width = current.Width;
