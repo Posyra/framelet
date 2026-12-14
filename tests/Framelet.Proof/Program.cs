@@ -28,6 +28,7 @@ try
         await ClipboardChecks.RunAsync(Check);
         Renders.Icon(output, Check);
         await PickerChecks.RunAsync(host, output, Check);
+        await CanvasChecks.RunAsync(host, output, Check);
         await HandoffChecks.RunAsync(host, Check);
         await host.DrainUIAsync();
         var version = typeof(FrameletMod).Assembly.GetName().Version?.ToString(3);

@@ -1,0 +1,410 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Posyra.Framelet.Core;
+using Posyra.Framelet.Services;
+using SkiaSharp;
+
+namespace Posyra.Framelet.Views;
+
+/// <summary>A single source-pixel document for an on-screen selection, imported image or an existing pin.</summary>
+internal sealed class PixelCanvas : Control, IDisposable
+{
+    public Document Document { get; }
+    public Scene Scene => _preview ?? Document.Current;
+    public Viewport View => _viewport ?? Fit();
+    public bool IsDragging => _drag != Gesture.None;
+    public bool IsPanning { get; set; }
+    public bool IsFrozen { get; }
+    public bool IsBlocked { get; set; }
+    public Box? WindowHint { get; set; }
+    public int Selected { get; private set; } = -1;
+    public SKPoint Hover => _hover;
+    public Ink Ink { get; set; }
+    public Tool Tool { get; private set; }
+    public event Action? Changed;
+    public event Action? SelectionCompleted;
+    public event Action? CopyRequested;
+    public event Action? CancelRequested;
+    public event Action<SKPoint, int>? TextRequested;
+    public event Action<SKColor>? ColorSampled;
+    public event Action<int>? SizeStep;
+
+    private readonly SKBitmap _source;
+    private readonly FrameletSettings _settings;
+    private readonly List<SKPoint> _stroke = [];
+    private Viewport? _viewport;
+    private Viewport _startView;
+    private Point _startPointer;
+    private SKPoint _anchor, _hover;
+    private Scene? _preview;
+    private Grip _grip;
+    private Gesture _drag;
+    private IPointer? _pointer;
+    private bool _hasHover;
+    private bool _isDisposed;
+    private StandardCursorType? _cursor;
+
+    public PixelCanvas(SKBitmap source, FrameletSettings settings, bool isFrozen)
+    {
+        _settings = settings;
+        _source = source;
+        source.SetImmutable();
+        IsFrozen = isFrozen;
+        Document = new(source.Width, source.Height, !isFrozen, settings.UndoLimit);
+        var color = Core.Clip.TryColor(settings.PenColor, out var ink) ? ink : new SKColor(244, 84, 65);
+        Ink = new(color, settings.StrokeWidth, settings.TextSize, settings.BlockSize, false, settings.HasTextOutline);
+        Focusable = true;
+        ClipToBounds = true;
+        SizeChanged += (_, _) => { _viewport = null; Notify(); };
+        SetCursor(isFrozen ? StandardCursorType.Cross : StandardCursorType.Arrow);
+    }
+
+    public SKImage Snapshot() => SKImage.FromBitmap(_source);
+
+    public SKColor ColorAt(SKPoint point) => _source.GetPixel(Math.Clamp((int)point.X, 0, _source.Width - 1), Math.Clamp((int)point.Y, 0, _source.Height - 1));
+
+    public void SetTool(Tool tool)
+    {
+        AbortGesture();
+        Tool = tool;
+        Selected = -1;
+        UpdateCursor();
+        Notify();
+    }
+
+    public void Select(Box box)
+    {
+        AbortGesture();
+        Document.Select(box);
+        Selected = -1;
+        Notify();
+    }
+
+    public void ChangeInk(Ink ink)
+    {
+        Ink = ink;
+        if (Selected >= 0 && Selected < Scene.Marks.Length)
+        {
+            var mark = Scene.Marks[Selected];
+            Document.Replace(Selected, mark with { Ink = ink });
+        }
+        Notify();
+    }
+
+    public void SetText(SKPoint origin, int index, string value)
+    {
+        var text = value.TrimEnd();
+        if (text.Length == 0) return;
+        var mark = new Mark(Tool.Text, origin, origin, Ink, text);
+        if (index >= 0 && index < Document.Current.Marks.Length) Document.Replace(index, mark);
+        else Document.Add(mark);
+        Selected = -1;
+        Notify();
+    }
+
+    public void DeleteSelected()
+    {
+        if (Selected < 0 || Selected >= Scene.Marks.Length) return;
+        Document.Remove(Selected);
+        Selected = -1;
+        Notify();
+    }
+
+    public void Undo(bool redo = false)
+    {
+        AbortGesture();
+        if (redo) Document.Redo(); else Document.Undo();
+        Selected = -1;
+        Notify();
+    }
+
+    public void ClearMarks()
+    {
+        Document.Clear();
+        Selected = -1;
+        Notify();
+    }
+
+    public void Nudge(int dx, int dy, bool resize)
+    {
+        if (!Scene.Crop.HasArea || IsDragging) return;
+        if (Selected >= 0) Document.Replace(Selected, Move(Scene.Marks[Selected], dx, dy));
+        else Document.Select(Scene.Crop.Change(resize ? Grip.Right | Grip.Bottom : Grip.Move, dx, dy, Document.Image));
+        Notify();
+    }
+
+    private Mark Move(Mark mark, float dx, float dy)
+    {
+        var bounds = mark.Bounds;
+        var limit = Document.Image;
+        var left = Math.Min(0, limit.X - bounds.X);
+        var right = Math.Max(0, limit.Right - bounds.Right);
+        var top = Math.Min(0, limit.Y - bounds.Y);
+        var bottom = Math.Max(0, limit.Bottom - bounds.Bottom);
+        return mark.Translate(Math.Clamp(dx, left, right), Math.Clamp(dy, top, bottom));
+    }
+
+    public void ResetZoom()
+    {
+        _viewport = null;
+        Notify();
+    }
+
+    public void Zoom(double factor, Point? pivot = null)
+    {
+        var at = pivot ?? new Point(Bounds.Width / 2, Bounds.Height / 2);
+        var scale = (float)Math.Clamp(View.Scale * factor, Math.Min(Fit().Scale, 1) * .6f, Math.Max(18, Fit().Scale * 2));
+        _viewport = KeepVisible(View.ZoomAt((float)at.X, (float)at.Y, scale));
+        Notify();
+    }
+
+    private Viewport Fit() => Viewport.Fit((float)Bounds.Width, (float)Bounds.Height, Document.Image, IsFrozen ? 0 : 20);
+
+    private Viewport KeepVisible(Viewport viewport)
+    {
+        var w = _source.Width * viewport.Scale;
+        var h = _source.Height * viewport.Scale;
+        var inset = Math.Min(48, Math.Min(w, h) / 2);
+        return viewport with
+        {
+            X = Math.Clamp(viewport.X, inset - w, Math.Max(0, (float)Bounds.Width - inset)),
+            Y = Math.Clamp(viewport.Y, inset - h, Math.Max(0, (float)Bounds.Height - inset))
+        };
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        if (_isDisposed || Bounds.Width < 1 || Bounds.Height < 1) return;
+        var hasLens = _hasHover && !IsBlocked && _settings.HasLens && (Tool == Tool.Picker ||
+            _drag == Gesture.Select || _drag == Gesture.Adjust && _grip != Grip.Move || !Scene.Crop.HasArea);
+        var hint = Scene.Crop.HasArea || _drag != Gesture.None || !_hasHover || WindowHint is not { } area || !area.Contains(_hover) ? default : area;
+        context.Custom(new CanvasDraw(new Rect(Bounds.Size), Snapshot(), View, Scene, Selected, hint, _hover,
+            hasLens ? ColorAt(_hover) : null, _settings.HasCrosshair && _hasHover && (!Scene.Crop.HasArea || _drag == Gesture.Select),
+            _settings.DimPercent, _settings.ColorFormat, IsFrozen));
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (IsBlocked || IsDragging || _isDisposed) return;
+        var point = e.GetCurrentPoint(this);
+        var props = point.Properties;
+        if (props.IsRightButtonPressed)
+        {
+            if (Tool != Tool.Select || Selected >= 0) SetTool(Tool.Select);
+            else if (Scene.Crop.HasArea && IsFrozen) Select(default);
+            else CancelRequested?.Invoke();
+            e.Handled = true;
+            return;
+        }
+        if (!props.IsLeftButtonPressed && !props.IsMiddleButtonPressed) return;
+        Focus();
+        _startPointer = point.Position;
+        _startView = View;
+        _anchor = _hover = Source(point.Position);
+        var crop = Scene.Crop;
+        var tolerance = 6 / View.Scale;
+        e.Handled = true;
+        if (IsPanning || props.IsMiddleButtonPressed) _drag = Gesture.Pan;
+        else if (Tool == Tool.Picker)
+        {
+            ColorSampled?.Invoke(ColorAt(_anchor));
+            return;
+        }
+        else if (!crop.HasArea || e.KeyModifiers.HasFlag(KeyModifiers.Control) || !crop.Contains(_anchor) && crop.Hit(_anchor, tolerance) == Grip.None)
+        {
+            _drag = Gesture.Select;
+            Selected = -1;
+        }
+        else if (Tool == Tool.Select)
+        {
+            Selected = Scene.Hit(_anchor, tolerance);
+            _grip = crop.Hit(_anchor, tolerance);
+            if (e.ClickCount == 2 && Selected >= 0 && Scene.Marks[Selected].Tool == Tool.Text)
+            {
+                var mark = Scene.Marks[Selected];
+                Ink = mark.Ink;
+                TextRequested?.Invoke(mark.A, Selected);
+                return;
+            }
+            if (e.ClickCount == 2 && _settings.IsDoubleClickCopy && _grip == Grip.Move && Selected < 0)
+            {
+                CopyRequested?.Invoke();
+                return;
+            }
+            if (Selected >= 0 && _grip == Grip.Move)
+            {
+                _drag = Gesture.MoveMark;
+                Ink = Scene.Marks[Selected].Ink;
+            }
+            else { _drag = Gesture.Adjust; Selected = -1; }
+        }
+        else if (Tool == Tool.Eraser)
+        {
+            Selected = Scene.Hit(_anchor, tolerance);
+            DeleteSelected();
+            return;
+        }
+        else if (Tool == Tool.Text)
+        {
+            TextRequested?.Invoke(_anchor, -1);
+            return;
+        }
+        else
+        {
+            _drag = Gesture.Draw;
+            _stroke.Clear();
+            _stroke.Add(_anchor);
+        }
+        _pointer = e.Pointer;
+        e.Pointer.Capture(this);
+        UpdateCursor();
+        UpdateGesture(point.Position, e.KeyModifiers);
+        Notify();
+    }
+
+    private SKPoint Source(Point point) => Document.Image.Clamp(View.ToSource((float)point.X, (float)point.Y));
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (_isDisposed || IsBlocked) return;
+        var p = e.GetPosition(this);
+        _hasHover = true;
+        _hover = Source(p);
+        if (IsDragging && _pointer == e.Pointer) UpdateGesture(p, e.KeyModifiers);
+        else UpdateCursor();
+        if (IsDragging || Tool == Tool.Picker || !Scene.Crop.HasArea) InvalidateVisual();
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        _hasHover = false;
+        InvalidateVisual();
+    }
+
+    private void UpdateGesture(Point point, KeyModifiers modifiers)
+    {
+        if (_drag == Gesture.Pan)
+        {
+            _viewport = KeepVisible(_startView with { X = _startView.X + (float)(point.X - _startPointer.X), Y = _startView.Y + (float)(point.Y - _startPointer.Y) });
+            return;
+        }
+        var start = Document.Current;
+        var end = Source(point);
+        var delta = end - _anchor;
+        if (modifiers.HasFlag(KeyModifiers.Shift) && _drag is Gesture.Select or Gesture.Draw && Tool is not (Tool.Pen or Tool.Marker))
+            end = Document.Constrain(_drag == Gesture.Select ? Tool.Select : Tool, _anchor, end, Document.Image);
+        switch (_drag)
+        {
+            case Gesture.Select:
+                _preview = start with { Crop = Box.Between(_anchor, end).Intersect(Document.Image) };
+                break;
+            case Gesture.Adjust:
+                _preview = start with { Crop = start.Crop.Change(_grip, (int)Math.Round(delta.X), (int)Math.Round(delta.Y), Document.Image) };
+                break;
+            case Gesture.MoveMark:
+                _preview = start with { Marks = start.Marks.SetItem(Selected, Move(start.Marks[Selected], delta.X, delta.Y)) };
+                break;
+            case Gesture.Draw:
+                end = start.Crop.Clamp(end);
+                var isStroke = Tool is Tool.Pen or Tool.Marker;
+                if (isStroke && _stroke.Count < 16_000 && SKPoint.Distance(_stroke[^1], end) * View.Scale >= 1.25) _stroke.Add(end);
+                var text = Tool == Tool.Step ? start.NextStep(_settings.FirstStep).ToString() : "";
+                var mark = new Mark(Tool, _anchor, end, Ink, text, isStroke ? [.. _stroke] : default);
+                _preview = mark.IsDrawable ? start with { Marks = start.Marks.Add(mark) } : start;
+                break;
+        }
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (!IsDragging || e.Pointer != _pointer) return;
+        var point = e.GetPosition(this);
+        UpdateGesture(point, e.KeyModifiers);
+        var didSelect = _drag == Gesture.Select;
+        if (didSelect && Math.Abs(point.X - _startPointer.X) < 2 && Math.Abs(point.Y - _startPointer.Y) < 2)
+        {
+            _preview = WindowHint is { } hint && hint.Contains(_anchor) ? Document.Current with { Crop = hint } : Document.Current;
+            didSelect = _preview != Document.Current;
+        }
+        if (_preview is { Crop.HasArea: true } next && next != Document.Current) Document.Commit(next);
+        AbortGesture();
+        UpdateCursor();
+        Notify();
+        if (didSelect && Scene.Crop.HasArea) SelectionCompleted?.Invoke();
+        e.Handled = true;
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        if (_pointer is null) return;
+        _pointer = null;
+        AbortGesture();
+        Notify();
+    }
+
+    public void AbortGesture()
+    {
+        _drag = Gesture.None;
+        _preview = null;
+        _stroke.Clear();
+        var p = _pointer;
+        _pointer = null;
+        if (p?.Captured == this) p.Capture(null);
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        if (IsBlocked || IsDragging) return;
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) SizeStep?.Invoke(Math.Sign(e.Delta.Y));
+        else Zoom(Math.Pow(1.13, Math.Clamp(e.Delta.Y, -4, 4)), e.GetPosition(this));
+        e.Handled = true;
+    }
+
+    private void UpdateCursor()
+    {
+        if (_drag == Gesture.Pan || IsPanning) { SetCursor(StandardCursorType.Hand); return; }
+        if (Tool != Tool.Select) { SetCursor(Tool == Tool.Text ? StandardCursorType.Ibeam : StandardCursorType.Cross); return; }
+        SetCursor(Scene.Crop.Hit(_hover, 6 / View.Scale) switch
+        {
+            Grip.Left or Grip.Right => StandardCursorType.SizeWestEast,
+            Grip.Top or Grip.Bottom => StandardCursorType.SizeNorthSouth,
+            Grip.Left | Grip.Top or Grip.Right | Grip.Bottom => StandardCursorType.TopLeftCorner,
+            Grip.Right | Grip.Top or Grip.Left | Grip.Bottom => StandardCursorType.TopRightCorner,
+            Grip.Move => StandardCursorType.SizeAll,
+            _ => StandardCursorType.Cross
+        });
+    }
+
+    private void SetCursor(StandardCursorType value)
+    {
+        if (_cursor == value) return;
+        _cursor = value;
+        Cursor = new Cursor(value);
+    }
+
+    private void Notify()
+    {
+        InvalidateVisual();
+        Changed?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        if (_isDisposed) return;
+        _isDisposed = true;
+        AbortGesture();
+        _source.Dispose();
+    }
+
+    private enum Gesture { None, Select, Adjust, MoveMark, Draw, Pan }
+}
