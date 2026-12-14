@@ -16,7 +16,7 @@ internal static class ScrollLayoutChecks
     {
         var desktop = new Layout(1100, 610, 247, 321, 65, 86);
         using var content = PixelChecks.Pattern(desktop.ContentWidth, 2400);
-        using (var idle = new ScrollJoiner(Frame(desktop, content, 0, 0), 6))
+        using (var idle = new ScrollJoiner(Frame(desktop, content, 0, 0)))
         {
             var stable = true;
             for (var i = 1; i <= 8; i++)
@@ -43,7 +43,7 @@ internal static class ScrollLayoutChecks
         var travel = offsets.Max() - offsets.Min();
         using var content = faint ? Faint(page.ContentWidth, page.ContentHeight + travel) :
             PixelChecks.Pattern(page.ContentWidth, page.ContentHeight + travel + (jump ? 900 : 0));
-        using var scroll = new ScrollJoiner(Frame(page, content, offsets[0], 0), 50);
+        using var scroll = new ScrollJoiner(Frame(page, content, offsets[0], 0));
         var ok = true;
         for (var n = 1; n < offsets.Length; n++)
         {

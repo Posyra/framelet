@@ -78,7 +78,6 @@
   <data name="Framelet_AdaptiveScroll" xml:space="preserve"><value>长截图智能跟随</value></data>
   <data name="Framelet_AdaptiveScroll_Help" xml:space="preserve"><value>快速滚动时提高采集频率。失去重叠时保持监听，稍微回滚即可续接。</value></data>
   <data name="Framelet_ScrollInterval" xml:space="preserve"><value>长截图采集间隔（毫秒）</value></data>
-  <data name="Framelet_MaxScrollFrames" xml:space="preserve"><value>长截图最大帧数</value></data>
   <data name="Framelet_Group_Ink" xml:space="preserve"><value>编辑与标注</value></data>
   <data name="Framelet_Theme" xml:space="preserve"><value>帧贴主题</value></data>
   <data name="Framelet_PenColor" xml:space="preserve"><value>默认标注颜色（HEX）</value></data>

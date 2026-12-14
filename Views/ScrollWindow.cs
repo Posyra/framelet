@@ -36,7 +36,7 @@ internal sealed class ScrollWindow : Window
     private readonly StackPanel _panel;
     private readonly PixelRect _work;
     private readonly double _density;
-    private readonly int _limit, _interval;
+    private readonly int _interval;
     private readonly bool _manual, _adaptive;
     private bool _showPreview;
     private readonly PixelRect? _selection;
@@ -45,10 +45,8 @@ internal sealed class ScrollWindow : Window
     private readonly Button _previewButton, _toggle;
     private readonly ScrollPreview _preview;
     private readonly StackPanel _actions;
-    private readonly Border _progress;
-    private readonly TextBlock _counter;
     private bool _started;
-    private bool _isPaused, _isFinishing, _isClosed, _busy, _step, _isLimited;
+    private bool _isPaused, _isFinishing, _isClosed, _busy, _step, _atImageLimit;
     private bool? _lastPause;
     private int? _adjustment;
     private int _misses, _quickSamples;
@@ -62,8 +60,7 @@ internal sealed class ScrollWindow : Window
         Func<CancellationToken, Task<SKBitmap?>>? choose = null)
     {
         _sampling = CancellationTokenSource.CreateLinkedTokenSource(token);
-        _limit = settings.MaxScrollFrames;
-        _join = new ScrollJoiner(first, _limit, settings.FillScrollSides);
+        _join = new ScrollJoiner(first, settings.FillScrollSides);
         _adaptive = settings.AdaptiveScroll;
         _showPreview = settings.ShowScrollPreview;
         _grab = grab;
@@ -115,17 +112,14 @@ internal sealed class ScrollWindow : Window
         _previewButton.VerticalContentAlignment = VerticalAlignment.Stretch;
         _previewButton.VerticalAlignment = VerticalAlignment.Stretch;
         _toggle = _k.Button(null, null, expand, TogglePreview, Tone.Accent, 32, symbol: _k.ScrollGlyph(21)).Named("ScrollGlyph");
-        _counter = _k.Text("", 10.5, _k.Accent, FontWeight.SemiBold).Named("ScrollCount");
-        var heading = Columns("Auto,*,Auto", 7, _toggle, Col(2, _summary, Columns("Auto,*", 6, _dot, _guide)).CenterLeft(), _counter);
+        var heading = Columns("Auto,*", 7, _toggle, Col(2, _summary, Columns("Auto,*", 6, _dot, _guide)).CenterLeft());
         _actions = Row(4, _undo, _align, _pause, _add, _select, _k.Divider(true), cancel, _finish);
         _actions.HorizontalAlignment = HorizontalAlignment.Center;
         _actions.VerticalAlignment = VerticalAlignment.Center;
         _compact = new Grid { Children = { heading, _actions, _previewButton }, ColumnSpacing = 6, RowSpacing = 6 };
-        _progress = new Border { Background = _k.Solid, Height = 2, HorizontalAlignment = HorizontalAlignment.Left,
-            CornerRadius = new CornerRadius(2), VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
         _panel = Col(7, _compact);
         _panel.VerticalAlignment = VerticalAlignment.Top;
-        _bar = _k.Card(new Panel { Children = { _panel, _progress } }, 15, 8, _k.Glass).Named("ScrollStatus");
+        _bar = _k.Card(_panel, 15, 8, _k.Glass).Named("ScrollStatus");
         LayoutDock(_dock);
         if (_showPreview) RefreshPreview();
         _bar.ClipToBounds = true;
@@ -166,10 +160,7 @@ internal sealed class ScrollWindow : Window
         Grid.SetRow(_previewButton, expanded ? 1 : 0);
         _previewButton.IsVisible = _showPreview;
         _toggle.IsVisible = !tiny;
-        _counter.IsVisible = expanded;
         _actions.Spacing = expanded ? 4 : 2;
-        _progress.IsVisible = expanded;
-        _progress.Width = Math.Max(0, size.Width - 18) * _join.Count / _limit;
     }
 
     private void TogglePreview()
@@ -190,9 +181,8 @@ internal sealed class ScrollWindow : Window
         if (!_showPreview) return;
         using var thumb = _join.Thumbnail(476, 512);
         _preview.Update(thumb, _join.Count, _join.LastShift, _join.Height);
-        AutomationProperties.SetName(_previewButton, Of($"长截图预览，已接入 {_join.Count} 帧，点击切换大小",
-            $"Live preview, {_join.Count} frames. Click to resize"));
-        _progress.Width = Math.Max(0, _dock.Width - 18) * _join.Count / _limit;
+        AutomationProperties.SetName(_previewButton, Of($"长截图预览，{_join.Width} × {_join.Height} 像素，点击切换大小",
+            $"Live preview, {_join.Width} × {_join.Height} pixels. Click to resize"));
     }
 
     public void Stop(bool keep)
@@ -212,7 +202,7 @@ internal sealed class ScrollWindow : Window
 
     private void TogglePause()
     {
-        if (_manual || _review is not null || _isLimited) return;
+        if (_manual || _review is not null || _atImageLimit) return;
         _isPaused = !_isPaused;
         _step = _pickOnce = false;
         State(_isPaused ? Of("暂停 · 可单次采集", "Paused · Step or resume") : Of("继续同向滚动", "Keep scrolling"));
@@ -221,7 +211,6 @@ internal sealed class ScrollWindow : Window
     private void State(string text)
     {
         var summary = $"{_join.Width} × {_join.Height}";
-        _counter.Text = $"{_join.Count} / {_limit}";
         if (_summary.Text != summary && IsVisible) _k.Motion.Enter(_summary, y: 2, duration: 123);
         _summary.Text = summary;
         _dot.Background = _isPaused ? _k.Peach.Solid : _k.Solid;
@@ -244,8 +233,8 @@ internal sealed class ScrollWindow : Window
     {
         if (_isClosed || _sampling.IsCancellationRequested) return;
         var idle = !_busy && _review is null && _adjustment is null;
-        _pause.IsEnabled = !_isLimited && _review is null && _adjustment is null;
-        var step = _isPaused && !_isLimited && _review is null;
+        _pause.IsEnabled = !_atImageLimit && _review is null && _adjustment is null;
+        var step = _isPaused && !_atImageLimit && _review is null;
         _k.Motion.Present(_add, step, y: 2, scale: .97, duration: 120);
         _k.Motion.Present(_select, step && !_manual && _choose is not null, y: 2, scale: .97, duration: 126);
         _add.IsEnabled = _select.IsEnabled = idle && step;
@@ -266,7 +255,7 @@ internal sealed class ScrollWindow : Window
         if (_busy) { _afterSample = Undo; return; }
         if (_review is not null || !_join.Undo()) return;
         _isPaused = true;
-        _isLimited = false;
+        _atImageLimit = false;
         _pending?.Dispose();
         _pending = null;
         RefreshPreview();
@@ -387,12 +376,11 @@ internal sealed class ScrollWindow : Window
                             RefreshPreview();
                             lastProgress = Environment.TickCount64;
                             _misses = 0;
+                            _atImageLimit = false;
                             if (_adaptive && next is not null && Math.Abs(_join.LastShift) * 5 >= next.Height)
                                 _quickSamples = 4;
-                            _isLimited = _join.Count >= _limit;
-                            if (_isLimited) _isPaused = true;
                             var delta = $"{(_join.Direction > 0 ? "↓" : "↑")} {Math.Abs(_join.LastShift)} px";
-                            State(revise ? Of($"接缝已更新 {delta}", $"Seam updated {delta}") : _isLimited ? Of("已达帧数上限，可撤回或完成", "Frame limit reached · Undo or finish") :
+                            State(revise ? Of($"接缝已更新 {delta}", $"Seam updated {delta}") :
                                 _manual ? NextFrame() : _isPaused ? Of($"已接上 {delta} · 暂停中", $"Joined {delta} · Paused") :
                                 Of($"已接上 {delta}", $"Joined {delta}"));
                             break;
@@ -419,7 +407,7 @@ internal sealed class ScrollWindow : Window
                                 Of("选区已变化 · 重新采集或完成", "Area changed · Retry or finish"));
                             break;
                         case JoinState.Limit:
-                            _isPaused = _isLimited = true;
+                            _isPaused = _atImageLimit = true;
                             State(Of("已达图像上限 · 可撤回或完成", "Image limit reached · Undo or finish"));
                             break;
                     }

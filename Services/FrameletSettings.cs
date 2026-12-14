@@ -224,10 +224,6 @@ public sealed partial class FrameletSettings : ObservableObject
     [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Grab, Min = 160, Max = 2500)]
     public int ScrollInterval { get; set => SetProperty(ref field, Math.Clamp(value, 160, 2500)); } = 360;
 
-    [DynamicLocaleKey(LocaleKey.Framelet_MaxScrollFrames)]
-    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Grab, Min = 2, Max = 120)]
-    public int MaxScrollFrames { get; set => SetProperty(ref field, Math.Clamp(value, 2, 120)); } = 48;
-
     [DynamicLocaleKey(LocaleKey.Framelet_Theme)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Appearance)]
     public ThemeChoice Theme { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : ThemeChoice.System); } = ThemeChoice.System;

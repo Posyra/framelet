@@ -26,7 +26,7 @@ internal static class ScrollChecks
             "negative display origins and Retina backing pixels round-trip");
         var clipped = Region.ToSource(desktop, image, new PixelRect(-10, -140, 100, 70));
         check(clipped == new Box(3820, 0, 20, 120), "window hints are clipped to the active display");
-        var settings = new FrameletSettings { ScrollInterval = 300, MaxScrollFrames = 6 };
+        var settings = new FrameletSettings { ScrollInterval = 300 };
         var work = new PixelRect(-2560, -512, 2560, 1440);
         var safe = ScrollDock.Choose(work, new(-2290, -405, 1730, 1025), 1.5, true);
         var compact = ScrollDock.Choose(work, work, 1.5, true);
@@ -117,7 +117,7 @@ internal static class ScrollChecks
                 LocaleManager.CurrentLocale = chinese ? LocaleName.ZhHans : LocaleName.En;
                 var suffix = chinese ? ".zh-Hans" : "";
                 var settings = new FrameletSettings { Theme = chinese ? ThemeChoice.Light : ThemeChoice.Dark, ScrollInterval = 160,
-                    Motion = MotionChoice.Full, MaxScrollFrames = 20 };
+                    Motion = MotionChoice.Full };
                 var frames = 0;
                 var window = new ScrollWindow(Slice(0), region, settings, host.Services.GetRequiredService<IWindowHelper>(), _ =>
                 {

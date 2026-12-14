@@ -14,7 +14,7 @@ internal static class HostChecks
     public static async Task RunAsync(IModTestContext host, string zip, string output, Action<bool, string> check)
     {
         var file = Path.Combine(host.GetModDataDirectory(Id), "settings.json");
-        await File.WriteAllTextAsync(file, """{"Version":"1.0.0","FutureOption":42,"DefaultRecipe":0,"PinOpacity":1000,"UndoLimit":-9,"Theme":-1}""");
+        await File.WriteAllTextAsync(file, """{"Version":"1.0.0","FutureOption":42,"MaxScrollFrames":2,"DefaultRecipe":0,"PinOpacity":1000,"UndoLimit":-9,"Theme":-1}""");
         var result = await host.ModManager.ImportZipAsync(zip);
         foreach (var diagnostic in result.Diagnostics) Console.WriteLine(diagnostic);
         check(host.Mods.IsAvailable(Id), $"real host imports and activates Release ZIP ({result.Status})");
@@ -56,6 +56,8 @@ internal static class HostChecks
         var groups = view?.ItemsSource?.OfType<SettingsGroupItem>().ToArray() ?? [];
         var items = groups.SelectMany(g => g.Children ?? []).ToArray();
         check(groups.Length == 9 && items.Length >= 89, $"native settings expose {items.Length} controls across {groups.Length} groups");
+        check(items.All(i => i.HeaderKey is not DynamicLocaleKey { Key: "Framelet_MaxScrollFrames" }),
+            "imported legacy capture counts have no effect on the native scroll settings");
         check(items.All(i => i.HeaderKey is DynamicLocaleKey { Key: string key } &&
             LocaleManager.TryGetString(key, LocaleName.ZhHans, out var zh) && !string.IsNullOrWhiteSpace(zh) &&
             LocaleManager.TryGetString(key, LocaleName.En, out var en) && !string.IsNullOrWhiteSpace(en)),

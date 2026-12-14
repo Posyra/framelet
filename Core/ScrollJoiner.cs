@@ -20,7 +20,6 @@ internal sealed class ScrollJoiner : IDisposable
     public bool CanUndo => _undo is not null;
     private readonly List<SKBitmap> _strips = [];
     public bool HasFixedSides => _sides.Active;
-    private readonly int _limit;
     private readonly bool _fillSides;
     private readonly SKBitmap _original;
     private ScrollField _field;
@@ -30,12 +29,11 @@ internal sealed class ScrollJoiner : IDisposable
     private UndoState? _undo;
     private sealed record UndoState(SKBitmap Previous, int Cut, int Strips, int Direction, int Height, int LastShift, int Confidence, ScrollField Field, ScrollSides Sides);
 
-    public ScrollJoiner(SKBitmap first, int limit, bool fillSides = true)
+    public ScrollJoiner(SKBitmap first, bool fillSides = true)
     {
         Pixels.Validate(first.Width, first.Height);
         _original = _previous = first;
         _fillSides = fillSides;
-        _limit = limit;
         Height = first.Height;
     }
 
@@ -62,7 +60,6 @@ internal sealed class ScrollJoiner : IDisposable
     public JoinState Append(SKBitmap next, CancellationToken token = default, int? manualShift = null)
     {
         token.ThrowIfCancellationRequested();
-        if (Count >= _limit) return JoinState.Limit;
         if (next.Width != Width || next.Height != _previous.Height || next.ColorType != SKColorType.Bgra8888 ||
             next.ColorType != _previous.ColorType || _previous.RowBytes != next.RowBytes) return JoinState.Resized;
         var h = next.Height;

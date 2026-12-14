@@ -78,7 +78,6 @@
   <data name="Framelet_AdaptiveScroll" xml:space="preserve"><value>Adaptive scroll sampling</value></data>
   <data name="Framelet_AdaptiveScroll_Help" xml:space="preserve"><value>Speed up sampling on large steps and keep watching for overlap if you scroll back.</value></data>
   <data name="Framelet_ScrollInterval" xml:space="preserve"><value>Scroll sampling interval (ms)</value></data>
-  <data name="Framelet_MaxScrollFrames" xml:space="preserve"><value>Maximum scroll frames</value></data>
   <data name="Framelet_Group_Ink" xml:space="preserve"><value>Editor and annotation</value></data>
   <data name="Framelet_Theme" xml:space="preserve"><value>Framelet theme</value></data>
   <data name="Framelet_PenColor" xml:space="preserve"><value>First ink color (HEX)</value></data>

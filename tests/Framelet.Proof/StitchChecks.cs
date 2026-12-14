@@ -9,7 +9,8 @@ internal static class StitchChecks
     {
         ScrollingFixtures.Test(check);
         ScrollLayoutChecks.Run(check);
-        using var join = new ScrollJoiner(PixelChecks.Pattern(310, 250), 5);
+        ContinuousCapture(check);
+        using var join = new ScrollJoiner(PixelChecks.Pattern(310, 250));
         using var duplicate = PixelChecks.Pattern(310, 250);
         check(join.Append(duplicate) == JoinState.Unchanged && join.Height == 250, "scrolling ignores repeated frames");
         foreach (var offset in new[] { 21, 148, 207 })
@@ -24,24 +25,24 @@ internal static class StitchChecks
         check(join.Append(unrelated) == JoinState.Uncertain && join.Height == 457, "unrelated content cannot corrupt a valid capture");
         using var resized = PixelChecks.Pattern(207, 111);
         check(join.Append(resized) == JoinState.Resized && join.Count == 4, "display changes never silently alter a scroll region");
-        using var sticky = new ScrollJoiner(Page(0, 260), 3);
+        using var sticky = new ScrollJoiner(Page(0, 260));
         using var second = Page(87, 260);
         using var third = Page(171, 260);
-        check(sticky.Append(second) == JoinState.Added && sticky.Append(third) == JoinState.Added && sticky.Append(third) == JoinState.Limit,
-            "sticky bars are detected and capture honors the frame budget");
+        check(sticky.Append(second) == JoinState.Added && sticky.Append(third) == JoinState.Added && sticky.Append(third) == JoinState.Unchanged,
+            "sticky bars survive an extra duplicate sample");
         using var joined = sticky.Finish();
         using var whole = Page(0, 431);
         check(joined.GetPixelSpan().SequenceEqual(whole.GetPixelSpan()), "fixed header and footer appear once with no overlapping lines");
         check(sticky.CorrectLast(-30) == JoinState.Reversed && sticky.CorrectLast(261) == JoinState.Uncertain && sticky.Height == 431,
             "a correction cannot cross the original direction, exceed a frame or alter the accepted image on error");
         check(sticky.CorrectLast(80) == JoinState.Added && sticky.Height == 427 && sticky.Count == 3 && sticky.LastShift == 80,
-            "review may replace the final seam even after reaching the frame budget");
+            "review may replace the final seam without advancing");
         check(sticky.CorrectLast(84) == JoinState.Added && sticky.CanUndo && sticky.Height == 431,
             "successive adjustments do not advance the frame counter");
         using var fixedUp = sticky.Finish();
         check(fixedUp.GetPixelSpan().SequenceEqual(whole.GetPixelSpan()) && sticky.Undo() && sticky.Height == 347 && sticky.Count == 2,
             "a corrected sticky page is pixel-exact and undo still restores the previous viewport");
-        using var reverse = new ScrollJoiner(Page(87, 260), 4);
+        using var reverse = new ScrollJoiner(Page(87, 260));
         using var top = Page(0, 260);
         check(reverse.Append(top, manualShift: 87) == JoinState.Added && reverse.CorrectLast(-87) == JoinState.Added &&
             reverse.OriginalOffset == 87 && reverse.Direction == -1, "the first seam can still change direction before the next sample");
@@ -53,6 +54,32 @@ internal static class StitchChecks
         var stack = Combine.Join(clips, false, 15, SKColors.Transparent, default);
         check(side.Width == 310 + 207 + 9 && side.Height == 260 && stack.Width == 310 && stack.Height == 386,
             "manual horizontal and vertical joins preserve pixels and requested spacing");
+    }
+
+    private static void ContinuousCapture(Action<bool, string> check)
+    {
+        using var sequence = new ScrollJoiner(PixelChecks.Pattern(80, 96));
+        var offset = 0;
+        var previous = 0;
+        for (var i = 0; i < 512; i++)
+        {
+            previous = offset;
+            offset += 1 + i % 3;
+            using var sample = PixelChecks.Pattern(80, 96, offset);
+            if (sequence.Append(sample) != JoinState.Added) break;
+        }
+        using var actual = sequence.Finish();
+        using var expected = PixelChecks.Pattern(80, 96 + offset);
+        check(sequence.Count == 513 && actual.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()),
+            $"continuous one-to-three pixel scrolling remains pixel-exact after 512 appends (height {sequence.Height}, count {sequence.Count})");
+        using var preview = sequence.Thumbnail(110, 230);
+        check(preview.Height == 230 && sequence.Undo() && sequence.Height == 96 + previous,
+            "live preview and undo keep working after hundreds of small shifts");
+        using var large = new ScrollJoiner(PixelChecks.Pattern(24, Pixels.MaxEdge - 5));
+        using var last = PixelChecks.Pattern(24, Pixels.MaxEdge - 5, 7);
+        check(large.Append(last, manualShift: 7) == JoinState.Limit && large.Height == Pixels.MaxEdge - 5 &&
+            large.Append(last, manualShift: 5) == JoinState.Added && large.Height == Pixels.MaxEdge,
+            "an oversized image is refused without losing the valid last row or previous image");
     }
 
     private static SKBitmap Page(int offset, int height)

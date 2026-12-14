@@ -37,7 +37,7 @@ internal static class ScrollingFixtures
         }
         var page = new Page(340, 385, 72, 80);
         using var source = ScrollContent(page, 600);
-        using var join = new ScrollJoiner(View(source, page, 120), 7);
+        using var join = new ScrollJoiner(View(source, page, 120));
         using var next = View(source, page, 214);
         using var back = View(source, page, 170);
         using var first = View(source, page, 120);
@@ -56,7 +56,7 @@ internal static class ScrollingFixtures
         using (var paint = new SKPaint { Color = SKColors.Blue }) canvas.DrawRect(60, 105, 78, 82, paint);
         check(join.Append(noisy) == JoinState.Added && join.LastShift == 55 && join.Confidence > 60,
             "a local animation does not control the displacement estimate");
-        using var manual = new ScrollJoiner(View(source, page, 120), 4);
+        using var manual = new ScrollJoiner(View(source, page, 120));
         check(manual.Append(next, manualShift: 94) == JoinState.Added && manual.Confidence == 0 && manual.Height == 479,
             "a manual correction uses the same seam and memory budget");
         using var actual = manual.Finish();
@@ -66,7 +66,7 @@ internal static class ScrollingFixtures
         blank.Erase(SKColors.White);
         using var alternate = blank.Copy();
         alternate.Erase(SKColors.Black);
-        using var ambiguous = new ScrollJoiner(blank.Copy(), 3);
+        using var ambiguous = new ScrollJoiner(blank.Copy());
         check(ambiguous.Append(alternate) == JoinState.Uncertain && ambiguous.Count == 1,
             "uniform color changes require review rather than guessing a page offset");
         using var repetition = Pixels.New(240, 420);
@@ -74,7 +74,7 @@ internal static class ScrollingFixtures
         using (var canvas = new SKCanvas(repetition))
             for (var y = 0; y < repetition.Height; y += 14) canvas.DrawBitmap(unit, 0, y, Pixels.Sharp);
         var periodic = new Page(240, 320, 0, 0);
-        using var table = new ScrollJoiner(View(repetition, periodic, 0), 4);
+        using var table = new ScrollJoiner(View(repetition, periodic, 0));
         using var shifted = View(repetition, periodic, 19);
         check(table.Append(shifted) == JoinState.Uncertain && table.Height == 320,
             "identical repeating rows are ambiguous and never silently appended");
@@ -102,7 +102,7 @@ internal static class ScrollingFixtures
             }
         }
         var page = new Page(256, 344, 41, 70);
-        using var scroll = new ScrollJoiner(View(source, page, 0), 4);
+        using var scroll = new ScrollJoiner(View(source, page, 0));
         using var next = View(source, page, 121);
         var result = scroll.Append(next);
         using var combined = scroll.Finish();
@@ -138,7 +138,7 @@ internal static class ScrollingFixtures
     private static void CheckSeries(Page page, int[] positions, string name, Action<bool, string> check)
     {
         using var source = ScrollContent(page, positions.Max());
-        using var join = new ScrollJoiner(View(source, page, positions[0]), 40);
+        using var join = new ScrollJoiner(View(source, page, positions[0]));
         var registered = true;
         for (var i = 1; i < positions.Length; i++)
         {
