@@ -31,6 +31,22 @@ internal static class StitchChecks
         using var joined = sticky.Finish();
         using var whole = Page(0, 431);
         check(joined.GetPixelSpan().SequenceEqual(whole.GetPixelSpan()), "fixed header and footer appear once with no overlapping lines");
+        check(sticky.CorrectLast(-30) == JoinState.Reversed && sticky.CorrectLast(261) == JoinState.Uncertain && sticky.Height == 431,
+            "a correction cannot cross the original direction, exceed a frame or alter the accepted image on error");
+        check(sticky.CorrectLast(80) == JoinState.Added && sticky.Height == 427 && sticky.Count == 3 && sticky.LastShift == 80,
+            "review may replace the final seam even after reaching the frame budget");
+        check(sticky.CorrectLast(84) == JoinState.Added && sticky.CanUndo && sticky.Height == 431,
+            "successive adjustments do not advance the frame counter");
+        using var fixedUp = sticky.Finish();
+        check(fixedUp.GetPixelSpan().SequenceEqual(whole.GetPixelSpan()) && sticky.Undo() && sticky.Height == 347 && sticky.Count == 2,
+            "a corrected sticky page is pixel-exact and undo still restores the previous viewport");
+        using var reverse = new ScrollJoiner(Page(87, 260), 4);
+        using var top = Page(0, 260);
+        check(reverse.Append(top, manualShift: 87) == JoinState.Added && reverse.CorrectLast(-87) == JoinState.Added &&
+            reverse.OriginalOffset == 87 && reverse.Direction == -1, "the first seam can still change direction before the next sample");
+        using var fixedReverse = reverse.Finish();
+        using var correctReverse = Page(0, 347);
+        check(fixedReverse.GetPixelSpan().SequenceEqual(correctReverse.GetPixelSpan()), "an upward correction preserves first-frame placement and both edges");
         var clips = new[] { Clip.Picture(second), Clip.Picture(resized) };
         var side = Combine.Join(clips, true, 9, SKColors.White, default);
         var stack = Combine.Join(clips, false, 15, SKColors.Transparent, default);

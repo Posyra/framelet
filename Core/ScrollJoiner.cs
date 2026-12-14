@@ -34,6 +34,24 @@ internal sealed class ScrollJoiner : IDisposable
     }
 
     public SKImage Reference() => SKImage.FromBitmap(_previous);
+    public SKImage BeforeLast() => SKImage.FromBitmap((_undo ?? throw new InvalidOperationException()).Previous);
+    public int EarlierDirection => _undo?.Direction ?? 0;
+
+    // The last accepted pair is already retained for undo. Reuse it for non-destructive
+    // correction rather than capturing a third frame or rerunning alignment on the UI thread.
+    public JoinState CorrectLast(int shift, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        var h = _previous.Height;
+        if (_undo is not { } before || shift < -h || shift > h || shift == 0) return JoinState.Uncertain;
+        if (before.Direction != 0 && Math.Sign(shift) != before.Direction) return JoinState.Reversed;
+        var advance = Math.Abs(shift);
+        if (!Fits(before.Height, advance)) return JoinState.Limit;
+        Commit(before, new(shift, (h - shift) / 2, 0), _previous, token);
+        return JoinState.Added;
+    }
+
+    private bool Fits(int height, int extra) => height + extra <= Pixels.MaxEdge && (long)Width * (height + extra) <= Pixels.MaxPixels;
 
     public JoinState Append(SKBitmap next, CancellationToken token = default, int? manualShift = null)
     {
@@ -50,43 +68,59 @@ internal sealed class ScrollJoiner : IDisposable
         var advance = Math.Abs(match.Shift);
         if (advance == 0) return JoinState.Unchanged;
         if (Direction != 0 && Direction != direction) return JoinState.Reversed;
-        if (Height + advance > Pixels.MaxEdge || (long)Width * (Height + advance) > Pixels.MaxPixels) return JoinState.Limit;
-        var nextCut = direction > 0 ? match.Seam : h - match.Seam;
-        var end = Math.Clamp(nextCut + advance, Math.Max(_cut, advance), h);
+        if (!Fits(Height, advance)) return JoinState.Limit;
         token.ThrowIfCancellationRequested();
         var copy = next.Copy();
         try
         {
             copy.SetImmutable();
             var state = new UndoState(_previous, _cut, _strips.Count, Direction, Height, LastShift, Confidence);
-            if (end > _cut)
-            {
-                var top = direction > 0 ? _cut : h - end;
-                using var image = SKImage.FromBitmap(_previous);
-                _strips.Add(Renderer.Flatten(image, new(new(0, top, Width, end - _cut), [])));
-            }
+            Commit(state, match, copy, token);
             _undo?.Previous.Dispose();
             _undo = state;
-            _previous = copy;
-            Direction = direction;
-            LastShift = match.Shift;
-            Confidence = match.Confidence;
-            _cut = end - advance;
-            Height += advance;
             Count++;
             return JoinState.Added;
         }
         catch { copy.Dispose(); throw; }
     }
 
+    private void Commit(UndoState before, ScrollMatch match, SKBitmap next, CancellationToken token)
+    {
+        var h = before.Previous.Height;
+        var direction = Math.Sign(match.Shift);
+        var advance = Math.Abs(match.Shift);
+        var nextCut = direction > 0 ? match.Seam : h - match.Seam;
+        var end = Math.Clamp(nextCut + advance, Math.Max(before.Cut, advance), h);
+        SKBitmap? replacement = null;
+        if (end > before.Cut)
+        {
+            var top = direction > 0 ? before.Cut : h - end;
+            using var image = SKImage.FromBitmap(before.Previous);
+            replacement = Renderer.Flatten(image, new(new(0, top, Width, end - before.Cut), []));
+        }
+        // Do not release the old strip until the new one is completely materialized.
+        if (token.IsCancellationRequested) { replacement?.Dispose(); token.ThrowIfCancellationRequested(); }
+        DropAfter(before);
+        if (replacement is not null) _strips.Add(replacement);
+        _previous = next;
+        Direction = direction;
+        LastShift = match.Shift;
+        Confidence = match.Confidence;
+        _cut = end - advance;
+        Height = before.Height + advance;
+    }
+
+    private void DropAfter(UndoState previous)
+    {
+        if (_strips.Count <= previous.Strips) return;
+        _strips[^1].Dispose();
+        _strips.RemoveAt(_strips.Count - 1);
+    }
+
     public bool Undo()
     {
         if (_undo is not { } previous) return false;
-        if (_strips.Count > previous.Strips)
-        {
-            _strips[^1].Dispose();
-            _strips.RemoveAt(_strips.Count - 1);
-        }
+        DropAfter(previous);
         _previous.Dispose();
         (_previous, _cut, Direction, Height, LastShift, Confidence) =
             (previous.Previous, previous.Cut, previous.Direction, previous.Height, previous.LastShift, previous.Confidence);
