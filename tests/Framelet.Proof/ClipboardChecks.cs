@@ -17,12 +17,17 @@ internal static class ClipboardChecks
         var second = Clip.Plain("second", now.AddSeconds(10));
         list.Remember(first);
         list.Remember(second);
+        list.ToggleStar(first);
+        list.ToggleStar(second);
         list.Remember(first with { Time = now.AddSeconds(20) });
+        check(list.IsStarred(first), "a repeated copy retains its favorite marker");
         check(list.Items is [{ Text: "first" }, { Text: "second" }] && list.Bytes == 22, "duplicate copies promote in place and charge memory once");
         check(!list.Remember(Clip.Plain(new string('a', 17))) && list.Items.Count == 2, "one oversized entry cannot evict the list");
         list.Remember(Clip.Plain("longer text", now.AddSeconds(40)));
         check(list.Bytes == 32 && list.Items.Count == 2 && list.Items[1] == (first with { Time = now.AddSeconds(20) }), "count and byte budgets evict the oldest entries");
+        check(!list.IsStarred(second), "eviction releases even a starred record");
         list.Prune(now.AddMinutes(3).AddSeconds(25));
+        check(!list.IsStarred(first), "favorites do not extend the retention window");
         check(list.Items is [{ Text: "longer text" }], "retention expires individual entries");
         check(Clip.Plain("#f75").Kind == ClipKind.Color && Clip.Plain("rgb(42, 71, 255)").Color == new SKColor(42,71,255) &&
             Clip.Plain("#Q6AB3").Kind == ClipKind.Text, "HEX and RGB colors pin as swatches, ordinary notes remain text");

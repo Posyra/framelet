@@ -78,7 +78,38 @@ internal static class PickerChecks
                 check(Find<Button>(picker, "HistoryRow.0").Bounds.Width > 315 && surface.Bounds.Height > 550, "real chooser lays out search, filters and rows");
                 KeyPress(picker, Key.Down);
                 await SettleAsync(host, picker);
+                KeyPress(picker, Key.S, KeyModifiers.Control);
+                await SettleAsync(host, picker);
+                check(shelf.History.IsStarred(picture), "a keyboard favorite keeps the selected image");
                 Renders.Save(surface, output, chinese ? "clipboard.zh-Hans" : "clipboard", 1.6);
+                KeyPress(picker, Key.F4);
+                await SettleAsync(host, picker);
+                var browser = picker.GetVisualDescendants().OfType<ClipboardBrowser>().Single();
+                await browser.PreviewReady.WaitAsync(TimeSpan.FromSeconds(4));
+                await SettleAsync(host, picker);
+                check(Find<Image>(picker, "LookPicture").Source is Avalonia.Media.Imaging.Bitmap { PixelSize.Width: 1280 },
+                    "quick look upgrades the thumbnail to a bounded high-resolution image");
+                Renders.Save(surface, output, chinese ? "look.zh-Hans" : "look", 1.6);
+                KeyPress(picker, Key.Down);
+                await SettleAsync(host, picker);
+                check(Find<Border>(picker, "LookSwatch").IsEffectivelyVisible, "quick look follows arrow keys to a swatch");
+                KeyPress(picker, Key.Down);
+                await SettleAsync(host, picker);
+                check(Find<TextBlock>(picker, "LookText").Text == entries[3].Text, "quick look preserves the note contents");
+                KeyPress(picker, Key.Up);
+                KeyPress(picker, Key.Up);
+                KeyPress(picker, Key.Down);
+                await browser.PreviewReady.WaitAsync(TimeSpan.FromSeconds(4));
+                await SettleAsync(host, picker);
+                check(Find<Border>(picker, "LookSwatch").IsEffectivelyVisible && !picker.GetVisualDescendants().OfType<Image>().Any(i =>
+                    AutomationProperties.GetAutomationId(i) == "Framelet.LookPicture"), "a delayed photo cannot replace the next swatch preview");
+                KeyPress(picker, Key.Escape);
+                await SettleAsync(host, picker);
+                check(picker.IsVisible && Find<Button>(picker, "HistoryRow.0").IsEffectivelyVisible, "Escape exits preview before closing the picker");
+                Click(picker, Find<Button>(picker, "Starred"));
+                await SettleAsync(host, picker);
+                check(picker.GetVisualDescendants().OfType<Button>().Count(b => AutomationProperties.GetAutomationId(b)?.StartsWith("Framelet.HistoryRow.") == true) == 1,
+                    "favorite filter shows only the saved entry");
                 KeyPress(picker, Key.Enter);
                 var picked = await picker.Completion.WaitAsync(TimeSpan.FromSeconds(2));
                 check(picked?.Item.Id == picture.Id && picked.Action == (chinese ? ClipAction.Pin : ClipAction.Paste), "arrows and Enter return the selected image and requested action");

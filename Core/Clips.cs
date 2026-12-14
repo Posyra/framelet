@@ -135,6 +135,17 @@ internal sealed class ClipList
     public event Action? Changed;
 
     private readonly List<Clip> _items = [];
+    private readonly HashSet<string> _stars = new(StringComparer.Ordinal);
+
+    public bool IsStarred(Clip clip) => _stars.Contains(clip.Id);
+
+    public void ToggleStar(Clip clip)
+    {
+        if (!_items.Any(current => current.Id == clip.Id)) return;
+        if (!_stars.Add(clip.Id)) _stars.Remove(clip.Id);
+        Changed?.Invoke();
+    }
+
     private int _count;
     private long _bytes;
     private TimeSpan _lifetime;
@@ -151,7 +162,7 @@ internal sealed class ClipList
     {
         if (_count == 0 || clip.Bytes > _bytes) return false;
         var index = _items.FindIndex(i => i.Id == clip.Id);
-        if (index >= 0) RemoveAt(index);
+        if (index >= 0) RemoveAt(index, promoted: true);
         _items.Insert(0, clip);
         Bytes += clip.Bytes;
         Trim(clip.Time);
@@ -185,8 +196,10 @@ internal sealed class ClipList
         while (_items.Count > _count || Bytes > _bytes) RemoveAt(_items.Count - 1);
     }
 
-    private void RemoveAt(int index)
+    private void RemoveAt(int index, bool promoted = false)
     {
+        // A star is only a filter. It cannot override the time, count or byte budget.
+        if (!promoted) _stars.Remove(_items[index].Id);
         Bytes -= _items[index].Bytes;
         _items.RemoveAt(index);
     }
