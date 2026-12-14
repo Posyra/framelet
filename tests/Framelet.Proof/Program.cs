@@ -27,6 +27,7 @@ try
         ShortcutChecks.Run(Check);
         await ClipboardChecks.RunAsync(Check);
         Renders.Icon(output, Check);
+        await PickerChecks.RunAsync(host, output, Check);
         await host.DrainUIAsync();
         var version = typeof(FrameletMod).Assembly.GetName().Version?.ToString(3);
         var zip = Path.GetFullPath(Environment.GetEnvironmentVariable("FRAMELET_PROOF_PACKAGE") ??

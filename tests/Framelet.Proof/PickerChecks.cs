@@ -1,0 +1,118 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Styling;
+using Avalonia.VisualTree;
+using Everywhere.I18N;
+using Everywhere.Modding.Testing;
+using Posyra.Framelet.Core;
+using Posyra.Framelet.Platform;
+using Posyra.Framelet.Services;
+using Posyra.Framelet.Views;
+using SkiaSharp;
+using static Posyra.Framelet.Core.Tr;
+
+namespace Posyra.Framelet.Proof;
+
+internal static class PickerChecks
+{
+    public static async Task SettleAsync(IModTestContext host, Window window)
+    {
+        await host.DrainUIAsync();
+        await Task.Delay(55);
+        await host.DrainUIAsync();
+        window.UpdateLayout();
+    }
+
+    public static T Find<T>(Control root, string id) where T : Control => root.GetVisualDescendants().OfType<T>()
+        .First(t => AutomationProperties.GetAutomationId(t) == "Framelet." + id);
+
+    public static void KeyPress(Window window, Key key, KeyModifiers modifiers = default)
+    {
+        window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = modifiers });
+    }
+
+    public static void Click(Window window, Control control)
+    {
+        var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)
+            ?? throw new InvalidOperationException("Control is not attached to this window.");
+        window.MouseMove(point);
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        if (window.IsVisible) window.MouseMove(new Point(2, 2));
+    }
+
+    public static async Task RunAsync(IModTestContext host, string output, Action<bool, string> check)
+    {
+        var previous = LocaleManager.CurrentLocale;
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            using var bitmap = Pixels.Decode(await File.ReadAllBytesAsync("tests/fixtures/coast.png"));
+            var picture = Clip.Picture(bitmap);
+            var originalTime = new DateTimeOffset(2026, 11, 5, 11, 42, 0, TimeSpan.FromHours(8)).ToLocalTime();
+            foreach (var chinese in new[] { false, true })
+            {
+                LocaleManager.CurrentLocale = chinese ? LocaleName.ZhHans : LocaleName.En;
+                var settings = new FrameletSettings { ClipboardMinutes = 0, Theme = chinese ? ThemeChoice.Dark : ThemeChoice.Light };
+                await using var shelf = new ClipboardShelf(owner.Clipboard ?? throw new InvalidOperationException(), settings, () => 1, () => false);
+                shelf.Configure();
+                var entries = new[]
+                {
+                    Clip.Plain(Of("海岸线拍摄计划 · 第 3 版", "Coastal photo brief · Revision 3")),
+                    picture,
+                    Clip.Plain("#096D65"),
+                    Clip.Plain(Of("在小镇东边的观景台碰头，记得带上三脚架。", "Meet at the eastern lookout and bring a tripod.")),
+                    Clip.Plain("rgb(241, 115, 81)"),
+                    Clip.Plain(Of("出发时间 07:45  ·  行程 42 分钟", "Depart 07:45  ·  Journey time 42 minutes")),
+                    Clip.Plain("summer-railway / references / coast"), Clip.Plain("#E9DCC1")
+                };
+                for (var i = entries.Length - 1; i >= 0; i--) shelf.History.Remember(entries[i] with { Time = originalTime.AddMinutes(-i * 4) });
+                var picker = new ClipboardPicker(shelf, settings, chinese ? ClipAction.Pin : ClipAction.Paste);
+                picker.Show();
+                await SettleAsync(host, picker);
+                var surface = Find<Border>(picker, "ClipboardChooser");
+                check(Find<Button>(picker, "HistoryRow.0").Bounds.Width > 315 && surface.Bounds.Height > 550, "real chooser lays out search, filters and rows");
+                KeyPress(picker, Key.Down);
+                await SettleAsync(host, picker);
+                Renders.Save(surface, output, chinese ? "clipboard.zh-Hans" : "clipboard", 1.6);
+                KeyPress(picker, Key.Enter);
+                var picked = await picker.Completion.WaitAsync(TimeSpan.FromSeconds(2));
+                check(picked?.Item.Id == picture.Id && picked.Action == (chinese ? ClipAction.Pin : ClipAction.Paste), "arrows and Enter return the selected image and requested action");
+                var filtered = new ClipboardPicker(shelf, settings, ClipAction.Paste);
+                filtered.Show();
+                await SettleAsync(host, filtered);
+                Find<TextBox>(filtered, "SearchHistory").Text = "#096D";
+                await SettleAsync(host, filtered);
+                KeyPress(filtered, Key.Enter, KeyModifiers.Shift);
+                check(await filtered.Completion.WaitAsync(TimeSpan.FromSeconds(2)) is { Item.Text: "#096D65", Action: ClipAction.Pin }, "search followed by Shift+Enter pins the matching swatch");
+                var clicked = new ClipboardPicker(shelf, settings, ClipAction.Pin) { Width = 400, Height = 372 };
+                clicked.Show();
+                await SettleAsync(host, clicked);
+                Click(clicked, Find<Button>(clicked, "HistoryFilter.Image"));
+                await SettleAsync(host, clicked);
+                Click(clicked, Find<Button>(clicked, "HistoryRow.0"));
+                check((await clicked.Completion.WaitAsync(TimeSpan.FromSeconds(2)))?.Item.Id == picture.Id, "image filter and pointer selection work at minimum width");
+            }
+        }
+        finally { LocaleManager.CurrentLocale = previous; owner.Close(); }
+        using var target = new Focus();
+        check(!await target.PasteAsync(() => false, default) && target.Sent == 0, "a newer clipboard write prevents a paste gesture");
+        target.CanRestore = false;
+        check(!await target.PasteAsync(() => true, default) && target.Sent == 0, "no paste into a different active app");
+        target.CanRestore = true;
+        check(await target.PasteAsync(() => true, default) && target.Sent == 1, "one explicit selection produces exactly one paste gesture");
+    }
+
+    private sealed class Focus : PasteTarget
+    {
+        public bool CanRestore { get; set; } = true;
+        public int Sent { get; private set; }
+        protected override bool TryRestore() => CanRestore;
+        protected override bool IsReady() => true;
+        protected override bool SendPaste() { Sent++; return true; }
+    }
+}
