@@ -1,3 +1,4 @@
+using Avalonia;
 using Everywhere.Interop;
 using Posyra.Framelet.Core;
 using Posyra.Framelet.Views;
@@ -5,7 +6,7 @@ using static Posyra.Framelet.Core.Tr;
 
 namespace Posyra.Framelet.Services;
 
-internal sealed class PinBoard(FrameletSettings settings, IWindowHelper helper) : IDisposable
+internal sealed class PinBoard(FrameletSettings settings, IWindowHelper helper, Func<PixelPoint?>? pointer = null) : IDisposable
 {
     public IReadOnlyList<PinWindow> Pins => _pins;
     public event Action? Changed;
@@ -15,13 +16,15 @@ internal sealed class PinBoard(FrameletSettings settings, IWindowHelper helper) 
     private bool _isDisposed;
     private int _opening;
 
-    public async Task<PinWindow> AddAsync(Clip clip, CancellationToken token)
+    public async Task<PinWindow> AddAsync(Clip clip, CancellationToken token, PixelRect? selection = null)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
         if (clip.Kind != ClipKind.Image && !settings.CanPinText) throw new UserNotice(Of("已关闭文字贴图。", "Text pins are disabled."));
         if (_pins.Count + _opening >= settings.PinLimit)
             throw new UserNotice(Of("已达到贴图上限，请先关闭一张贴图。", "Pin limit reached. Close a pin first."));
         var size = settings.NoteSize;
+        if (!settings.IsPinOnSelection) selection = null;
+        var cursor = selection is null && settings.PinPosition != FloatingPosition.Primary ? pointer?.Invoke() : null;
         _opening++;
         try
         {
@@ -31,7 +34,7 @@ internal sealed class PinBoard(FrameletSettings settings, IWindowHelper helper) 
             ObjectDisposedException.ThrowIf(_isDisposed, this);
             var total = _pins.Sum(p => (long)p.Picture.Width * p.Picture.Height) + (long)picture.Width * picture.Height;
             if (total > 100_000_000) throw new UserNotice(Of("贴图像素总量过大，请关闭部分大图。", "Close a large pin to free memory."));
-            var window = new PinWindow(clip, picture, pixels, settings, helper, _pins.Count);
+            var window = new PinWindow(clip, picture, pixels, settings, helper, _pins.Count, cursor, selection);
             _pins.Add(window);
             window.Closed += Closed;
             window.ActionRequested += Request;

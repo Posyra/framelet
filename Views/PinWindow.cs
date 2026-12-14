@@ -51,7 +51,8 @@ internal sealed class PinWindow : Window
     private int PixelWidth => (Turns & 1) == 0 ? Picture.Width : Picture.Height;
     private int PixelHeight => (Turns & 1) == 0 ? Picture.Height : Picture.Width;
 
-    public PinWindow(Clip original, Clip picture, SKBitmap bitmap, FrameletSettings settings, IWindowHelper windows, int offset)
+    public PinWindow(Clip original, Clip picture, SKBitmap bitmap, FrameletSettings settings, IWindowHelper windows, int offset,
+        PixelPoint? pointer, PixelRect? selection)
     {
         _settings = settings;
         _windows = windows;
@@ -109,15 +110,11 @@ internal sealed class PinWindow : Window
             Child = new Panel { Children = { imageSurface, container, _readout, _more } }
         }.Named("PinSurface");
         Content = _frame;
-        var screen = Screens.Primary ?? Screens.All.FirstOrDefault();
-        var bounds = screen?.WorkingArea ?? new PixelRect(0, 0, 1366, 768);
-        var density = OperatingSystem.IsMacOS() ? 1 : screen?.Scaling ?? 1;
-        _initialScale = Math.Max(.001, Math.Min(settings.PinZoom / 100d,
-            Math.Min(bounds.Width * .62 / density / PixelWidth, bounds.Height * .66 / density / PixelHeight)));
+        var placement = FloatingPlacement.Choose(Screens, settings.PinPosition, pointer, selection);
+        _initialScale = placement.PinScale(PixelWidth, PixelHeight, settings.PinZoom);
         SetSize(_initialScale, null);
         WindowStartupLocation = WindowStartupLocation.Manual;
-        Position = new PixelPoint(bounds.X + (int)((bounds.Width - Width * density) / 2 + (offset % 7 - 2) * 19 * density),
-            bounds.Y + (int)((bounds.Height - Height * density) / 2 + (offset % 7 - 2) * 19 * density));
+        Position = placement.Locate(Width, Height, offset);
         _hide.Tick += (_, _) => { _hide.Stop(); _readout.IsVisible = false; };
         PointerEntered += (_, _) => { if (!IsThrough) { _toolbar.IsVisible = true; ShowInfo(); } };
         PointerExited += (_, _) => { _toolbar.IsVisible = false; _dragStart = null; };

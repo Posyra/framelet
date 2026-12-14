@@ -72,10 +72,12 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             ?? throw new InvalidOperationException("Everywhere has no clipboard service.");
         Clipboard = new(clipboard, settings, _isIsolated ? () => null : ClipboardStamp.Read, _isIsolated ? () => false : ClipboardStamp.IsPrivate);
         Keys = new(services, settings, key => Execute(key));
-        Board = new(settings, _windows);
+        Board = new(settings, _windows, Pointer);
         Recent = new(directory, settings);
         _expire.Tick += Expire;
     }
+
+    private PixelPoint? Pointer() => _isIsolated ? null : PointerLocation.Read();
 
     public void Start()
     {
@@ -211,10 +213,11 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         _isChoosing = true;
         try
         {
+            var pointer = Pointer();
             using var target = !fromMain && !_isIsolated && Settings.ShouldPaste ? PasteTarget.Capture() : null;
             if (!_isIsolated) await Clipboard.RefreshAsync();
             token.ThrowIfCancellationRequested();
-            _picker = new ClipboardPicker(Clipboard, Settings, mode);
+            _picker = new ClipboardPicker(Clipboard, Settings, mode, pointer);
             _picker.Show();
             _windows.BringToForeground(_picker);
             var choice = await _picker.Completion;

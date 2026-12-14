@@ -181,7 +181,7 @@ internal sealed partial class FrameletSession
                 Tell(Of("已复制 ", "Copied ") + image.Dimensions);
                 break;
             case EditorAction.Pin:
-                await Board.AddAsync(image, token);
+                await Board.AddAsync(image, token, region?.ScreenSelection);
                 if (Settings.ShouldCopyPinned) await Clipboard.WriteAsync(image, token);
                 break;
             case EditorAction.Ask when result.Question is { } question:

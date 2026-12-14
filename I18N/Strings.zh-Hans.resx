@@ -140,4 +140,11 @@
   <data name="Framelet_HistoryDays" xml:space="preserve"><value>本地历史保留天数</value></data>
   <data name="Framelet_HistoryMegabytes" xml:space="preserve"><value>历史图片容量上限（MiB）</value></data>
   <data name="Framelet_HasNotifications" xml:space="preserve"><value>显示操作成功提示</value></data>
+  <data name="Framelet_Position_Pointer" xml:space="preserve"><value>指针附近</value></data>
+  <data name="Framelet_Position_Display" xml:space="preserve"><value>指针所在屏幕居中</value></data>
+  <data name="Framelet_Position_Primary" xml:space="preserve"><value>主屏幕居中</value></data>
+  <data name="Framelet_IsPinOnSelection" xml:space="preserve"><value>贴回截图选区</value></data>
+  <data name="Framelet_IsPinOnSelection_Help" xml:space="preserve"><value>从冻结画面贴图时，按屏幕缩放和初始倍率还原选区的位置和大小。</value></data>
+  <data name="Framelet_PinPosition" xml:space="preserve"><value>其他贴图的打开位置</value></data>
+  <data name="Framelet_ClipboardPosition" xml:space="preserve"><value>历史选择器的打开位置</value></data>
 </root>

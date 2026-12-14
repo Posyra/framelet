@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Posyra.Framelet.Core;
 using Posyra.Framelet.Services;
 using Posyra.Framelet.Views;
+using Posyra.Framelet.Ui;
 using SkiaSharp;
 using static Posyra.Framelet.Proof.PickerChecks;
 
@@ -18,6 +19,18 @@ internal static class PinChecks
 {
     public static async Task RunAsync(IModTestContext host, string output, Action<bool, string> check)
     {
+        var area = new PixelRect(-1920, -225, 1920, 1080);
+        var nearEdge = new FloatingPlacement(area, 1.5, new PixelPoint(-1, 854), null);
+        var pos = nearEdge.Locate(530, 600);
+        check(pos.X >= area.X && pos.Y >= area.Y && pos.X + 795 < 0 && pos.Y + 900 < area.Bottom,
+            "the history popup flips away from a lower-right cursor on a negative-origin 150% display");
+        var retina = new FloatingPlacement(area, 1, null, new PixelRect(-1300, 95, 400, 250));
+        check(retina.PinScale(800, 500, 100) == .5 && retina.Locate(402, 252) == new PixelPoint(-1301, 94),
+            "an 800 by 500 Retina crop returns to its original 400 by 250 desktop footprint");
+        var win = retina with { Density = 1.25 };
+        check(win.PinScale(400, 250, 100) == .8 && win.Locate(320, 200) == new PixelPoint(-1300, 95),
+            "the selection remains aligned on a Windows display scaled to 125 percent");
+        check(nearEdge.Locate(3000, 2300) == area.Position, "oversized windows retain a reachable top-left corner");
         var original = LocaleManager.CurrentLocale;
         using var bitmap = Pixels.Decode(await File.ReadAllBytesAsync("tests/fixtures/coast.png"));
         using var small = Pixels.Shrink(bitmap, 660);

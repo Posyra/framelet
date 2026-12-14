@@ -27,7 +27,7 @@ internal sealed class ClipboardPicker : Window
     private readonly ClipboardBrowser _browser;
     private ClipChoice? _choice;
 
-    public ClipboardPicker(ClipboardShelf shelf, FrameletSettings settings, ClipAction action)
+    public ClipboardPicker(ClipboardShelf shelf, FrameletSettings settings, ClipAction action, PixelPoint? pointer = null)
     {
         var kit = Kit.For(settings);
         Title = Of("帧贴 · 剪贴板历史", "Framelet · Clipboard history");
@@ -35,7 +35,11 @@ internal sealed class ClipboardPicker : Window
         Height = 600;
         MinWidth = 390;
         MinHeight = 315;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        var placement = FloatingPlacement.Choose(Screens, settings.ClipboardPosition, pointer);
+        Width = Math.Min(Width, Math.Max(MinWidth, placement.Work.Width / placement.Density - 30));
+        Height = Math.Min(Height, Math.Max(MinHeight, placement.Work.Height / placement.Density - 40));
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Position = placement.Locate(Width, Height);
         WindowDecorations = WindowDecorations.None;
         Topmost = true;
         ShowInTaskbar = false;
@@ -46,17 +50,7 @@ internal sealed class ClipboardPicker : Window
         Content = kit.Card(_browser, 18, 15).Named("ClipboardChooser");
         _browser.Heading.PointerPressed += (_, e) => { if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginMoveDrag(e); };
         AddHandler(KeyDownEvent, _browser.HandleKey, RoutingStrategies.Tunnel);
-        Opened += (_, _) =>
-        {
-            var area = Screens.ScreenFromWindow(this)?.WorkingArea;
-            if (area is { } work)
-            {
-                var scale = OperatingSystem.IsMacOS() ? 1 : RenderScaling;
-                Width = Math.Min(Width, Math.Max(MinWidth, work.Width / scale - 30));
-                Height = Math.Min(Height, Math.Max(MinHeight, work.Height / scale - 40));
-            }
-            _browser.FocusQuery();
-        };
+        Opened += (_, _) => _browser.FocusQuery();
         Deactivated += (_, _) => { if (IsVisible) Close(); };
         Closed += (_, _) =>
         {

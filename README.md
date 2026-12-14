@@ -54,6 +54,8 @@ Click any screenshot to enlarge it. With the mod enabled, the same gallery is av
 
 ### Pins and clipboard history
 
+A pin from a frozen selection opens in its original position at the same apparent size by default. Other pins and the clipboard picker open near the pointer when the OS supplies its location. Each can be centered on the current or primary display instead.
+
 Drag to move a pin, scroll to zoom or hold `Ctrl/⌘` while scrolling to adjust opacity. Double-click for a thumbnail by default. Keys `1` and `2` rotate, `3` and `4` flip, `0` resets, `L` locks, `T` toggles topmost and `P` enables click-through. Recover a click-through window in **Framelet → Pins**. Press `Space` to edit, `A` to ask, `C` to copy and `Esc` to close the menu or pin.
 
 Filter history by type, or search as you type. `Ctrl/⌘+1…9` picks a result directly, `Shift+Enter` reverses the paste/pin action once, `Ctrl/⌘+C` copies only and `Esc` clears the search or closes the list. Selecting Paste writes the chosen plain text or image to the system clipboard. If the original target can’t be confirmed, return to it and press `Ctrl/⌘+V`. Opening the list from the workspace has no external paste target.

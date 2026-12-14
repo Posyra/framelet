@@ -30,6 +30,13 @@ public enum ThemeChoice
     [DynamicLocaleKey(LocaleKey.Framelet_ThemeChoice_Dark)] Dark,
 }
 
+public enum FloatingPosition
+{
+    [DynamicLocaleKey(LocaleKey.Framelet_Position_Pointer)] Pointer,
+    [DynamicLocaleKey(LocaleKey.Framelet_Position_Display)] Display,
+    [DynamicLocaleKey(LocaleKey.Framelet_Position_Primary)] Primary,
+}
+
 public enum PinDoubleClick
 {
     [DynamicLocaleKey(LocaleKey.Framelet_PinDoubleClick_Thumbnail)] Thumbnail,
@@ -213,6 +220,14 @@ public sealed partial class FrameletSettings : ObservableObject
     [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Pins, Min = 15, Max = 100)]
     public int PinOpacity { get; set => SetProperty(ref field, Math.Clamp(value, 15, 100)); } = 100;
 
+    [DynamicLocaleKey(LocaleKey.Framelet_IsPinOnSelection, LocaleKey.Framelet_IsPinOnSelection_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Pins)]
+    public bool IsPinOnSelection { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_PinPosition)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Pins)]
+    public FloatingPosition PinPosition { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : FloatingPosition.Pointer); } = FloatingPosition.Pointer;
+
     [DynamicLocaleKey(LocaleKey.Framelet_PinZoom)]
     [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Pins, Min = 10, Max = 300)]
     public int PinZoom { get; set => SetProperty(ref field, Math.Clamp(value, 10, 300)); } = 100;
@@ -280,6 +295,10 @@ public sealed partial class FrameletSettings : ObservableObject
     [DynamicLocaleKey(LocaleKey.Framelet_ShouldPaste, LocaleKey.Framelet_ShouldPaste_Help)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Clipboard)]
     public bool ShouldPaste { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ClipboardPosition)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Clipboard)]
+    public FloatingPosition ClipboardPosition { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : FloatingPosition.Pointer); } = FloatingPosition.Pointer;
 
     [DynamicLocaleKey(LocaleKey.Framelet_IsCompactClipboard)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Clipboard)]
