@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.TextInput;
 using Avalonia.VisualTree;
 using Everywhere.I18N;
 using Everywhere.Interop;
@@ -96,13 +97,12 @@ internal static class EditorChecks
                     var prompt = Find<TextBox>(editor, "Question");
                     check(!editor.Topmost && layers is [true, false, true] && prompt.IsFocused,
                         "the overlay yields its level before the question input gains focus");
-                    var composition = prompt.GetVisualDescendants().OfType<TextPresenter>().First();
-                    composition.PreeditText = "hai an";
+                    await VerifyCompositionAsync(host, editor, prompt, check);
                     KeyPress(editor, Key.Enter, KeyModifiers.Meta);
                     KeyPress(editor, Key.Escape);
                     check(prompt.IsFocused && !editor.Topmost && received is null,
                         "unconfirmed Chinese input cannot close the panel, submit or create a draft");
-                    composition.PreeditText = null;
+                    CompositionClient(prompt).SetPreeditText(null);
                     check(received is null && prompt.Text?.Length > 8, "F2 preview does not publish or mutate a chat");
                     Click(editor, Find<Button>(editor, "Recipe.Translate"));
                     check(prompt.Text?.Contains(Of("简体中文", "English")) == true, "translation recipe sets the target language");
@@ -234,6 +234,8 @@ internal static class EditorChecks
                 check(question.IsFocused && question.IsEffectivelyVisible && !Find<Border>(narrow, "QuestionImage").IsVisible &&
                     confirm.TranslatePoint(default, narrow) is { X: > 0 and < 430, Y: > 0 and < 424 },
                     "a narrow prompt keeps keyboard focus and its send action on screen");
+                await VerifyCompositionAsync(host, narrow, question, check);
+                CompositionClient(question).SetPreeditText(null);
                 KeyPress(narrow, Key.Escape);
                 KeyPress(narrow, Key.G);
                 await narrow.Pending;
@@ -246,6 +248,28 @@ internal static class EditorChecks
             finally { narrow.Close(); }
         }
         finally { LocaleManager.CurrentLocale = previous; }
+    }
+
+    private static TextInputMethodClient CompositionClient(TextBox input)
+    {
+        var request = new TextInputMethodClientRequestedEventArgs { RoutedEvent = InputElement.TextInputMethodClientRequestedEvent };
+        input.RaiseEvent(request);
+        return request.Client ?? throw new InvalidOperationException("The question did not expose an input method client.");
+    }
+
+    private static async Task VerifyCompositionAsync(IModTestContext host, Window window, TextBox input, Action<bool, string> check)
+    {
+        var client = CompositionClient(input);
+        input.CaretIndex = input.Text?.Length ?? 0;
+        input.SelectionStart = input.SelectionEnd = input.CaretIndex;
+        client.SetPreeditText("hai an", 6);
+        await SettleAsync(host, window);
+        var caret = client.CursorRectangle;
+        var view = client.TextViewVisual;
+        var origin = view?.TranslatePoint(caret.Position, input);
+        check(client.SupportsPreedit && Kit.IsComposing(input) && !window.Topmost && caret.Height > 0 &&
+            origin is { X: >= 0, Y: >= 0 } && origin.Value.X < input.Bounds.Width && origin.Value.Y < input.Bounds.Height,
+            $"the native IME client anchors composed text inside the visible question field ({origin}, caret {caret.Size})");
     }
 
     private static async Task MonitorChecksAsync(IModTestContext host, byte[] source, AssistantLabel assistant, Action<bool, string> check)

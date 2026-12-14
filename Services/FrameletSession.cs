@@ -237,6 +237,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
 
     private async Task ChooseAsync(ClipAction mode, bool fromMain, CancellationToken token)
     {
+        if (IsCapturing) return;
         if (_isChoosing) { _picker?.ShowMode(mode); return; }
         if (!Settings.IsClipboardEnabled) throw new UserNotice(Of("请在设置中打开剪贴板历史。", "Enable clipboard history in settings."));
         _isChoosing = true;
@@ -246,6 +247,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             using var target = !fromMain && !_isIsolated && Settings.ShouldPaste ? PasteTarget.Capture() : null;
             if (!_isIsolated) await Clipboard.RefreshAsync();
             token.ThrowIfCancellationRequested();
+            if (IsCapturing) return;
             _picker = new ClipboardPicker(Clipboard, Settings, mode, pointer,
                 !_isIsolated && OperatingSystem.IsMacOS() ? PointerLocation.MacPressCount : null, Pointer);
             _picker.Show();

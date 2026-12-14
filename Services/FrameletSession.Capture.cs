@@ -72,6 +72,8 @@ internal sealed partial class FrameletSession
     private IDisposable Conceal(bool fromMain)
     {
         _feedback?.Close();
+        // Keep clipboard contents out of the frozen pixels even when outside dismissal is off.
+        _picker?.Close();
         var hidden = new List<PinWindow>();
         Window? main = null;
         ChatWindow? chat = null;

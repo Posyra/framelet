@@ -18,6 +18,7 @@ using Everywhere.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Posyra.Framelet.Core;
+using Posyra.Framelet.Platform;
 using Posyra.Framelet.Services;
 using Posyra.Framelet.Views;
 using SkiaSharp;
@@ -127,11 +128,35 @@ internal static class HubChecks
                     var next = Find<Button>(page, "Launch.Ask");
                     check(first.TranslatePoint(default, page)?.Y < next.TranslatePoint(default, page)?.Y && first.Bounds.Width >= 400,
                         "narrow host stacks launch controls without horizontal scrolling");
+                    if (!chinese) await CaptureWithPopupAsync(host, session, check);
                 }
                 finally { window.Close(); }
             }
         }
         finally { LocaleManager.CurrentLocale = previous; }
+    }
+
+    private static async Task CaptureWithPopupAsync(IModTestContext host, FrameletSession session, Action<bool, string> check)
+    {
+        session.Settings.ShouldDismissClipboard = false;
+        ClipboardPicker? popup = null;
+        EditorWindow? editor = null;
+        using var hook = Window.WindowOpenedEvent.AddClassHandler<Window>((win, _) =>
+        {
+            if (win is ClipboardPicker picker) popup = picker;
+            if (win is EditorWindow overlay) editor = overlay;
+        }, RoutingStrategies.Direct, true);
+        session.Execute(Command.PinHistory);
+        await host.DrainUIAsync();
+        check(popup is { IsVisible: true }, "persistent clipboard popup opens before the capture test");
+        session.Execute(Command.Capture);
+        check(session.IsCapturing && popup is { IsVisible: false }, "starting a capture immediately removes clipboard history from the desktop");
+        session.Execute(Command.PasteHistory);
+        for (var i = 0; i < 60 && editor is null; i++) { await Task.Delay(30); await host.DrainUIAsync(); }
+        check(editor is { IsVisible: true, Topmost: true } && popup is { IsVisible: false },
+            "a second history request cannot race into a pending screen grab");
+        editor?.Close();
+        if (popup is { IsVisible: true }) popup.Close();
     }
 
     private static Avalonia.Styling.ThemeVariant KitTheme(FrameletSettings settings) => settings.Theme == ThemeChoice.Light ?
