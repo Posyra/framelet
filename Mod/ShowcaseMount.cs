@@ -9,6 +9,7 @@ using Everywhere.Views;
 using Everywhere.Views.Modding;
 using Everywhere.Views.Pages;
 using Posyra.Framelet.Views;
+using Posyra.Framelet.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -19,15 +20,17 @@ internal sealed class ShowcaseMount : IAsyncDisposable
 {
     private readonly IModContext _context;
     private readonly ILogger _logger;
+    private readonly FrameletSettings _settings;
     private readonly IDisposable _loaded;
     private readonly List<Task> _decoders = [];
     private Panel? _detail;
     private ShowcaseView? _view;
 
-    public ShowcaseMount(IModContext context, ILogger logger)
+    public ShowcaseMount(IModContext context, ILogger logger, FrameletSettings settings)
     {
         _context = context;
         _logger = logger;
+        _settings = settings;
         _loaded = Control.LoadedEvent.AddClassHandler<Panel>((pane, _) =>
         {
             if (pane.Name == "OverviewReadmePane") Attach(pane);
@@ -49,7 +52,7 @@ internal sealed class ShowcaseMount : IAsyncDisposable
             pane.Children is not [ConditionalContentControl readme] ||
             pane.FindAncestorOfType<TabControl>() is not { } tabs || tabs.Parent is not Grid body) return;
         Release();
-        _view = new ShowcaseView(pane, readme, body, tabs, Path.Combine(_context.InstallationDirectory, "docs", "images"), _logger);
+        _view = new ShowcaseView(pane, readme, body, tabs, Path.Combine(_context.InstallationDirectory, "docs", "images"), _logger, _settings.Motion);
         _detail = pane;
         pane.Unloaded += Unloaded;
         pane.DataContextChanged += ContextChanged;

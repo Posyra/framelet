@@ -30,7 +30,10 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
     private readonly Action _settings;
     private readonly StackPanel _root = Col(16);
     private readonly ScrollViewer _scroll;
-    private readonly Border _body = new();
+    private readonly Panel _body = new();
+    private HashSet<string> _tileKeys = [];
+    private HashSet<string> _previousKeys = [];
+    private bool _joining;
     private readonly WrapPanel _tabs = new();
     private readonly Dictionary<string, Bitmap> _previews = [];
     private readonly HashSet<string> _visibleImages = [];
@@ -85,7 +88,10 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         _isAttached = false;
         _confirmClear = _confirmPins = false;
         _selected.Clear();
-        _body.Child = null;
+        _k.Motion.ClearOutgoing(_body);
+        _body.Children.Clear();
+        _tileKeys.Clear();
+        _previousKeys.Clear();
         ReleaseImages();
     }
 
@@ -95,6 +101,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
     public void Rebuild()
     {
         if (!_isAttached || _isDisposed) return;
+        _k.Motion.ClearOutgoing(_body);
         _k = Kit.For(_session.Settings);
         Background = Wash(_k.Ground, _k.IsDark ? Brush("#152030") : Brush("#F4F9F8"));
         _root.Children.Clear();
@@ -142,7 +149,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
     private void Resize(object? sender, SizeChangedEventArgs args)
     {
         if (_isDisposed || !_isAttached || !args.WidthChanged) return;
-        _appearance.IsVisible = Bounds.Width >= 682;
+        _k.Motion.Present(_appearance, Bounds.Width >= 682, y: 2, scale: .98);
         if (_isStacked != (Bounds.Width < 790) || _columns != ColumnCount) Queue();
     }
 
@@ -185,9 +192,9 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         return row.Center();
     }
 
-    private void Refresh()
+    private void Refresh(int direction = 0)
     {
-        _appearance.IsVisible = Bounds.Width >= 682;
+        _k.Motion.Present(_appearance, Bounds.Width >= 682, y: 2, scale: .98);
         var stack = Bounds.Width < 790;
         var rebuildTabs = _isStacked != stack || _tabButtons.Count == 0 || _pinCount != _session.Board.Pins.Count;
         _isStacked = stack;
@@ -222,14 +229,29 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
             }
         }
         foreach (var (key, button) in _tabButtons) _k.SetTone(button, key == _section ? Tone.Accent : Tone.Plain);
-        _body.Child = null;
+        _k.Motion.ClearOutgoing(_body);
+        var previous = _body.Children.LastOrDefault();
+        if (direction == 0) _body.Children.Clear();
+        (_previousKeys, _tileKeys) = (_tileKeys, _previousKeys);
+        _tileKeys.Clear();
         _visibleImages.Clear();
-        _body.Child = _section switch
+        var current = _section switch
         {
             Section.Pins => Pins(), Section.Clipboard => ClipboardPage(), Section.Keys => Keys(), _ => Recents()
         };
+        _body.Children.Add(current);
+        var removed = new List<Bitmap>();
         foreach (var id in _previews.Keys.Where(id => !_visibleImages.Contains(id)).ToArray())
-            if (_previews.Remove(id, out var released)) released.Dispose();
+            if (_previews.Remove(id, out var released)) removed.Add(released);
+        void Release() { foreach (var bitmap in removed) bitmap.Dispose(); }
+        if (direction != 0 && previous is not null)
+        {
+            // Retain only the previous tab's visible thumbnails through its last paint.
+            // A delete, expiry or clear operation always removes its contents synchronously.
+            _k.Motion.Retire(_body, previous, Release);
+            _k.Motion.Enter(current, y: 0, x: direction * 13, duration: 202);
+        }
+        else Release();
     }
 
     private void Switch(Section section)
@@ -239,8 +261,8 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         _section = section;
         _confirmPins = _confirmClear = false;
         _selected.Clear();
-        Refresh();
-        _k.Motion.Enter(_body, y: 0, x: direction * 11, duration: 215);
+        _joining = false;
+        Refresh(direction);
     }
 
     private Control Commands()
@@ -371,7 +393,9 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
             var actions = Row(1, Small(Glyph.Copy, Of("复制", "Copy"), () => _session.Use(entry, PinAction.Copy)),
                 Small(Glyph.Pin, Of("贴图", "Pin"), () => _session.Use(entry, PinAction.Clone)),
                 Small(Glyph.X, Of("移除", "Remove"), () => shelf.History.Forget(entry.Id)));
-            content.Children.Add(_k.Card(Columns("Auto,*,Auto", 10, visual, details.CenterLeft(), actions), 11, 9));
+            var row = _k.Card(Columns("Auto,*,Auto", 10, visual, details.CenterLeft(), actions), 11, 9);
+            RevealTile(row, "history/" + entry.Id, content.Children.Count - 3);
+            content.Children.Add(row);
         }
         return content;
     }
@@ -397,7 +421,13 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
             Queue();
         }, _confirmClear ? Tone.Warning : Tone.Plain, 28, 15);
         var content = Col(11, Columns("*,Auto", 8, caption, clear));
-        if (_selected.Count != 0) content.Children.Add(CombineBar(items));
+        if (_selected.Count != 0)
+        {
+            var join = CombineBar(items);
+            content.Children.Add(join);
+            if (!_joining) _k.Motion.Enter(join, y: -4, scale: .99, duration: 158);
+        }
+        _joining = _selected.Count != 0;
         var tiles = Tiles();
         foreach (var entry in items.Take(_visibleCount))
         {
@@ -428,7 +458,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
                 card.PointerEntered += (_, _) => card.BorderBrush = _k.Accent;
                 card.PointerExited += (_, _) => card.BorderBrush = _k.Line;
             }
-            AddTile(tiles, card);
+            AddTile(tiles, card, "capture/" + entry.Id);
         }
         content.Children.Add(tiles);
         if (items.Count > _visibleCount) content.Children.Add(_k.Button(Glyph.ChevronDown, Of("显示更多", "Show more"), Of("显示更多", "Show more"), () =>
@@ -484,7 +514,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
                 Small(Glyph.Restore, Of("重置变换", "Reset"), pin.Reset),
                 Small(Glyph.Copy, Of("复制", "Copy"), () => _session.UsePin(pin, PinAction.Copy)),
                 Small(Glyph.Sparkles, Of("提问", "Ask"), () => _session.UsePin(pin, PinAction.Ask)));
-            AddTile(tiles, _k.Card(Col(9, preview, info.Margin(4), Columns("*,Auto", 4, commands, Small(Glyph.X, Of("关闭", "Close"), pin.Dismiss))), 14, 9));
+            AddTile(tiles, _k.Card(Col(9, preview, info.Margin(4), Columns("*,Auto", 4, commands, Small(Glyph.X, Of("关闭", "Close"), pin.Dismiss))), 14, 9), "pin/" + pin.GetHashCode());
         }
         return Col(12, Row(7, toggle, clear), tiles);
     }
@@ -495,9 +525,17 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         RowSpacing = 12, ColumnSpacing = 12
     }.Named("Tiles");
 
-    private void AddTile(Grid tiles, Control card)
+    private void RevealTile(Control host, string key, int index)
     {
+        _tileKeys.Add(key);
+        if (!_previousKeys.Contains(key)) _k.Motion.Enter(host, y: 5, scale: .99, delay: Math.Min(6, index) * 12, duration: 187);
+    }
+
+    private void AddTile(Grid tiles, Control body, string key)
+    {
+        var card = new Border { Child = body };
         var index = tiles.Children.Count;
+        RevealTile(card, key, index);
         var column = index % _columns;
         if (column == 0) tiles.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         Grid.SetColumn(card, column);
@@ -558,7 +596,10 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         _session.Recent.History.Changed -= Queue;
         _session.Clipboard.History.Changed -= ClipboardChanged;
         _session.Clipboard.StatusChanged -= ClipboardChanged;
-        _body.Child = null;
+        _k.Motion.ClearOutgoing(_body);
+        _body.Children.Clear();
+        _tileKeys.Clear();
+        _previousKeys.Clear();
         ReleaseImages();
     }
 

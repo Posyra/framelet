@@ -139,7 +139,7 @@ internal static class ShowcaseChecks
         var scroll = Find<Image>(".Image")?.FindAncestorOfType<ScrollViewer>();
         check(scroll is not null && scroll.Extent.Width > scroll.Viewport.Width, "actual-size preview supports scrolling");
         parent.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
-        await drain(4);
+        await WaitAsync(() => Find<Border>(".Viewer") is null);
         check(Find<Border>(".Viewer") is null && Find<Button>(".Open.2")?.IsFocused == true, "Escape closes the preview and returns focus to its thumbnail");
         var lang = LocaleManager.CurrentLocale;
         LocaleManager.CurrentLocale = lang == LocaleName.En ? LocaleName.ZhHans : LocaleName.En;

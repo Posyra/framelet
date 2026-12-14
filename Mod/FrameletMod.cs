@@ -45,7 +45,7 @@ public sealed class FrameletMod : IMod, IAsyncDisposable
             {
                 _hub = new Hub(context.ModId, _session, () => main.NavigateTo(MainViewNavigateMessage.ToMod(context.ModId)));
                 _route = main.RegisterNavigationItem(_hub);
-                _showcase = new ShowcaseMount(context, logger);
+                _showcase = new ShowcaseMount(context, logger, _registration.Settings);
             }
             WeakReferenceMessenger.Default.Register<FrameletMod, LocaleChangedMessage>(this,
                 static (mod, _) => Dispatcher.UIThread.Post(() =>

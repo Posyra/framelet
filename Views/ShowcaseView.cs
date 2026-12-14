@@ -11,6 +11,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Posyra.Framelet.Ui;
+using Posyra.Framelet.Services;
 using Microsoft.Extensions.Logging;
 using Tabler.Avalonia;
 using static Posyra.Framelet.Core.Tr;
@@ -86,15 +87,17 @@ internal sealed class ShowcaseView
     private readonly Button _zoom = IconButton(TablerIconKind.ZoomIn, Of("实际大小", "Actual size")).Named("Showcase.Zoom");
     private readonly Button _close = IconButton(TablerIconKind.X, Of("关闭预览", "Close preview")).Named("Showcase.Close");
     private readonly Border _viewer;
+    private readonly Ui.Motion _motion;
     private IDisposable? _margin;
     private Task _decoding = Task.CompletedTask;
     private int _selected;
     private bool _actualSize;
     private bool _detached;
 
-    public ShowcaseView(Panel pane, Control readme, Grid body, TabControl tabs, string directory, ILogger logger)
+    public ShowcaseView(Panel pane, Control readme, Grid body, TabControl tabs, string directory, ILogger logger, MotionChoice motion)
     {
         _directory = directory;
+        _motion = new(motion);
         _logger = logger;
         _pane = pane;
         _readme = readme;
@@ -133,6 +136,7 @@ internal sealed class ShowcaseView
         _gallery.ActualThemeVariantChanged += ThemeChanged;
         _viewer = BuildViewer();
         pane.Children.Add(_gallery);
+        _motion.Enter(_gallery, y: 5, duration: 201);
         ThemeChanged(null, EventArgs.Empty);
     }
 
@@ -192,8 +196,12 @@ internal sealed class ShowcaseView
 
     private void Open(int index)
     {
-        if (_detached || _viewer.Parent is not null) return;
+        if (_detached) return;
+        _motion.ClearOutgoing(_body);
+        if (_viewer.Parent is not null) return;
+        _viewer.IsEnabled = true;
         _body.Children.Add(_viewer);
+        _motion.Enter(_viewer, y: 8, scale: .98, duration: 199);
         _tabs.SelectionChanged += TabChanged;
         Select(index);
         _close.Focus();
@@ -211,6 +219,8 @@ internal sealed class ShowcaseView
         _position.Text = $"{_selected + 1} / {_examples.Length}";
         _heading.Text = example.Title;
         _description.Text = example.Description;
+        _motion.Enter(_description, y: 3, duration: 128);
+        _motion.Enter(_heading, y: 2, duration: 142);
         AutomationProperties.SetName(_preview, example.Description);
         Zoom(false);
         Request(_preview, example.File + _suffix, 0);
@@ -218,12 +228,14 @@ internal sealed class ShowcaseView
 
     private void Zoom(bool actualSize)
     {
+        var changed = _actualSize != actualSize;
         _actualSize = actualSize;
         var label = actualSize ? Of("适合窗口", "Fit to window") : Of("实际大小", "Actual size");
         AutomationProperties.SetName(_zoom, label);
         ToolTip.SetTip(_zoom, label);
         _zoom.Content = Icon(actualSize ? TablerIconKind.ZoomOut : TablerIconKind.ZoomIn, 15, K.Ink);
         _preview.Stretch = actualSize ? Stretch.None : Stretch.Uniform;
+        if (changed) _motion.Enter(_preview, y: 0, scale: actualSize ? .94 : 1.04, duration: 174);
         _scroll.HorizontalScrollBarVisibility = _scroll.VerticalScrollBarVisibility = actualSize ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
         _scroll.Offset = default;
     }
@@ -231,10 +243,18 @@ internal sealed class ShowcaseView
     private void Close(bool focus = true)
     {
         _tabs.SelectionChanged -= TabChanged;
-        _body.Children.Remove(_viewer);
         _wanted.Remove(_preview);
-        Clear(_preview);
-        if (focus && !_detached) _tiles.Children[_selected].Focus();
+        if (focus && !_detached && _viewer.Parent == _body)
+        {
+            _tiles.Children[_selected].Focus();
+            _motion.Retire(_body, _viewer, () => Clear(_preview));
+        }
+        else
+        {
+            _motion.ClearOutgoing(_body);
+            _body.Children.Remove(_viewer);
+            Clear(_preview);
+        }
     }
 
     private static void Clear(Image image)
@@ -249,7 +269,7 @@ internal sealed class ShowcaseView
     {
         if (_detached || _wanted.GetValueOrDefault(image) == filename) return;
         _wanted[image] = filename;
-        if (image != _hero) Clear(image);
+        if (image != _hero && image != _preview) Clear(image);
         _decoding = DecodeAsync(_decoding, image, filename, width);
     }
 
@@ -267,12 +287,14 @@ internal sealed class ShowcaseView
             if (_detached || _wanted.GetValueOrDefault(image) != filename) { decoded.Dispose(); return; }
             Clear(image);
             image.Source = decoded;
+            _motion.Enter(image, y: image == _hero ? 0 : 2, scale: image == _preview ? .987 : 1, duration: 161);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             _logger.LogWarning(ex, "Could not display the bundled example {ImageName}.", filename);
             if (!_detached && _wanted.GetValueOrDefault(image) == filename)
             {
+                if (image == _preview) Clear(image);
                 if (image == _preview) _description.Text = Of("无法载入此示例。", "This screenshot is unavailable.");
                 else if (image.Parent is Viewbox { Parent: Border frame }) frame.IsVisible = false;
             }
