@@ -127,7 +127,8 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     {
         var current = _ask.Selected;
         var vision = _ask.Vision;
-        return new(current?.Id, vision?.Name ?? Of("当前助手", "Current assistant"), vision);
+        return new(current?.Id, current?.Name ?? Of("当前助手", "Current assistant"), vision, () =>
+            _ask.Available.Select(item => new AssistantLabel(item.Id, item.Name ?? item.Configuration.ModelId ?? Of("未命名助手", "Untitled assistant"), _ask.ResolveVision(item))).ToArray());
     }
 
     private void Expire(object? sender, EventArgs args)

@@ -1,0 +1,140 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Posyra.Framelet.Ui;
+using static Posyra.Framelet.Core.Tr;
+using static Posyra.Framelet.Ui.Kit;
+using Glyph = Tabler.Avalonia.TablerIconKind;
+
+namespace Posyra.Framelet.Views;
+
+internal sealed partial class QuestionPanel
+{
+    private static string DisplayName(AssistantLabel label)
+    {
+        var vision = label.Vision;
+        return vision is null || vision.Name == label.Name ? label.Name : $"{label.Name} → {vision.Name}";
+    }
+
+    private void UpdateAssistant()
+    {
+        var unavailable = _assistant.Id is null || _assistant.Vision?.IsImageEnabled == false;
+        _assistantName.Text = DisplayName(_assistant);
+        ToolTip.SetTip(_chooseAssistant, _assistantName.Text);
+        _send.IsVisible = _settings.CanSend && !unavailable;
+        _actions.ColumnDefinitions = new ColumnDefinitions(_send.IsVisible ? "*,*" : "*,0");
+        _actions.ColumnSpacing = _send.IsVisible ? 8 : 0;
+        _kit.SetTone(_save, _send.IsVisible ? Tone.Soft : Tone.Solid);
+        _policy.Text = unavailable ? Of("请选择支持图片的助手，或先放入聊天草稿。", "Choose an image assistant or save a draft in chat.") :
+            !_send.IsVisible ? Of("草稿会在聊天窗口中打开，确认后再发送。", "Review the image and question in chat before sending.") :
+            _draft.ChosenAssistant.HasValue ? Of("此助手仅用于本次发送。草稿沿用聊天助手。", "This choice applies to Send only. Drafts use the chat assistant.") :
+            Of("仅发送标注后的选区和问题，不附带历史消息。", "Only this marked image and question are sent. No chat history.");
+        _policy.Foreground = unavailable ? _kit.Danger : _kit.Muted;
+        var key = OperatingSystem.IsMacOS() ? "⌘ ↵" : "Ctrl + Enter";
+        _shortcut.Text = key + "  " + (_send.IsVisible ? Of("发送", "Send") : Of("放入草稿", "Create draft"));
+        UpdateInput();
+    }
+
+    private void OpenAssistants()
+    {
+        if (_picker is not null || _disposed || _detail is not null) return;
+        var list = _initial.Choices?.Invoke() ?? [_initial];
+        var k = _kit;
+        var search = k.Input(Of("搜索助手或模型", "Search assistants or models")).Named("AssistantSearch");
+        var rows = Col(4);
+        var results = Scroll(rows);
+        var heading = Columns("Auto,*,Auto", 8, k.Icon(Glyph.Sparkles, 18, k.Iris.Ink),
+            k.Text(Of("选择提问助手", "Choose an assistant"), 15, k.Ink, FontWeight.SemiBold),
+            k.Button(Glyph.X, null, Of("返回提问", "Back to question"), CloseAssistants, height: 29));
+        var note = k.Text(Of("只为这张截图切换，不改变聊天窗口的默认助手。",
+            "Applies to this image only. Your chat assistant stays the same."), 11.5, k.Muted, wrap: true);
+        var card = k.Card(Rows("Auto,Auto,*,Auto", 11, heading, search, results, note), 20, 17, k.Paper, true).Named("AssistantMenu");
+        card.MaxWidth = 406;
+        card.MaxHeight = 422;
+        card.VerticalAlignment = VerticalAlignment.Center;
+        results.MinHeight = 52;
+        card.Margin = new Thickness(16);
+        var layer = new Border { Background = k.Scrim, Child = card };
+        _picker = layer;
+        _stage.Children.Add(layer);
+        _main.IsEnabled = false;
+        layer.PointerPressed += (_, e) => { if (e.Source == layer) { e.Handled = true; CloseAssistants(); } };
+        var items = new List<(AssistantLabel Label, Button Button)>();
+        var selected = 0;
+        void Select(int index)
+        {
+            if (items.Count == 0) return;
+            selected = Math.Clamp(index, 0, items.Count - 1);
+            for (var i = 0; i < items.Count; i++) k.SetTone(items[i].Button, i == selected ? Tone.Accent : Tone.Plain);
+            items[selected].Button.BringIntoView();
+        }
+        void Pick(AssistantLabel label)
+        {
+            if (_disposed || _picker is null) return;
+            _assistant = label;
+            _draft.ChosenAssistant = label.Id;
+            UpdateAssistant();
+            CloseAssistants();
+            k.Motion.Enter(_chooseAssistant, y: 2, scale: .99, duration: 145);
+        }
+        void Populate()
+        {
+            var query = search.Text?.Trim() ?? "";
+            rows.Children.Clear();
+            items.Clear();
+            results.Offset = default;
+            foreach (var item in list)
+            {
+                var name = DisplayName(item);
+                var model = item.Vision?.ModelId ?? "";
+                if (item.Id is null || !name.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                    !model.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+                var hasVision = item.Vision?.IsImageEnabled != false;
+                var state = hasVision ? Of("图片", "Vision") : Of("仅草稿", "Draft only");
+                var extra = model.Length == 0 ? state : $"{state}  ·  {model}";
+                var identity = Col(3, k.Text(name, 13, k.Ink, FontWeight.SemiBold), k.Text(extra, 11.5, k.Muted));
+                var selectedItem = item.Id == _assistant.Id;
+                var row = Columns("Auto,*,Auto", 10, k.Icon(hasVision ? Glyph.Photo : Glyph.Message, 18, hasVision ? k.Accent : k.Muted),
+                    identity, selectedItem ? k.Icon(Glyph.Check, 17, k.Accent) : new Panel { Width = 17 });
+                var button = k.Surface(row, name + " " + extra, () => Pick(item)).Named("AssistantChoice." + items.Count);
+                button.Padding = new Thickness(10, 8);
+                button.Focusable = false;
+                ToolTip.SetTip(button, name + "\n" + extra);
+                items.Add((item, button));
+                rows.Children.Add(button);
+            }
+            if (items.Count == 0)
+                rows.Children.Add(k.Text(Of("未找到助手。可在 Everywhere 的助手页添加。",
+                    "No matches. Add an assistant in Everywhere."), 13, k.Muted, wrap: true).Margin(8, 12));
+            else Select(items.FindIndex(x => x.Label.Id == _assistant.Id));
+        }
+        search.TextChanged += (_, _) => Populate();
+        layer.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Handled || IsComposing(search) || items.Count == 0) return;
+            switch (e.Key)
+            {
+                case Key.Up: Select(selected - 1); break;
+                case Key.Down: Select(selected + 1); break;
+                case Key.Enter: Pick(items[selected].Label); break;
+                default: return;
+            }
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+        Populate();
+        k.Motion.Enter(card, y: 6, scale: .975, duration: 185);
+        search.Focus();
+    }
+
+    private void CloseAssistants()
+    {
+        if (_picker is null) return;
+        _stage.Children.Remove(_picker);
+        _picker = null;
+        _main.IsEnabled = true;
+        FocusInput(selectAll: false);
+    }
+}

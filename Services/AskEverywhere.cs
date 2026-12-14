@@ -17,7 +17,7 @@ internal sealed record VisionTarget(Assistant Assistant, string? ModelId, string
     public bool IsImageEnabled => Assistant.Configuration.InputModalities.HasFlag(Modalities.Image);
     public string Name => (Assistant as CustomAssistant)?.Name ?? Assistant.Configuration.Name ?? ModelId ?? Of("图像理解助手", "Image assistant");
 }
-internal sealed record Question(string Text, ChatTarget Target, bool IsDraft, Guid? AssistantId, VisionTarget? Vision = null);
+internal sealed record Question(string Text, ChatTarget Target, bool IsDraft, Guid? AssistantId, VisionTarget? Vision = null, bool IsExplicit = false);
 internal sealed class UserNotice(string text) : Exception(text);
 
 internal static class Prompts
@@ -76,20 +76,29 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
     private readonly List<Task> _requests = [];
     public CustomAssistant? Selected => hostSettings.Model.SelectedCustomAssistant;
 
-    public VisionTarget? Vision
+    public VisionTarget? Vision => ResolveVision(Selected);
+    public IReadOnlyList<CustomAssistant> Available => hostSettings.Model.CustomAssistants;
+
+    public VisionTarget? ResolveVision(CustomAssistant? selected)
     {
-        get
+        if (selected is null) return null;
+        Assistant assistant = selected;
+        if (!selected.Configuration.InputModalities.HasFlag(Modalities.Image) && resolver is not null)
         {
-            var selected = Selected;
-            if (selected is null) return null;
-            Assistant assistant = selected;
-            if (!selected.Configuration.InputModalities.HasFlag(Modalities.Image) && resolver is not null)
-            {
-                var explicitChoice = resolver.ResolveDetailed(hostSettings.SystemAssistant.ImageUnderstandingAssistant, selected);
-                if (explicitChoice.IsExplicitlyConfigured) assistant = explicitChoice.Assistant;
-            }
-            return new(assistant, assistant.Configuration.ModelId, assistant.Configuration.Endpoint);
+            var explicitChoice = resolver.ResolveDetailed(hostSettings.SystemAssistant.ImageUnderstandingAssistant, selected);
+            if (explicitChoice.IsExplicitlyConfigured) assistant = explicitChoice.Assistant;
         }
+        return new(assistant, assistant.Configuration.ModelId, assistant.Configuration.Endpoint);
+    }
+
+    private VisionTarget? ApprovedTarget(Question question)
+    {
+        // The picker overrides just this image request. Changing the global assistant
+        // could reroute somebody's existing composer or an unrelated chat.
+        var model = question.IsExplicit ? Available.FirstOrDefault(a => a.Id == question.AssistantId) : Selected;
+        if (model is null || model.Id != question.AssistantId || question.IsExplicit && question.Vision is null) return null;
+        var target = ResolveVision(model);
+        return question.Vision is null || question.Vision == target ? target : null;
     }
 
     public Task DrainAsync() => Task.WhenAll(_requests.ToArray());
@@ -114,12 +123,11 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
         if (!question.IsDraft && (text.Length == 0 || !settings.CanSend))
             throw new UserNotice(Of("请填写问题或放入草稿。", "Enter a question or create a draft."));
         if (text.Length > 100_000) throw new UserNotice(Of("问题太长。", "The question is too long."));
-        var vision = question.IsDraft ? null : Vision;
-        if (!question.IsDraft && (vision is null || Selected?.Id != question.AssistantId ||
-                                  question.Vision is not null && question.Vision != vision))
+        var vision = question.IsDraft ? null : ApprovedTarget(question);
+        if (!question.IsDraft && vision is null)
             throw new UserNotice(Of("当前助手已变化或不可用，请重新选择或放入草稿。", "The assistant changed or is unavailable. Review your choice or create a draft."));
         if (vision is { IsImageEnabled: false })
-            throw new UserNotice(Of("请在 EveryWhere 选择支持图像的助手，或指定图像理解助手。", "Select a vision-capable assistant or configure Image Understanding in EveryWhere."));
+            throw new UserNotice(Of("请在 Everywhere 选择支持图像的助手，或指定图像理解助手。", "Select a vision-capable assistant or configure Image Understanding in Everywhere."));
         var limit = settings.AiMaxSide;
         var captured = chats.CaptureNavigationSnapshot();
         VerifyDestination(captured, question);
@@ -130,7 +138,7 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
         token.ThrowIfCancellationRequested();
         lifetime.ThrowIfCancellationRequested();
         VerifyDestination(captured, question);
-        if (!question.IsDraft && (!settings.CanSend || Selected?.Id != question.AssistantId || Vision != vision || vision?.IsImageEnabled != true))
+        if (!question.IsDraft && (!settings.CanSend || ApprovedTarget(question) != vision || vision?.IsImageEnabled != true))
             throw new UserNotice(Of("发送设置已更改，请重新确认。", "Send settings changed. Review your choice."));
         var attachment = new FileAttachment(new DirectLocaleKey(Title), blob.LocalPath, blob.Sha256, blob.MimeType);
         var destination = question.Target == ChatTarget.Current ? captured.Context : chats.CreateChat(question.Target == ChatTarget.Temporary);

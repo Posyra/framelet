@@ -410,7 +410,7 @@ public sealed partial class FrameletSettings : ObservableObject
 
     [DynamicLocaleKey(LocaleKey.Framelet_DefaultRecipe)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
-    public Recipe DefaultRecipe { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : Recipe.Explain); } = Recipe.Explain;
+    public Recipe DefaultRecipe { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : Recipe.Custom); } = Recipe.Custom;
 
     [DynamicLocaleKey(LocaleKey.Framelet_Language, LocaleKey.Framelet_Language_Help)]
     [SettingsStringItem(Group = LocaleKey.Framelet_Group_Ask)]

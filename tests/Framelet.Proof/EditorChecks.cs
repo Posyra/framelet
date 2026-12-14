@@ -26,7 +26,9 @@ internal static class EditorChecks
     {
         var previous = LocaleManager.CurrentLocale;
         var source = await File.ReadAllBytesAsync("tests/fixtures/coast.png");
-        var assistant = new AssistantLabel(Guid.NewGuid(), "Studio Vision");
+        var studio = new AssistantLabel(Guid.NewGuid(), "Studio Vision");
+        var alt = new AssistantLabel(Guid.NewGuid(), "Mochi Vision");
+        var assistant = studio with { Choices = () => [studio, alt] };
         try
         {
             foreach (var chinese in new[] { false, true })
@@ -121,7 +123,22 @@ internal static class EditorChecks
                     check(prompt.IsFocused && !editor.Topmost && received is null,
                         "unconfirmed Chinese input cannot close the panel, submit or create a draft");
                     CompositionClient(prompt).SetPreeditText(null);
-                    check(received is null && prompt.Text?.Length > 8, "F2 preview does not publish or mutate a chat");
+                    check(received is null && string.IsNullOrEmpty(prompt.Text) &&
+                        Find<Button>(editor, "Recipe.Custom").Tag is Tone.Accent && !Find<Button>(editor, "Send").IsEnabled,
+                        "F2 defaults to an empty, focused custom question with no accidental send");
+                    Renders.Save(surface, output, "ask-empty" + suffix);
+                    Click(editor, Find<Button>(editor, "ChooseAssistant"));
+                    await SettleAsync(host, editor);
+                    var filter = Find<TextBox>(editor, "AssistantSearch");
+                    check(filter.IsFocused, "the assistant picker focuses search instead of the underlying question");
+                    filter.Text = "MOCHI";
+                    await SettleAsync(host, editor);
+                    await Task.Delay(170);
+                    Renders.Save(surface, output, "assistant" + suffix);
+                    Click(editor, Find<Button>(editor, "AssistantChoice.0"));
+                    await SettleAsync(host, editor);
+                    check(prompt.IsFocused && Find<TextBlock>(editor, "AssistantName").Text == alt.Name && received is null,
+                        "choosing another assistant returns focus without submitting anything");
                     Click(editor, Find<Button>(editor, "Recipe.Translate"));
                     check(prompt.Text?.Contains(Of("简体中文", "English")) == true, "translation recipe sets the target language");
                     Click(editor, Find<Button>(editor, "Recipe.Custom"));
@@ -156,13 +173,18 @@ internal static class EditorChecks
                         received.Image?.Width == editor.Selection.Width && received.Image.Height == editor.Selection.Height,
                         "draft handoff includes exactly the selected region and edited question");
                     var sent = received?.Image?.Id;
+                    Click(editor, Find<Button>(editor, "Send"));
+                    await editor.Pending;
+                    check(received?.Question is { IsDraft: false, IsExplicit: true } directed && directed.AssistantId == alt.Id &&
+                        directed.Text == written, "the send action carries the assistant selected in the editor");
                     KeyPress(editor, Key.Escape);
                     check(editor.Topmost && layers is [true, false, true, false] && canvas.IsFocused,
                         "returning from the question restores the overlay and selection focus");
                     KeyPress(editor, Key.F2);
                     await editor.Pending;
                     await SettleAsync(host, editor);
-                    check(Find<TextBox>(editor, "Question").Text == written, "F2 restores unsent edits when returning to the same image");
+                    check(Find<TextBox>(editor, "Question").Text == written && Find<TextBlock>(editor, "AssistantName").Text == alt.Name,
+                        "F2 restores unsent edits and the chosen assistant when returning to the same image");
                     KeyPress(editor, Key.Escape);
                     KeyPress(editor, Key.Enter);
                     await editor.Pending;

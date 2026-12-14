@@ -14,7 +14,7 @@ internal static class HostChecks
     public static async Task RunAsync(IModTestContext host, string zip, string output, Action<bool, string> check)
     {
         var file = Path.Combine(host.GetModDataDirectory(Id), "settings.json");
-        await File.WriteAllTextAsync(file, """{"Version":"1.0.0","FutureOption":42,"PinOpacity":1000,"UndoLimit":-9,"Theme":-1}""");
+        await File.WriteAllTextAsync(file, """{"Version":"1.0.0","FutureOption":42,"DefaultRecipe":0,"PinOpacity":1000,"UndoLimit":-9,"Theme":-1}""");
         var result = await host.ModManager.ImportZipAsync(zip);
         foreach (var diagnostic in result.Diagnostics) Console.WriteLine(diagnostic);
         check(host.Mods.IsAvailable(Id), $"real host imports and activates Release ZIP ({result.Status})");
@@ -40,6 +40,9 @@ internal static class HostChecks
         check(!host.ModManager.IsRestartRequired && again.Diagnostics.Count == 0, "a second disable cycle releases the collectible context");
         using var persisted = JsonDocument.Parse(await File.ReadAllTextAsync(file));
         var data = persisted.RootElement;
+        check(data.GetProperty("DefaultRecipe").GetInt32() == (int)Posyra.Framelet.Services.Recipe.Custom &&
+            data.GetProperty("QuestionDefaultsRevision").GetInt32() == 1,
+            "a persisted legacy Explain default migrates to the empty custom box exactly once");
         check(data.GetProperty("FutureOption").GetInt32() == 42 && data.GetProperty("PinOpacity").GetInt32() == 100 &&
             data.GetProperty("UndoLimit").GetInt32() == 4 && data.GetProperty("Theme").GetInt32() == 0 &&
             data.GetProperty("IsLightweightClipboard").GetBoolean() && data.GetProperty("ShouldDismissClipboard").GetBoolean() &&

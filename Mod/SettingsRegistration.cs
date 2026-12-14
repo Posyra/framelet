@@ -35,11 +35,18 @@ internal sealed class SettingsRegistration : IAsyncDisposable
             token.ThrowIfCancellationRequested();
             // The engine starts observing after loading. Commit defaults and any values clamped by the setters.
             var loaded = engine.Storage.CreateSnapshot();
+            // 1.0 and 1.1 persisted Explain even when the user never touched the setting.
+            // Migrate once. Keep non-default recipes and deliberately configured templates.
+            const string promptRevision = "QuestionDefaultsRevision";
+            var migrate = !loaded.ContainsKey(promptRevision);
+            if (migrate && engine.Settings.DefaultRecipe == Recipe.Explain && string.IsNullOrWhiteSpace(engine.Settings.CustomQuestion))
+                engine.Settings.DefaultRecipe = Recipe.Custom;
             var accepted = JsonSerializer.SerializeToNode(engine.Settings, json.FrameletSettings)!.AsObject();
-            if (accepted.Any(property => !JsonNode.DeepEquals(property.Value, loaded[property.Key])))
+            if (migrate || accepted.Any(property => !JsonNode.DeepEquals(property.Value, loaded[property.Key])))
             {
                 engine.Storage.Edit(root =>
                 {
+                    if (migrate) root[promptRevision] = 1;
                     foreach (var (key, value) in accepted)
                         root[key] = value?.DeepClone();
                 }, signalChange: true);

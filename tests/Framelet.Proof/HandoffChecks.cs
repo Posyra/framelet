@@ -139,9 +139,26 @@ internal static class HandoffChecks
             try { await ask.HandOffAsync(clip, new("no images", ChatTarget.Current, false, fake.Id), default); check(false, "text only"); }
             catch (UserNotice) { check(recorder.Calls == 1, "a text-only assistant cannot receive a misleading file-only prompt"); }
             fake.Configuration.InputModalities = Modalities.Text | Modalities.Image;
+            var other = new CustomAssistant { Name = "Second fixture", Configuration = new AdvancedAssistantConfiguration
+                { InputModalities = Modalities.Image | Modalities.Text, ModelId = "alternate" } };
+            hostSettings.Model.CustomAssistants.Add(other);
+            var directed = new Question("Read with second", ChatTarget.Temporary, false, other.Id, ask.ResolveVision(other), true);
+            try
+            {
+                await ask.HandOffAsync(clip, directed, default);
+                await ask.DrainAsync();
+                check(recorder.Calls == 2 && ReferenceEquals(recorder.Assistant, other) && ReferenceEquals(ask.Selected, fake),
+                    "an explicit screenshot choice goes to the second model without changing the chat assistant");
+                other.Configuration.ModelId = "modified";
+                try { await ask.HandOffAsync(clip, directed, default); check(false, "stale image target"); }
+                catch (UserNotice) { check(recorder.Calls == 2, "a replaced explicit model requires review"); }
+            }
+            finally { hostSettings.Model.CustomAssistants.Remove(other); }
+            try { await ask.HandOffAsync(clip, directed, default); check(false, "removed assistant"); }
+            catch (UserNotice) { check(recorder.Calls == 2, "removed assistant fails closed without rerouting an image"); }
             settings.CanSend = false;
             try { await ask.HandOffAsync(clip, new("not allowed", ChatTarget.New, false, fake.Id), default); check(false, "draft-only mode"); }
-            catch (UserNotice) { check(recorder.Calls == 1, "draft-only mode prevents direct submission"); }
+            catch (UserNotice) { check(recorder.Calls == 2, "draft-only mode prevents direct submission"); }
         }
         finally
         {

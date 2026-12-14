@@ -15,7 +15,8 @@ using Glyph = Tabler.Avalonia.TablerIconKind;
 
 namespace Posyra.Framelet.Views;
 
-internal sealed record AssistantLabel(Guid? Id, string Name, VisionTarget? Vision = null);
+internal sealed record AssistantLabel(Guid? Id, string Name, VisionTarget? Vision = null,
+    Func<IReadOnlyList<AssistantLabel>>? Choices = null);
 
 /// <summary>Editor-local state. Never share unfinished text with another image or serialize it to settings.</summary>
 internal sealed class QuestionDraft(string id, Recipe recipe, ChatTarget destination)
@@ -23,15 +24,22 @@ internal sealed class QuestionDraft(string id, Recipe recipe, ChatTarget destina
     public string ImageId { get; } = id;
     public Recipe Recipe { get; set; } = recipe;
     public ChatTarget Destination { get; set; } = destination;
+    public Guid? ChosenAssistant { get; set; }
     public Dictionary<Recipe, string> Prompts { get; } = [];
 }
 
 /// <summary>Both the thumbnail and the enlarged proof come from the exact flattened clip passed to the host.</summary>
-internal sealed class QuestionPanel : Border, IDisposable
+internal sealed partial class QuestionPanel : Border, IDisposable
 {
     private readonly Kit _kit;
     private readonly FrameletSettings _settings;
-    private readonly AssistantLabel _assistant;
+    private readonly AssistantLabel _initial;
+    private AssistantLabel _assistant;
+    private readonly TextBlock _assistantName, _policy, _shortcut;
+    private readonly Button _save;
+    private readonly Grid _actions;
+    private readonly Button _chooseAssistant;
+    private Border? _picker;
     private readonly TextBox _question;
     private readonly Button _send, _target;
     private readonly TextBlock _destination, _count;
@@ -57,7 +65,9 @@ internal sealed class QuestionPanel : Border, IDisposable
     {
         _kit = kit;
         _settings = settings;
-        _assistant = assistant;
+        _initial = assistant;
+        _assistant = draft.ChosenAssistant is { } id ? assistant.Choices?.Invoke().FirstOrDefault(item => item.Id == id) ??
+            new(null, Of("助手已移除，请重新选择", "Assistant removed · Choose again")) : assistant;
         _submit = submit;
         _draft = draft;
         _image = image;
@@ -80,19 +90,20 @@ internal sealed class QuestionPanel : Border, IDisposable
         _target.Padding = new Thickness(9, 6);
         _send = kit.Button(Glyph.Send, Of("发送", "Send"), Of("发送至当前助手  ⌘ / Ctrl + Enter", "Send to the selected assistant  ⌘ / Ctrl + Enter"),
             () => Submit(false), Tone.Solid, 39).Named("Send");
-        _send.IsVisible = settings.CanSend && assistant.Id is not null && assistant.Vision?.IsImageEnabled != false;
-        var save = kit.Button(Glyph.MessageCirclePlus, Of("放入草稿", "Create draft"), Of("只放入聊天，不发送", "Review in chat without sending"),
-            () => Submit(true), _send.IsVisible ? Tone.Soft : Tone.Solid, 39).Named("Draft");
+        _save = kit.Button(Glyph.MessageCirclePlus, Of("放入草稿", "Create draft"), Of("只放入聊天，不发送", "Review in chat without sending"),
+            () => Submit(true), Tone.Soft, 39).Named("Draft");
         _count = kit.Text("", 11, kit.Muted, FontWeight.Medium);
         _question.TextChanged += (_, _) => UpdateInput();
-        var header = Columns("Auto,*,Auto", 9, Brand.Mark(30), kit.Text(Of("询问 EveryWhere", "Ask EveryWhere"), 19, kit.Ink, FontWeight.SemiBold),
+        var header = Columns("Auto,*,Auto", 9, Brand.Mark(30), kit.Text(Of("询问 Everywhere", "Ask Everywhere"), 19, kit.Ink, FontWeight.SemiBold),
             kit.Button(Glyph.X, null, Of("返回编辑  Esc", "Back to editing  Esc"), cancel, height: 30).Named("CloseAsk"));
-        var model = assistant.Id is null ? Of("未选助手 · 可先创建草稿", "No assistant · Draft available") : assistant.Name;
-        var assistantName = kit.Text(model, 12.5, kit.Muted, FontWeight.Medium);
-        ToolTip.SetTip(assistantName, model);
+        _assistantName = kit.Text("", 12.5, kit.Ink, FontWeight.Medium).Named("AssistantName");
+        var choose = Of("切换本次提问使用的助手", "Choose an assistant for this image");
+        _chooseAssistant = kit.Surface(Columns("*,Auto", 5, _assistantName, kit.Icon(Glyph.ChevronDown, 14, kit.Muted)),
+            choose, OpenAssistants, Tone.Soft).Named("ChooseAssistant");
+        _chooseAssistant.Padding = new Thickness(9, 6);
         _sparkle = kit.Icon(Glyph.Sparkles, 17, kit.Iris.Ink);
         var recipes = new WrapPanel { Orientation = Orientation.Horizontal };
-        foreach (var kind in Enum.GetValues<Recipe>())
+        foreach (var kind in Enum.GetValues<Recipe>().OrderByDescending(r => r == Recipe.Custom))
         {
             var icon = kind switch
             {
@@ -106,9 +117,8 @@ internal sealed class QuestionPanel : Border, IDisposable
             _recipes.Add(kind, item);
             recipes.Children.Add(item);
         }
-        var sendKey = OperatingSystem.IsMacOS() ? "⌘ ↵" : "Ctrl + Enter";
-        var actionTip = _send.IsVisible ? Of("发送", "Send") : Of("放入草稿", "Create draft");
-        _metrics = Columns("*,Auto", 5, _count, kit.Text($"{sendKey}  {actionTip}", 11, kit.Muted));
+        _shortcut = kit.Text("", 11, kit.Muted);
+        _metrics = Columns("*,Auto", 5, _count, _shortcut);
         _metrics.Margin = new Thickness(12, 0, 12, 9);
         var field = new Border
         {
@@ -123,23 +133,19 @@ internal sealed class QuestionPanel : Border, IDisposable
             Background = kit.Raised, CornerRadius = new CornerRadius(7), ClipToBounds = true };
         _attachment = kit.Surface(thumbnail, inspect, ShowDetail, Tone.Soft).Named("InspectSmall");
         ToolTip.SetTip(_attachment, $"{inspect}   {clip.Dimensions} px");
-        var identity = Columns("Auto,*,Auto", 7, new Panel { Children = { _sparkle, _attachment } }, assistantName, _target);
+        var identity = Columns("Auto,*,Auto", 7, new Panel { Children = { _sparkle, _attachment } }, _chooseAssistant, _target);
         _input = Col(10, identity, recipes, field);
         if (_extra.Length > 0)
         {
             var extra = kit.Text(_extra, 12, kit.Muted, wrap: true).Named("ExtraInstructions");
             _input.Children.Add(Col(4, kit.Text(Of("附加指令", "Additional instructions"), 12, kit.Ink, FontWeight.SemiBold), extra));
         }
-        var unavailable = assistant.Vision?.IsImageEnabled == false;
-        var notice = kit.Text(unavailable ? Of("当前助手未启用图片输入。可先放入草稿，或配置图像理解助手。",
-            "Image input is off. Configure Image Understanding or create a draft.") :
-            _send.IsVisible ? Of("仅发送标注后的选区和问题，不附带历史消息。", "Only this marked image and question are sent. No chat history.") :
-            Of("草稿会在聊天窗口中打开，确认后再发送。", "Review the image and question in chat before sending."), 11.5,
-            unavailable ? kit.Danger : kit.Muted, wrap: true);
-        _input.Children.Add(Columns("Auto,*", 6, kit.Icon(unavailable ? Glyph.InfoCircle : Glyph.ShieldCheck, 15, unavailable ? kit.Danger : kit.Accent), notice).Margin(2));
+        _policy = kit.Text("", 11.5, kit.Muted, wrap: true).Named("QuestionPolicy");
+        _input.Children.Add(Columns("Auto,*", 6, kit.Icon(Glyph.ShieldCheck, 15, kit.Accent), _policy).Margin(2));
         _form = Scroll(_input);
-        var actions = _send.IsVisible ? Columns("*,*", 8, save, _send) : Columns("*", 0, save);
-        var right = Rows("Auto,*,Auto", 14, header, _form, actions);
+        _actions = Columns("*,*", 8, _save, _send);
+        UpdateAssistant();
+        var right = Rows("Auto,*,Auto", 14, header, _form, _actions);
         right.Margin = new Thickness(3, 3, 5, 4);
         _split = Columns("*,416", 20, _preview, right);
         _main = kit.Card(_split, 23, 16, kit.Paper, true).Named("QuestionSurface");
@@ -259,6 +265,7 @@ internal sealed class QuestionPanel : Border, IDisposable
 
     public bool Back()
     {
+        if (_picker is not null) { CloseAssistants(); return true; }
         if (_detail is null) return false;
         _stage.Children.Remove(_detail);
         _detail = null;
@@ -269,12 +276,12 @@ internal sealed class QuestionPanel : Border, IDisposable
 
     public void FocusInput(bool selectAll = true)
     {
-        if (_disposed || _detail is not null) return;
+        if (_disposed || _picker is not null || _detail is not null) return;
         _question.Focus();
         if (selectAll) _question.SelectAll();
         Dispatcher.UIThread.Post(() =>
         {
-            if (_disposed || _detail is not null || !_question.IsFocused) return;
+            if (_disposed || _picker is not null || _detail is not null || !_question.IsFocused) return;
             if (_form.Extent.Height <= _form.Viewport.Height + 1) _form.Offset = default;
             else _question.BringIntoView();
         }, DispatcherPriority.Loaded);
@@ -291,11 +298,11 @@ internal sealed class QuestionPanel : Border, IDisposable
 
     private void Submit(bool draft)
     {
-        if (_disposed || _detail is not null || IsComposing(_question)) return;
+        if (_disposed || _picker is not null || _detail is not null || IsComposing(_question)) return;
         var text = _question.Text?.Trim() ?? "";
         if (!draft && (text.Length == 0 || !_settings.CanSend || _assistant.Id is null || !_send.IsVisible)) return;
         if (_extra.Length != 0) text = (text + "\n\n" + _extra).Trim();
-        _submit(new Question(text, _draft.Destination, draft, _assistant.Id, _assistant.Vision));
+        _submit(new Question(text, _draft.Destination, draft, _assistant.Id, _assistant.Vision, _draft.ChosenAssistant.HasValue));
     }
 
     private void Remember() => _draft.Prompts[_draft.Recipe] = _question.Text ?? string.Empty;
