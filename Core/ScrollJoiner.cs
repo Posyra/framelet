@@ -4,6 +4,11 @@ namespace Posyra.Framelet.Core;
 
 internal enum JoinState { Added, Unchanged, Uncertain, Limit, Resized, Reversed }
 
+internal sealed record ScrollSnapshot(SKBitmap Overview, SKBitmap? Detail) : IDisposable
+{
+    public void Dispose() { Overview.Dispose(); Detail?.Dispose(); }
+}
+
 /// <summary>
 /// Keep finalized strips and a live tail. At each seam discard the old viewport's obscured edge and
 /// take the clear pixels from the next frame. Only the last frame contributes its fixed trailing UI.
@@ -189,7 +194,24 @@ internal sealed class ScrollJoiner : IDisposable
         return Draw(Math.Max(1, (int)Math.Round(Width * scale)), Math.Max(1, (int)Math.Round(Height * scale)));
     }
 
-    private SKBitmap Draw(int width, int height)
+    public ScrollSnapshot Preview()
+    {
+        var overview = Thumbnail(476, 512);
+        try
+        {
+            // At 32,000 rows the overview can be fewer than ten pixels wide. Render
+            // the advancing edge separately, directly from the source, for legible detail.
+            var w = Math.Min(432, Width);
+            if (Height * 2 < Width * 3 || overview.Width >= w) return new(overview, null);
+            var span = Math.Min(Height, (Width * 3 + 1) / 2);
+            var h = (int)Math.Ceiling(span * (double)w / Width);
+            var detail = Draw(w, h, Direction < 0 ? 0 : Height - span, span);
+            return new(overview, detail);
+        }
+        catch { overview.Dispose(); throw; }
+    }
+
+    private SKBitmap Draw(int width, int height, int top = 0, int rows = 0)
     {
         var result = Pixels.New(width, height);
         try
@@ -198,12 +220,14 @@ internal sealed class ScrollJoiner : IDisposable
             {
                 canvas.Clear(SKColors.Transparent);
                 var sampling = width == Width && height == Height ? Pixels.Sharp : Pixels.Smooth;
-                canvas.Scale(width / (float)Width, height / (float)Height);
+                if (rows == 0) rows = Height;
+                canvas.Scale(width / (float)Width, height / (float)rows);
+                if (top != 0) canvas.Translate(0, -top);
                 var y = Direction < 0 ? Height : 0;
                 foreach (var strip in _strips)
                 {
                     if (Direction < 0) y -= strip.Height;
-                    canvas.DrawBitmap(strip, 0, y, sampling);
+                    if (y < top + rows && y + strip.Height > top) canvas.DrawBitmap(strip, 0, y, sampling);
                     if (Direction >= 0) y += strip.Height;
                 }
                 var tail = _previous.Height - _cut;

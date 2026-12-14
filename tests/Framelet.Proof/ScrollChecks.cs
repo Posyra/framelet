@@ -188,7 +188,7 @@ internal static class ScrollChecks
                     await Task.Delay(280);
                     await SettleAsync(host, window);
                     var chrome = Find<Border>(window, "ScrollStatus");
-                    check(frames >= 9 && preview.Pages == 6 && preview.PixelSize.Height == 512 && preview.PixelSize.Width < 260,
+                    check(frames >= 9 && preview.Pages == 6 && preview.PixelSize.Height == 512 && preview.PixelSize.Width < 260 && preview.DetailSize.Width == 432,
                         "four non-overlapping frames recover automatically and five accepted steps update a bounded thumbnail");
                     using (var raster = new RenderTargetBitmap(PixelSize.FromSize(preview.Bounds.Size, 1), new(96, 96)))
                     {
@@ -216,7 +216,7 @@ internal static class ScrollChecks
                     window.Stop(true);
                     using var result = await window.Completion.WaitAsync(TimeSpan.FromSeconds(3));
                     using var expected = Renderer.Flatten(image, new(new(498, 0, width, coast.Height), []));
-                    check(result is not null && result.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()) && preview.PixelSize == default,
+                    check(result is not null && result.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()) && preview.PixelSize == default && preview.DetailSize == default,
                         "a live preview leaves no overlay pixels in the full result and releases its bitmap after finish");
                 }
                 finally { if (!window.Completion.IsCompleted) window.Stop(false); }

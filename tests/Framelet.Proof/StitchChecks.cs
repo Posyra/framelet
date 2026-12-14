@@ -73,6 +73,10 @@ internal static class StitchChecks
         check(sequence.Count == 513 && actual.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()),
             $"continuous one-to-three pixel scrolling remains pixel-exact after 512 appends (height {sequence.Height}, count {sequence.Count})");
         check(sequence.RetainedStrips < 40, $"small steps compact into {sequence.RetainedStrips} immutable strips while preserving the adjustable seam");
+        using var detail = sequence.Preview();
+        using var newest = PixelChecks.Pattern(80, 120, sequence.Height - 120);
+        check(detail.Overview.Width < 40 && detail.Detail is { Width: 80 } end && end.GetPixelSpan().SequenceEqual(newest.GetPixelSpan()),
+            "a very tall downward preview shows the bottom edge at source detail, not enlarged overview pixels");
         using var preview = sequence.Thumbnail(110, 230);
         check(preview.Height == 230 && sequence.Undo() && sequence.Height == 96 + previous,
             "live preview and undo keep working after hundreds of small shifts");
@@ -86,6 +90,10 @@ internal static class StitchChecks
         using var upward = backwards.Finish();
         using var reverseExpected = PixelChecks.Pattern(60, 592);
         using var undoExpected = PixelChecks.Pattern(60, 590, 2);
+        using var reverseDetail = backwards.Preview();
+        using var earliest = PixelChecks.Pattern(60, 90);
+        check(reverseDetail.Detail is { Width: 60 } beginning && beginning.GetPixelSpan().SequenceEqual(earliest.GetPixelSpan()),
+            "an upward preview uses unscaled pixels from the leading edge");
         var undone = backwards.Undo();
         using var reversed = backwards.Finish();
         check(repaired && undone && backwards.RetainedStrips < 30 && upward.GetPixelSpan().SequenceEqual(reverseExpected.GetPixelSpan()) &&

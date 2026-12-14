@@ -179,11 +179,11 @@ internal sealed class ScrollWindow : Window
     private void RefreshPreview()
     {
         if (!_showPreview) return;
-        using var thumb = _join.Thumbnail(476, 512);
+        using var thumb = _join.Preview();
         DisplayPreview(thumb);
     }
 
-    private void DisplayPreview(SKBitmap thumb)
+    private void DisplayPreview(ScrollSnapshot thumb)
     {
         _preview.Update(thumb, _join.Count, _join.LastShift, _join.Height);
         AutomationProperties.SetName(_previewButton, Of($"长截图预览，{_join.Width} × {_join.Height} 像素，点击切换大小",
@@ -395,7 +395,7 @@ internal sealed class ScrollWindow : Window
                     var sample = await Task.Run(() =>
                     {
                         var status = revise ? _join.CorrectLast(forced!.Value, token) : _join.Append(next!, token, forced);
-                        var preview = show && status == JoinState.Added && !token.IsCancellationRequested ? _join.Thumbnail(476, 512) : null;
+                        var preview = show && status == JoinState.Added && !token.IsCancellationRequested ? _join.Preview() : null;
                         return (status, preview);
                     }, token);
                     using var preview = sample.preview;
