@@ -28,7 +28,7 @@ class PackageTests(unittest.TestCase):
         }
         self.files = {name: f'{self.version}+{self.revision}' for name in assemblies}
         self.files.update({name: 'content' for name in [
-            'LICENSE', 'Framelet.deps.json', 'Assets/Icon.svg', 'README.md', 'README.zh-Hans.md',
+            'LICENSE', 'NOTICE', 'Framelet.deps.json', 'Assets/Icon.svg', 'README.md', 'README.zh-Hans.md',
             'docs/images/intro.png', 'docs/images/intro-dark.png',
         ]})
         for image in ('home', 'select', 'editor', 'ask', 'pin', 'clipboard'):

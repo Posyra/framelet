@@ -1,0 +1,64 @@
+"""Keep both guides and the bundled gallery synchronized with the tested mod."""
+from pathlib import Path
+import re
+import struct
+import unittest
+import xml.etree.ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class DocumentationTests(unittest.TestCase):
+    def test_local_references(self):
+        files = [ROOT / 'README.md', ROOT / 'README.zh-Hans.md', ROOT / 'docs/artwork.md', ROOT / 'docs/releasing.md']
+        for path in files:
+            guide = path.read_text(encoding='utf-8')
+            references = re.findall(r'\]\(([^)]+)\)', guide) + re.findall(r'src(?:set)?="(.*?)"', guide)
+            for link in references:
+                if link.startswith(('https://', '#')):
+                    continue
+                with self.subTest(path=path.name, link=link):
+                    target = (path.parent / link.split('#')[0]).resolve()
+                    self.assertTrue(target.is_relative_to(ROOT) and target.is_file())
+
+    def test_example_pairs(self):
+        for lang in ('', '.zh-Hans'):
+            readme = (ROOT / f'README{lang}.md').read_text(encoding='utf-8')
+            for name in ('F1', 'F2', 'F3', 'Ctrl+Shift+V', 'Shift+F3', '⌘⇧V', 'posyra.framelet'):
+                self.assertIn(name, readme)
+            for name in ('home', 'select', 'editor', 'ask', 'pin', 'clipboard', 'look', 'frame'):
+                directory = 'examples' if name in ('look', 'frame') else 'images'
+                file = f'docs/{directory}/{name}{lang}.png'
+                with self.subTest(file=file):
+                    self.assertIn(file, readme)
+                    w, h = self.png_size(ROOT / file)
+                    self.assertGreaterEqual(min(w, h), 350)
+                    self.assertGreater(max(w, h), 620)
+
+    def test_brand_resources(self):
+        icon = ET.parse(ROOT / 'Assets/Icon.svg').getroot()
+        self.assertIn('EveryWhere', icon.get('aria-label'))
+        self.assertFalse(any(node.tag.rsplit('}', 1)[-1] in ('text', 'image', 'script', 'foreignObject') for node in icon.iter()))
+        day, night = (self.png_size(ROOT / f'docs/images/intro{suffix}.png') for suffix in ('', '-dark'))
+        self.assertEqual(day, night)
+        self.assertEqual(day[0], 3 * day[1])
+
+    def test_translated_settings(self):
+        def keys(suffix):
+            strings = ET.parse(ROOT / f'I18N/Strings{suffix}.resx').findall('data')
+            entries = {node.get('name') for node in strings if (node.findtext('value') or '').strip()}
+            self.assertEqual(len(entries), len(strings))
+            return entries
+        en = keys('')
+        self.assertEqual(en, keys('.zh-Hans'))
+        source = (ROOT / 'Services/FrameletSettings.cs').read_text(encoding='utf-8')
+        self.assertFalse(set(re.findall(r'LocaleKey\.(Framelet_\w+)', source)) - en)
+
+    @staticmethod
+    def png_size(file):
+        with file.open('rb') as stream:
+            header = stream.read(24)
+        if not header.startswith(b'\x89PNG\r\n\x1a\n') or header[12:16] != b'IHDR':
+            raise ValueError(f'Unexpected example format: {file}')
+        return struct.unpack('>II', header[16:24])

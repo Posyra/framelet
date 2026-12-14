@@ -22,6 +22,7 @@ internal static class PackageChecks
             mod.GetProperty("$type").GetString() == "universal" && mod.GetProperty("framework").GetString() == "net11.0" &&
             files.Contains(root.GetProperty("icon").GetString()!) && files.Contains(root.GetProperty("license").GetProperty("file").GetString()!),
             "package manifest declares a portable build and resolves its icon and license");
+        check(zip.GetEntry("NOTICE") is { Length: > 100 }, "package includes project and source credits");
         const string author = "[Posyra](https://github.com/Posyra)";
         const string repository = "https://github.com/Posyra/framelet";
         check(root.GetProperty("author").GetString() == "Posyra" &&

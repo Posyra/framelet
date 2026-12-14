@@ -51,7 +51,7 @@ def inspect_archive(path: Path, version: str, revision: str) -> str:
     """Reject wrappers, unexpected payloads, corrupt entries and stale build output."""
     if path.name != archive_name(version) or not re.fullmatch('[0-9a-f]{40}', revision):
         raise ValueError('Unexpected ZIP name or source revision')
-    resources = {'Assets/Icon.svg', 'LICENSE', 'README.md', 'README.zh-Hans.md',
+    resources = {'Assets/Icon.svg', 'LICENSE', 'NOTICE', 'README.md', 'README.zh-Hans.md',
                  'docs/images/intro.png', 'docs/images/intro-dark.png'}
     resources.update(f'docs/images/{name}{locale}.png' for name in ('home', 'select', 'editor', 'ask', 'pin', 'clipboard')
                      for locale in ('', '.zh-Hans'))
