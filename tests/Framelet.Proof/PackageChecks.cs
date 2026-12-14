@@ -51,6 +51,8 @@ internal static class PackageChecks
         check(examples.All(name => zip.GetEntry("docs/images/" + name) is { Length: > 1024 }),
             "offline package contains both theme headers and all six examples in both languages");
         var resources = Names("Framelet.dll");
+        check(new[] { "Capture", "Ask", "Pin" }.All(name => resources.Contains($"Posyra.Framelet.Workspace.{name}.svg")) &&
+            !files.Any(file => file.EndsWith(".mp4") || file.EndsWith(".bgra")), "the mod embeds all three vectors and excludes the demonstration recording");
         check(resources.Contains("Posyra.Framelet.I18N.Strings.resources") && resources.Contains("Posyra.Framelet.Icon.svg") &&
             Names("zh-Hans/Framelet.resources.dll").Contains("Posyra.Framelet.I18N.Strings.zh-Hans.resources"),
             "compiled English and Chinese resource names match the host locale provider in the final ZIP");

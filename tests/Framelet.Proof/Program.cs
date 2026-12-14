@@ -37,6 +37,15 @@ try
     var version = typeof(FrameletMod).Assembly.GetName().Version?.ToString(3);
     var zip = Path.GetFullPath(Environment.GetEnvironmentVariable("FRAMELET_PROOF_PACKAGE") ??
         $"bin/Release/net11.0/{HostChecks.Id}-{version}.zip");
+    if (args.Contains("--upgrade-only"))
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("FRAMELET_UPGRADE_PACKAGE")))
+            throw new InvalidOperationException("Choose an earlier Framelet release with FRAMELET_UPGRADE_PACKAGE.");
+        PackageChecks.Run(zip, version, Check);
+        await BundleChecks.RunAsync(zip, Check);
+        Console.WriteLine($"{checks} upgrade checks, {failures} failures");
+        return failures == 0 ? 0 : 1;
+    }
     if (args.Contains("--integration") || args.Contains("--bundle")) PackageChecks.Run(zip, version, Check);
     await using var desktop = new OfflineDesktop();
     await ModTestHost.RunAsync(async host =>

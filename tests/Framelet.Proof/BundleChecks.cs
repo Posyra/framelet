@@ -1,4 +1,5 @@
 // Adapted for Framelet from Posyra/context-insight under Apache-2.0.
+using System.Text.Json.Nodes;
 using Everywhere.Modding.Abstractions;
 using Everywhere.Modding.DevHost;
 using Everywhere.ProcessIsolation.ModDevHost;
@@ -32,6 +33,19 @@ internal static class BundleChecks
             $"platform dev host activates the packaged plugin ({status.Mods.FirstOrDefault(m => m.Id == ModId)?.Version})");
         if (upgrade)
         {
+            // Exercise the old release's real persisted settings in this disposable profile.
+            var settingsFile = Path.Combine(session.ProfileDirectory, "user", "mods-data", ModId, "settings.json");
+            var pause = await session.SetModEnabledAsync(ModId, false, cancellationToken: token);
+            if (!pause.IsSuccess || !File.Exists(settingsFile)) throw new InvalidOperationException("Old profile is missing mod settings.");
+            var settings = JsonNode.Parse(await File.ReadAllTextAsync(settingsFile, token))!.AsObject();
+            settings["CaptureKey"] = "Ctrl+Shift+F8";
+            settings["PinOpacity"] = 73;
+            settings["IsCompactClipboard"] = true;
+            settings["CanPersistHistory"] = false;
+            settings["FutureSetting"] = "preserved";
+            await File.WriteAllTextAsync(settingsFile, settings.ToJsonString(), token);
+            var resume = await session.SetModEnabledAsync(ModId, true, cancellationToken: token);
+            check(resume.IsSuccess, "the prior installation loads non-default settings before the upgrade");
             var update = await session.ImportOrReloadModAsync(zip, token);
             var changed = await session.GetStatusAsync(token);
             var old = status.Mods.Single(m => m.Id == ModId).Version;
@@ -39,6 +53,19 @@ internal static class BundleChecks
             check(update.IsSuccess && !changed.IsRestartRequired && current.State == ModState.Active && !Equals(current.Version, old),
                 $"the native host upgrades the previous installation ({old} to {current.Version}, {update.Status})");
             foreach (var reason in update.Diagnostics) Console.WriteLine("      " + reason);
+            // Saving normalized defaults is debounced by the host. Disable flushes the
+            // settings engine before we inspect the durable result, without a timing guess.
+            var flush = await session.SetModEnabledAsync(ModId, false, cancellationToken: token);
+            check(flush.IsSuccess, "the updated mod closes its settings engine cleanly");
+            var migrated = JsonNode.Parse(await File.ReadAllTextAsync(settingsFile, token))!.AsObject();
+            check(migrated["CaptureKey"]?.GetValue<string>() == "Ctrl+Shift+F8" && migrated["PinOpacity"]?.GetValue<int>() == 73 &&
+                migrated["IsCompactClipboard"]?.GetValue<bool>() == true && migrated["FutureSetting"]?.GetValue<string>() == "preserved" &&
+                migrated["CanPersistHistory"]?.GetValue<bool>() == false, "upgrade retains custom shortcuts, pin opacity, row density, privacy and unknown fields");
+            check(migrated["IsLightweightClipboard"]?.GetValue<bool>() == true && migrated["ShouldDismissClipboard"]?.GetValue<bool>() == true &&
+                migrated["ClipboardPopupRows"]?.GetValue<int>() == 7 && migrated["ShadeOtherDisplays"]?.GetValue<bool>() == true,
+                "upgrade fills the missing popup and display settings without a reset");
+            var restored = await session.SetModEnabledAsync(ModId, true, cancellationToken: token);
+            check(restored.IsSuccess, "the upgraded profile reopens after flushing normalized settings");
         }
         var stop = await session.SetModEnabledAsync(ModId, false, cancellationToken: token);
         check(stop.IsSuccess && !(await session.GetStatusAsync(token)).IsRestartRequired,
