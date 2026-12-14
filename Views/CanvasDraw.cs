@@ -11,7 +11,7 @@ namespace Posyra.Framelet.Views;
 /// <summary>One immutable frame for Avalonia's compositor. Its SKImage holds the source pixels across window closure.</summary>
 internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scene scene, int selected, Box hint,
     SKPoint hover, SKColor? sample, bool hasCrosshair, int dim, CopyColor format, bool isFrozen, PaletteChoice palette,
-    int magnification, bool grid, float cornerRadius) : ICustomDrawOperation
+    int magnification, float guidesOpacity, float shade, float cornerRadius) : ICustomDrawOperation
 {
     public Rect Bounds { get; } = bounds;
     private SKColor Accent => palette switch
@@ -56,7 +56,7 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scen
                 canvas.ClipRoundRect(outline, SKClipOperation.Difference, true);
             }
             else if (crop.HasArea) canvas.ClipRect(rect, SKClipOperation.Difference);
-            p.Color = new SKColor(11, 24, 43, (byte)((crop.HasArea ? dim : Math.Min(29, dim)) * 255 / 100));
+            p.Color = new SKColor(11, 24, 43, (byte)((crop.HasArea ? dim : Math.Min(29, dim)) * shade * 255 / 100));
             canvas.DrawRect(SKRect.Create(Width, Height), p);
         }
         var location = view.ToView(hover);
@@ -78,7 +78,7 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scen
         }
         if (crop.HasArea)
         {
-            if (grid && scene.Crop.HasArea && rect.Width >= 86 && rect.Height >= 72)
+            if (guidesOpacity > 0 && scene.Crop.HasArea && rect.Width >= 86 && rect.Height >= 72)
             {
                 using var guides = new SKAutoCanvasRestore(canvas);
                 canvas.ClipRect(rect);
@@ -88,11 +88,11 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scen
                     var gx = rect.Left + rect.Width * ratio;
                     var gy = rect.Top + rect.Height * ratio;
                     p.StrokeWidth = 1.8f;
-                    p.Color = Ink.WithAlpha(95);
+                    p.Color = Ink.WithAlpha((byte)(95 * guidesOpacity));
                     canvas.DrawLine(gx, rect.Top, gx, rect.Bottom, p);
                     canvas.DrawLine(rect.Left, gy, rect.Right, gy, p);
                     p.StrokeWidth = .85f;
-                    p.Color = SKColors.White.WithAlpha(203);
+                    p.Color = SKColors.White.WithAlpha((byte)(203 * guidesOpacity));
                     canvas.DrawLine(gx, rect.Top, gx, rect.Bottom, p);
                     canvas.DrawLine(rect.Left, gy, rect.Right, gy, p);
                 }

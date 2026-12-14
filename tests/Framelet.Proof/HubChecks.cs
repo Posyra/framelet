@@ -270,6 +270,7 @@ internal static class HubChecks
             Click(editor, Find<Button>(editor, "Pin"));
             await WaitAsync(() => opened.Any(w => w.GetType().Name == "PinWindow"));
             var pin = opened.Last(w => w.GetType().Name == "PinWindow");
+            await AppearanceChecks.UntilAsync(host, () => !editor.IsVisible);
             await SettleAsync(host, window);
             check(!editor.IsVisible && pin.IsVisible && Find<Button>(page, "Choose.0").IsVisible,
                 "a real selection result becomes a pin and a recent image in the packaged mod");

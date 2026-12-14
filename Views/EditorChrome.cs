@@ -15,7 +15,6 @@ internal sealed partial class EditorWindow
 {
     private readonly Button _guide, _smaller;
     private Point? _manualBar, _manualHeader;
-    private bool _hasShownTools, _hadPalette;
 
     private Border Header(bool frozen)
     {
@@ -100,23 +99,24 @@ internal sealed partial class EditorWindow
 
     private void PlaceHeader(double w, double h, Rect toolbar)
     {
-        if (!_top.IsVisible) return;
+        if (!_k.Motion.Showing(_top)) return;
         _top.Measure(new Size(w, h));
         var size = _top.DesiredSize;
         var p = _manualHeader ?? new Point((w - size.Width) / 2, 16);
         var x = Math.Clamp(p.X, 8, Math.Max(8, w - size.Width - 8));
         var y = Math.Clamp(p.Y, 8, Math.Max(8, h - size.Height - 8));
-        if (_bar.IsVisible && new Rect(x, y, size.Width, size.Height).Intersects(toolbar))
+        if (_k.Motion.Showing(_bar) && new Rect(x, y, size.Width, size.Height).Intersects(toolbar))
             y = toolbar.Center.Y < h / 2 ? h - size.Height - 14 : 14;
         Place(_top, Math.Round(x), Math.Round(y));
     }
 
     private void DockControls(double width, double height)
     {
+        if (!_k.Motion.Showing(_bar)) { PlaceHeader(width, height, default); return; }
         var box = _canvas.View.ToView(_canvas.Scene.Crop);
         var bar = _bar.DesiredSize;
         var ink = _palette.DesiredSize;
-        var paletteHeight = _palette.IsVisible ? ink.Height + 7 : 0;
+        var paletteHeight = _k.Motion.Showing(_palette) ? ink.Height + 7 : 0;
         var total = bar.Height + paletteHeight;
         var follow = _settings.Dock == ToolbarDock.Auto && _canvas.IsFrozen;
         var x = (follow ? box.MidX : width / 2) - bar.Width / 2;
@@ -135,7 +135,7 @@ internal sealed partial class EditorWindow
         y = Math.Round(Math.Clamp(y, 8, Math.Max(8, height - total - 8)));
         var align = x + Math.Min(bar.Width, _toolRow.DesiredSize.Width + 20) / 2 - ink.Width / 2;
         Place(_bar, x, y + (lowerPalette ? 0 : paletteHeight));
-        Place(_palette, Math.Round(Math.Clamp(align, 8, Math.Max(8, width - ink.Width - 8))), y + (lowerPalette ? bar.Height + 7 : 0));
+        if (_k.Motion.Showing(_palette)) Place(_palette, Math.Round(Math.Clamp(align, 8, Math.Max(8, width - ink.Width - 8))), y + (lowerPalette ? bar.Height + 7 : 0));
         PlaceHeader(width, height, new Rect(x, y, bar.Width, total).Inflate(5));
     }
 }

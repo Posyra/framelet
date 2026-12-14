@@ -155,6 +155,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         _main.SizeChanged += (_, args) => Reflow(args.NewSize);
         _stage = new Panel { Children = { _main } };
         Child = _stage;
+        kit.Motion.Enter(this, y: 0, duration: 136);
         kit.Motion.Enter(_main, y: 10, scale: .975, duration: 245);
         kit.Motion.Enter(recipes, y: 4, delay: 35, duration: 205);
         Choose(draft.Recipe, false);
@@ -166,7 +167,12 @@ internal sealed partial class QuestionPanel : Border, IDisposable
             foreach (var (key, button) in _recipes) kit.SetTone(button, key == recipe ? Tone.Accent : Tone.Soft);
             _question.Text = _draft.Prompts.TryGetValue(recipe, out var saved) ? saved : Prompts.Compose(recipe, settings, clip.Width, clip.Height);
             UpdateInput();
-            if (focus) FocusInput();
+            if (focus)
+            {
+                // Keep the IME caret stationary while the selected prompt fades in.
+                kit.Motion.Enter(_question, y: 0, duration: 96);
+                FocusInput();
+            }
         }
     }
 
@@ -210,6 +216,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
     {
         if (_disposed) return;
         var wide = size.Width >= 820;
+        var wasWide = _wide;
         var compact = !wide || size.Height < 430;
         _question.Height = size.Height < 368 ? 76 : compact ? 100 : 126;
         _input.Spacing = compact ? 7 : 10;
@@ -221,6 +228,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         _sparkle.IsVisible = wide;
         _split.ColumnDefinitions = new ColumnDefinitions(wide ? "*,416" : "0,*");
         _split.ColumnSpacing = wide ? 20 : 0;
+        if (wasWide.HasValue) _kit.Motion.Enter(wide ? _preview : _attachment, y: 3, duration: 145);
     }
 
     private void UpdateInput()
@@ -233,6 +241,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
     private void ShowDetail()
     {
         if (_detail is not null || _disposed) return;
+        _kit.Motion.ClearOutgoing(_stage);
         var k = _kit;
         var picture = new Image { Source = _image, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly };
         var scroll = Scroll(picture);
@@ -244,6 +253,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
             fit = !fit;
             scroll.HorizontalScrollBarVisibility = scroll.VerticalScrollBarVisibility = fit ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
             picture.Stretch = fit ? Stretch.Uniform : Stretch.None;
+            k.Motion.Enter(picture, y: 0, scale: fit ? 1.035 : .964, duration: 193);
             picture.Cursor = new Cursor(fit ? StandardCursorType.Hand : StandardCursorType.Arrow);
         }
         picture.Cursor = new Cursor(StandardCursorType.Hand);
@@ -258,7 +268,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
             k.Button(Glyph.ArrowLeft, Of("返回提问", "Back to question"), "Esc", () => Back(), Tone.Accent, 31).Named("BackToQuestion"));
         _detail = k.Card(Rows("Auto,*", 8, bar, scroll), 17, 12).Named("ImageDetail");
         _detail.Margin = new Thickness(16);
-        _main.IsVisible = false;
+        k.Motion.Present(_main, false, y: 0, scale: .975);
         _stage.Children.Add(_detail);
         k.Motion.Enter(_detail, y: 0, scale: .984, duration: 185);
     }
@@ -267,9 +277,9 @@ internal sealed partial class QuestionPanel : Border, IDisposable
     {
         if (_picker is not null) { CloseAssistants(); return true; }
         if (_detail is null) return false;
-        _stage.Children.Remove(_detail);
+        _kit.Motion.Retire(_stage, _detail);
         _detail = null;
-        _main.IsVisible = true;
+        _kit.Motion.Present(_main, true, y: 4, scale: .986);
         FocusInput(selectAll: false);
         return true;
     }

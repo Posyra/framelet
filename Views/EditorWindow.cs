@@ -40,8 +40,7 @@ internal sealed partial class EditorWindow : Window
     private readonly Func<AssistantLabel> _assistant;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Border _status = new() { IsVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
-    private readonly bool _askFirst;
-    private readonly bool _scrollFirst;
+    private bool _askFirst, _scrollFirst, _dismissing, _closing;
     private readonly bool _isNewCapture;
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(4) };
     private QuestionPanel? _ask;
@@ -103,7 +102,7 @@ internal sealed partial class EditorWindow : Window
         _floating.Children.AddRange([_top, _bar, _palette]);
         _layers = new Panel { ClipToBounds = true, Children = { _canvas, _hints, _floating, _status } };
         Content = _layers.Named("Editor");
-        _statusTimer.Tick += (_, _) => { _statusTimer.Stop(); _status.IsVisible = false; };
+        _statusTimer.Tick += (_, _) => { _statusTimer.Stop(); _k.Motion.Present(_status, false, y: -4); };
         _canvas.Changed += RefreshTools;
         _canvas.ColorSampled += color => { InkChange(_canvas.Ink with { Color = color }); Choose(Tool.Pen); };
         _canvas.SelectionCompleted += Selected;
@@ -122,12 +121,15 @@ internal sealed partial class EditorWindow : Window
         Opened += (_, _) =>
         {
             _canvas.Focus();
+            if (frozen) _canvas.Shade(true);
+            else _k.Motion.Enter(_canvas, y: 3, scale: .99, duration: 201);
             RefreshTools();
             _k.Motion.Enter(_top, y: -5, scale: .985, duration: 180);
             if (_hints.IsVisible) _k.Motion.Enter(_hints, y: 5, delay: 24, duration: 195);
-            if (!frozen && (_askFirst || _isNewCapture)) Dispatcher.UIThread.Post(Selected);
+            if (!frozen && (_askFirst || _scrollFirst || _isNewCapture)) Dispatcher.UIThread.Post(Selected);
         };
         SizeChanged += (_, _) => Reposition();
+        Closing += (_, _) => _closing = true;
         Closed += (_, _) =>
         {
             _isClosed = true;
@@ -194,6 +196,7 @@ internal sealed partial class EditorWindow : Window
     {
         if (_hasCompleted || _isClosed || !_canvas.Scene.Crop.HasArea) return;
         _hasCompleted = true;
+        _k.Motion.Present(_status, false);
         if (_askFirst) Ask();
         else if (_scrollFirst) StartScroll();
         else if (_isNewCapture)
@@ -209,10 +212,17 @@ internal sealed partial class EditorWindow : Window
 
     public void Shortcut(CommandKey key)
     {
-        if (_isClosed || _isBusy || _textEntry is not null || _ask is not null || _framePanel is not null) return;
+        if (_isClosed || _dismissing || _isBusy || _textEntry is not null || _ask is not null || _framePanel is not null) return;
         if (!_canvas.Scene.Crop.HasArea)
         {
             if (key == CommandKey.Capture) SelectAll();
+            else if (key is CommandKey.Scroll or CommandKey.Ask)
+            {
+                _hasCompleted = false;
+                _scrollFirst = key == CommandKey.Scroll;
+                _askFirst = !_scrollFirst;
+                Notice(_scrollFirst ? Of("拖动框选后开始长截图", "Select the scrolling area to start") : Of("拖动框选后提问", "Select an area to ask about"));
+            }
             else Notice(Of("请先拖动框选。", "Select an area first."));
             return;
         }
@@ -234,7 +244,7 @@ internal sealed partial class EditorWindow : Window
 
     private void KeyDownEditor(object? sender, KeyEventArgs e)
     {
-        if (_isClosed || e.Handled || IsComposing(FocusManager?.GetFocusedElement() as TextBox)) return;
+        if (_isClosed || _dismissing || e.Handled || IsComposing(FocusManager?.GetFocusedElement() as TextBox)) return;
         var key = e.Key;
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         var primary = (e.KeyModifiers & (KeyModifiers.Meta | KeyModifiers.Control)) != 0;
@@ -304,7 +314,7 @@ internal sealed partial class EditorWindow : Window
                 case Key.Space: _canvas.IsPanning = true; break;
                 case Key.X when ActiveTool == Tool.Arrow: _canvas.ReverseArrow(); break;
                 case Key.G: Submit(EditorAction.Style); break;
-                case Key.J: StartScroll(); break;
+                case Key.J: Shortcut(CommandKey.Scroll); break;
                 case Key.F5: _canvas.ToggleGuides(); break;
                 case Key.F4: _isChromeHidden = !_isChromeHidden; RefreshTools(); break;
                 case Key.C: Submit(EditorAction.Color); break;
@@ -344,6 +354,7 @@ internal sealed partial class EditorWindow : Window
         var origin = _canvas.View.ToView(point);
         Place(_textEditor, Math.Clamp(origin.X - 8, 10, Math.Max(10, ClientSize.Width - _textEditor.Width - 10)),
             Math.Clamp(origin.Y + 10, 10, Math.Max(10, ClientSize.Height - 160)));
+        _k.Motion.ClearOutgoing(_floating);
         _floating.Children.Add(_textEditor);
         _k.Motion.Enter(_textEditor, y: 4, scale: .988, duration: 160);
         _canvas.IsBlocked = true;
@@ -357,7 +368,7 @@ internal sealed partial class EditorWindow : Window
     {
         if (_textEntry is null || _textEditor is null) return;
         var value = _textEntry.Text;
-        _floating.Children.Remove(_textEditor);
+        _k.Motion.Retire(_floating, _textEditor);
         _textEntry = null;
         _textEditor = null;
         SetInputLayer(false);
@@ -381,6 +392,7 @@ internal sealed partial class EditorWindow : Window
 
     private void ShowFrame(SKBitmap thumb, Box crop)
     {
+        _k.Motion.ClearOutgoing(_layers);
         _framePanel = new FramePanel(_k, thumb, crop, _style, (value, remember) =>
         {
             _canvas.Style = _style = value;
@@ -395,8 +407,7 @@ internal sealed partial class EditorWindow : Window
     private void EndFrame()
     {
         if (_framePanel is null) return;
-        _layers.Children.Remove(_framePanel);
-        _framePanel.Dispose();
+        _k.Motion.Retire(_layers, _framePanel, _framePanel.Dispose, scrim: true);
         _framePanel = null;
         SetInputLayer(false);
         _canvas.IsBlocked = false;
@@ -410,6 +421,7 @@ internal sealed partial class EditorWindow : Window
     {
         var image = await Task.Run(() => QuestionPanel.ReadPreview(clip), token);
         if (_isClosed || token.IsCancellationRequested) { image.Dispose(); return; }
+        _k.Motion.ClearOutgoing(_layers);
         if (_draft?.ImageId != clip.Id) _draft = new QuestionDraft(clip.Id, _settings.DefaultRecipe, _settings.Chat);
         try
         {
@@ -427,8 +439,7 @@ internal sealed partial class EditorWindow : Window
     private void EndAsk()
     {
         if (_ask is null || _isBusy) return;
-        _layers.Children.Remove(_ask);
-        _ask.Dispose();
+        _k.Motion.Retire(_layers, _ask, _ask.Dispose, scrim: true);
         _ask = null;
         SetInputLayer(false);
         _canvas.IsBlocked = false;
@@ -438,7 +449,7 @@ internal sealed partial class EditorWindow : Window
 
     private void Submit(EditorAction action, Clip? flattened = null, Question? question = null)
     {
-        if (_isClosed || _isBusy || _canvas.IsDragging || _textEntry is not null || _framePanel is not null || (_ask is not null && question is null)) return;
+        if (_isClosed || _dismissing || _isBusy || _canvas.IsDragging || _textEntry is not null || _framePanel is not null || (_ask is not null && question is null)) return;
         if (!_canvas.Scene.Crop.HasArea && action != EditorAction.Color) return;
         Pending = ProcessAsync(action, flattened, question);
     }
@@ -490,7 +501,7 @@ internal sealed partial class EditorWindow : Window
             token.ThrowIfCancellationRequested();
             if (action == EditorAction.Ask && question is null && flattened is not null) await ShowAskAsync(flattened, token);
             else if (await _deliver(this, new EditorResult(action, flattened, scene.Crop, question, color,
-                action == EditorAction.Scroll ? new ScrollSeed(scene, _style) : null), token) && !_isClosed) Close();
+                action == EditorAction.Scroll ? new ScrollSeed(scene, _style) : null), token) && !_isClosed) Dismiss();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (UserNotice notice) { Notice(notice.Message); }
@@ -501,9 +512,9 @@ internal sealed partial class EditorWindow : Window
         finally
         {
             _isBusy = false;
-            if (!_isClosed)
+            if (!_isClosed && !_dismissing)
             {
-                if (_isCancelling) Close();
+                if (_isCancelling) Dismiss();
                 else
                 {
                     _canvas.IsBlocked = _ask is not null || _framePanel is not null;
@@ -529,7 +540,27 @@ internal sealed partial class EditorWindow : Window
 
     private void Cancel()
     {
-        if (!_isBusy && !_isClosed) Close();
+        if (!_isBusy && !_isClosed) Dismiss();
+    }
+
+    private void Dismiss()
+    {
+        if (_isClosed || _closing || _dismissing) return;
+        _dismissing = true;
+        _canvas.IsBlocked = true;
+        _layers.IsHitTestVisible = false;
+        _statusTimer.Stop();
+        // Keep the capture at exact desktop bounds until native close. Only its
+        // chrome and shade recede. A detached editor can animate as a unit.
+        if (_desktop.HasValue)
+        {
+            _canvas.Shade(false);
+            _k.Motion.Present(_hints, false);
+            _k.Motion.Present(_status, false);
+            if (_ask is not null) _k.Motion.Present(_ask, false, y: 0, scale: 1);
+        }
+        _k.Motion.Exit(_desktop.HasValue ? _floating : _layers,
+            () => { if (!_closing && !_isClosed) Close(); }, scale: _desktop.HasValue ? 1 : .992, y: 3, duration: 99);
     }
 
     public enum CommandKey { Capture, Pin, Ask, Scroll }

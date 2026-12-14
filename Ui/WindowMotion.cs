@@ -1,7 +1,5 @@
-using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Threading;
 using Posyra.Framelet.Services;
 
 namespace Posyra.Framelet.Ui;
@@ -11,23 +9,16 @@ internal sealed class WindowMotion
 {
     private readonly Window _window;
     private readonly Motion _motion;
-    private readonly DispatcherTimer _fallback = new() { Interval = TimeSpan.FromMilliseconds(36) };
-    private readonly Stopwatch _clock = new();
-    private Action<double>? _apply;
-    private int _duration;
-    private int _generation;
-    private double _lastFrame;
-    public bool Moving => _apply is not null;
+    private readonly FrameClock _clock;
+    public bool Moving => _clock.Moving;
     public Size Target { get; private set; }
 
     public WindowMotion(Window window, Motion motion)
     {
         _window = window;
         _motion = motion;
-        // Non-activating or occluded windows can stop receiving compositor frames.
-        // Do not strand a reference at an intermediate scale in that case.
-        _fallback.Tick += (_, _) => { if (_clock.Elapsed.TotalMilliseconds - _lastFrame >= 30) Tick(); };
-        window.Closed += (_, _) => Cancel();
+        _clock = new FrameClock(window);
+        window.Closed += (_, _) => _clock.Cancel();
     }
 
     public void To(double width, double height, PixelPoint position, int duration = 196, Action<double>? content = null)
@@ -54,44 +45,11 @@ internal sealed class WindowMotion
             Apply(1);
             return;
         }
-        _duration = duration;
-        _apply = Apply;
-        _lastFrame = 0;
-        _clock.Restart();
-        _fallback.Start();
-        var generation = _generation;
-        _window.RequestAnimationFrame(Frame);
-        void Frame(TimeSpan time)
-        {
-            if (_generation != generation || !Moving) return;
-            Tick();
-            if (_generation == generation && Moving) _window.RequestAnimationFrame(Frame);
-        }
+        _clock.Start(duration, Apply);
     }
 
     private static int Lerp(double a, double b, double p) => (int)Math.Round(a + (b - a) * p);
 
-    private void Tick()
-    {
-        if (_apply is not { } apply) return;
-        _lastFrame = _clock.Elapsed.TotalMilliseconds;
-        if (_lastFrame >= _duration || !_window.IsVisible) { Complete(); return; }
-        var t = 1 - _lastFrame / _duration;
-        apply(1 - t * t * t);
-    }
-
-    public void Complete()
-    {
-        var apply = _apply;
-        Cancel();
-        apply?.Invoke(1);
-    }
-
-    public void Cancel()
-    {
-        _generation++;
-        _apply = null;
-        _clock.Stop();
-        _fallback.Stop();
-    }
+    public void Complete() => _clock.Complete();
+    public void Cancel() => _clock.Cancel();
 }

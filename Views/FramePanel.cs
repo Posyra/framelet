@@ -123,6 +123,8 @@ internal sealed class FramePanel : Border, IDisposable
         card.MaxHeight = 570;
         card.SizeChanged += (_, e) => Reflow(e.NewSize.Width, e.NewSize.Height);
         Child = card;
+        kit.Motion.Fade(_adjustments);
+        kit.Motion.Enter(this, y: 0, duration: 134);
         kit.Motion.Enter(card, y: 8, scale: .98, duration: 225);
         kit.Motion.Enter(_options, y: 4, delay: 28, duration: 185);
         Update();

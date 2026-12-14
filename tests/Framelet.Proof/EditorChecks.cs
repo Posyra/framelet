@@ -246,6 +246,25 @@ internal static class EditorChecks
                 finally { if (editor.IsVisible) editor.Close(); }
             }
             await MonitorChecksAsync(host, source, assistant, check);
+            EditorResult? pendingScroll = null;
+            var pending = new EditorWindow(Pixels.Decode(source), new FrameletSettings { Motion = MotionChoice.Full }, () => assistant,
+                (_, value, _) => Task.FromResult((pendingScroll = value) is not null), new PixelRect(0, 0, 1254, 706));
+            pending.Show();
+            try
+            {
+                await SettleAsync(host, pending);
+                KeyPress(pending, Key.J);
+                check(pendingScroll is null, "J before selection waits for the user to define a region");
+                Drag(pending, new(160, 121), new(482, 496));
+                await pending.Pending;
+                var canvas = Find<PixelCanvas>(pending, "Canvas");
+                check(pendingScroll is { Action: EditorAction.Scroll, Scroll: not null } && pending.IsVisible && canvas.IsBlocked &&
+                    pending.ClientSize == new Size(1254, 706), "a preselected scroll command starts once and keeps full display bounds through exit");
+                KeyPress(pending, Key.F2);
+                await AppearanceChecks.UntilAsync(host, () => !pending.IsVisible);
+                check(pendingScroll?.Action == EditorAction.Scroll, "a second shortcut does not reopen a retiring editor");
+            }
+            finally { if (pending.IsVisible) pending.Close(); }
             var narrow = new EditorWindow(Pixels.Decode(source), new FrameletSettings(), () => assistant, (_, _, _) => Task.FromResult(false))
             { Width = 505, Height = 465 };
             narrow.Show();
@@ -346,6 +365,8 @@ internal static class EditorChecks
             check(end.X > 100 && end.Y <= 15 && end.X + tools.Bounds.Width <= 1280 && header.Bounds.Top > 600 && editor.Selection == original,
                 $"dragging the toolbar to the edge clamps it and moves header out of the way ({end}; header {header.Bounds.Top})");
             KeyPress(editor, Key.F4);
+            check(!tools.IsHitTestVisible && !header.IsHitTestVisible, "F4 releases both toolbar hit areas before fading them out");
+            await AppearanceChecks.UntilAsync(host, () => !tools.IsVisible && !header.IsVisible);
             check(!tools.IsVisible && !header.IsVisible && canvas.IsVisible, "F4 hides all chrome without dropping the overlay");
             KeyPress(editor, Key.F4);
             canvas.Select(default);

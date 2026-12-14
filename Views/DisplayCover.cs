@@ -87,6 +87,7 @@ internal sealed class DisplayShade : Window
             kit.Text(Of("单击切换到此屏幕", "Click to capture this display"), 13, kit.Ink, FontWeight.Medium)), 14, 10, shadow: true).Center();
         hint.IsHitTestVisible = false;
         Content = hint;
+        kit.Motion.Enter(hint, y: 5, scale: .98, duration: 183);
         PointerPressed += (_, e) =>
         {
             if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;

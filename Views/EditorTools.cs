@@ -162,30 +162,25 @@ internal sealed partial class EditorWindow
 
     private void RefreshTools()
     {
-        if (_isClosed) return;
+        if (_isClosed || _dismissing) return;
         var crop = _canvas.Scene.Crop;
         var isEditing = _ask is null && _textEntry is null && _framePanel is null;
         var idle = !_canvas.IsDragging && isEditing && !_isChromeHidden;
         var tool = ActiveTool;
-        _bar.IsVisible = crop.HasArea && idle;
         var selected = _canvas.Selected >= 0;
-        _palette.IsVisible = _bar.IsVisible && (selected || tool is not (Tool.Select or Tool.Cover or Tool.Eraser or Tool.Picker));
+        var bar = crop.HasArea && idle;
+        var palette = bar && (selected || tool is not (Tool.Select or Tool.Cover or Tool.Eraser or Tool.Picker));
+        _k.Motion.Present(_bar, bar, y: 5, scale: .993, duration: 180);
+        _k.Motion.Present(_palette, palette, y: 3, scale: .99, duration: 150);
         _reverse.IsVisible = selected && tool == Tool.Arrow;
         _duplicate.IsVisible = _delete.IsVisible = selected;
         _inkOptions.Children[3].IsVisible = tool != Tool.Cover;
-        _top.IsVisible = idle;
-        _hints.IsVisible = idle && !crop.HasArea && _settings.HasHints;
+        _k.Motion.Present(_top, idle, y: -5);
+        _k.Motion.Present(_hints, idle && !crop.HasArea && _settings.HasHints, y: 5);
         _smaller.IsEnabled = !_canvas.IsFrozen || _canvas.DisplayZoom > 1.001f;
         _k.SetTone(_guide, _canvas.HasGrid ? Tone.Accent : Tone.Plain);
         _zoom.Text = $"{Math.Round(_canvas.DisplayZoom * 100)}%";
-        if (!crop.HasArea) { _hasShownTools = false; _manualBar = null; }
-        if (_bar.IsVisible && !_hasShownTools)
-        {
-            _hasShownTools = true;
-            _k.Motion.Enter(_bar, y: 5, scale: .993, duration: 180);
-        }
-        if (_palette.IsVisible && !_hadPalette) _k.Motion.Enter(_palette, y: 3, scale: .99, duration: 150);
-        if (idle) _hadPalette = _palette.IsVisible;
+        if (!crop.HasArea) _manualBar = null;
         _undo.IsEnabled = _canvas.Document.CanUndo;
         _redo.IsEnabled = _canvas.Document.CanRedo;
         _k.SetTone(_decorate, _style.Enabled ? Tone.Accent : Tone.Plain);

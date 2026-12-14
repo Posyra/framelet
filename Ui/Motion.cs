@@ -87,6 +87,29 @@ internal sealed class Motion(MotionChoice preference)
         else Exit(element, () => element.IsVisible = false, scale, -y * .6);
     }
 
+    // Keep at most one outgoing modal per stack. A quick reopen finishes its cleanup
+    // before constructing another input or handing a bitmap to a second surface.
+    private readonly ConditionalWeakTable<Panel, Control> _outgoing = new();
+
+    public void ClearOutgoing(Panel stack)
+    {
+        if (_outgoing.TryGetValue(stack, out var current) && _states.TryGetValue(current, out var state))
+            FinishExit(current, state);
+    }
+
+    public void Retire(Panel stack, Control view, Action? release = null, bool scrim = false)
+    {
+        ClearOutgoing(stack);
+        _outgoing.Add(stack, view);
+        view.IsEnabled = false;
+        Exit(view, () =>
+        {
+            _outgoing.Remove(stack);
+            if (view.IsAttachedToVisualTree() && view.Parent == stack) stack.Children.Remove(view);
+            release?.Invoke();
+        }, scale: scrim ? 1 : .984, y: scrim ? 0 : 4, duration: 110);
+    }
+
     // Exiting surfaces stop intercepting presses immediately. Their backing resources
     // remain alive through the last frame and are released even on hot unload.
     public void Exit(Control element, Action completed, double scale = .982, double y = -3, int duration = 118)
@@ -127,6 +150,11 @@ internal sealed class Motion(MotionChoice preference)
     public void Leave(Control element, double scale = .978, double y = -3, int duration = 125)
     {
         if (Mode == MotionChoice.Off) { element.Opacity = 0; return; }
+        var opacity = element.Opacity;
+        var transform = element.RenderTransform;
+        element.Transitions = null;
+        element.Opacity = opacity;
+        if (Mode == MotionChoice.Full) element.RenderTransform = transform ?? Still;
         element.Transitions = [new DoubleTransition { Property = Visual.OpacityProperty, Duration = Ms(duration), Easing = Ease }];
         if (Mode == MotionChoice.Full)
         {

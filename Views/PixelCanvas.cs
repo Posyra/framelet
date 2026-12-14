@@ -4,6 +4,8 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Posyra.Framelet.Core;
 using Posyra.Framelet.Services;
+using Posyra.Framelet.Ui;
+using Posyra.Framelet.Platform;
 using SkiaSharp;
 
 namespace Posyra.Framelet.Views;
@@ -50,7 +52,11 @@ internal sealed class PixelCanvas : Control, IDisposable
     private readonly SKBitmap _source;
     private readonly FrameletSettings _settings;
     private readonly List<SKPoint> _stroke = [];
-    private Viewport? _viewport;
+    private Viewport? _viewport, _zoomTarget;
+    private readonly FrameClock _zoom, _guideFade, _maskFade;
+    private readonly MotionChoice _motion;
+    private float _guides, _shade = 1;
+    internal bool IsZooming => _zoom.Moving;
     private Viewport _startView;
     private Point _startPointer;
     private SKPoint _anchor, _hover;
@@ -65,16 +71,21 @@ internal sealed class PixelCanvas : Control, IDisposable
     public PixelCanvas(SKBitmap source, FrameletSettings settings, bool isFrozen)
     {
         _settings = settings;
+        _motion = MotionPreference.Resolve(settings.Motion);
+        _zoom = new(this);
+        _guideFade = new(this);
+        _maskFade = new(this);
         _source = source;
         source.SetImmutable();
         IsFrozen = isFrozen;
         HasGrid = settings.HasThirds;
+        _guides = HasGrid ? 1 : 0;
         Document = new(source.Width, source.Height, !isFrozen, settings.UndoLimit);
         var color = Core.Clip.TryColor(settings.PenColor, out var ink) ? ink : new SKColor(244, 84, 65);
         Ink = new(color, settings.StrokeWidth, settings.TextSize, settings.BlockSize, false, settings.HasTextOutline);
         Focusable = true;
         ClipToBounds = true;
-        SizeChanged += (_, _) => { _viewport = null; Notify(); };
+        SizeChanged += (_, _) => { StopZoom(); _viewport = null; Notify(); };
         SetCursor(isFrozen ? StandardCursorType.Cross : StandardCursorType.Arrow);
     }
 
@@ -194,29 +205,69 @@ internal sealed class PixelCanvas : Control, IDisposable
         AbortGesture();
         IsFrozen = false;
         WindowHint = null;
+        StopZoom();
+        _viewport = null;
         if (!Scene.Crop.HasArea) Document.Select(Document.Image);
-        ResetZoom();
+        Notify();
     }
 
     public void ToggleGuides()
     {
         HasGrid = !HasGrid;
+        var from = _guides;
+        var to = HasGrid ? 1 : 0;
+        _guideFade.Start(_motion == MotionChoice.Off ? 0 : 132, p =>
+        {
+            _guides = (float)(from + (to - from) * p);
+            InvalidateVisual();
+        });
         Notify();
     }
 
-    public void ResetZoom()
+    public void Shade(bool entering)
     {
-        _viewport = null;
-        Notify();
+        if (_motion == MotionChoice.Off) return;
+        if (entering) _shade = .16f;
+        var from = _shade;
+        var to = entering ? 1 : 0;
+        _maskFade.Start(entering ? 155 : 98, p =>
+        {
+            _shade = (float)(from + (to - from) * p);
+            InvalidateVisual();
+        });
     }
+
+    public void ResetZoom() => Glide(null);
 
     public void Zoom(double factor, Point? pivot = null)
     {
+        if (IsDragging) return;
         var at = pivot ?? new Point(Bounds.Width / 2, Bounds.Height / 2);
         var fit = Fit().Scale;
-        var scale = (float)Math.Clamp(View.Scale * factor, IsFrozen ? fit : Math.Min(fit, 1) * .6f, Math.Max(18, fit * 2));
-        _viewport = IsFrozen && scale <= fit ? null : KeepVisible(View.ZoomAt((float)at.X, (float)at.Y, scale));
-        Notify();
+        var scale = (float)Math.Clamp((_zoomTarget ?? View).Scale * factor, IsFrozen ? fit : Math.Min(fit, 1) * .6f, Math.Max(18, fit * 2));
+        Glide(IsFrozen && scale <= fit ? null : KeepVisible(View.ZoomAt((float)at.X, (float)at.Y, scale)));
+    }
+
+    private void StopZoom()
+    {
+        _zoom.Cancel();
+        _zoomTarget = null;
+    }
+
+    private void Glide(Viewport? destination)
+    {
+        var from = View;
+        var to = destination ?? Fit();
+        _zoomTarget = to;
+        _zoom.Start(_motion == MotionChoice.Full && from != to ? 148 : 0, p =>
+        {
+            float Between(float a, float b) => (float)(a + (b - a) * p);
+            _viewport = p == 1 ? destination : new Viewport(Between(from.X, to.X), Between(from.Y, to.Y),
+                Between(from.Scale, to.Scale), Between(from.ScaleY, to.ScaleY));
+            if (p == 1) _zoomTarget = null;
+            // Hit tests, sampling and the toolbar share the exact transform painted on this frame.
+            Notify();
+        });
     }
 
     private Viewport Fit()
@@ -258,7 +309,7 @@ internal sealed class PixelCanvas : Control, IDisposable
         context.Custom(new CanvasDraw(new Rect(Bounds.Size), Snapshot(), View, Scene, Selected, hint, _hover,
             hasLens ? ColorAt(_hover) : null, _settings.HasCrosshair && _hasHover && (!Scene.Crop.HasArea || _drag == Gesture.Select),
             _settings.DimPercent, _settings.ColorFormat, IsFrozen, _settings.Palette, _settings.LensZoom,
-            HasGrid && !IsBlocked && (Tool == Tool.Select || _drag is Gesture.Select or Gesture.Adjust),
+            !IsBlocked && (Tool == Tool.Select || _drag is Gesture.Select or Gesture.Adjust) ? _guides : 0, _shade,
             Style.EffectiveRadius(Scene.Crop.Width, Scene.Crop.Height)));
     }
 
@@ -266,6 +317,8 @@ internal sealed class PixelCanvas : Control, IDisposable
     {
         base.OnPointerPressed(e);
         if (IsBlocked || IsDragging || _isDisposed) return;
+        // A press during a zoom freezes the view at the frame the user actually saw.
+        StopZoom();
         var point = e.GetCurrentPoint(this);
         var props = point.Properties;
         if (props.IsRightButtonPressed)
@@ -494,6 +547,9 @@ internal sealed class PixelCanvas : Control, IDisposable
     {
         if (_isDisposed) return;
         _isDisposed = true;
+        StopZoom();
+        _guideFade.Cancel();
+        _maskFade.Cancel();
         AbortGesture();
         _source.Dispose();
     }

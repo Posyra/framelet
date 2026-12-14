@@ -99,6 +99,7 @@ internal static class CanvasChecks
             check(shown.GetPixel(238, 184) == final.GetPixel(58, 44) && shown.GetPixel(238, 184) == new SKColor(19, 27, 36),
                 "Skia compositor cover agrees with the exported image");
             content.Zoom(1.5, new Point(500, 280));
+            await AppearanceChecks.UntilAsync(host, () => !content.IsZooming);
             check(content.View.Scale > 1.49f && content.Scene.Crop == new Box(180, 140, 640, 420), "viewport zoom leaves the export geometry unchanged");
             content.IsPanning = true;
             Drag(window, new(250, 160), new(940, 580));
@@ -106,8 +107,22 @@ internal static class CanvasChecks
             var visible = content.View.ToView(content.Document.Image);
             check(visible.Left <= 0 && visible.Top <= 0 && visible.Right >= 960 && visible.Bottom >= 600, "panning cannot uncover a frozen display edge");
             content.Zoom(.001);
+            await AppearanceChecks.UntilAsync(host, () => !content.IsZooming);
             check(content.View.ToView(content.Document.Image) == SKRect.Create(960, 600) && content.DisplayZoom == 1,
                 "zooming out stops at full display coverage");
+            content.Zoom(1.2, new Point(400, 335));
+            content.Zoom(1.2, new Point(400, 335));
+            await AppearanceChecks.UntilAsync(host, () => !content.IsZooming);
+            var anchor = content.View.ToSource(400, 335);
+            check(Math.Abs(content.View.Scale - 1.44) < .001 && Math.Abs(anchor.X - 400) < .01 && Math.Abs(anchor.Y - 335) < .01,
+                "consecutive wheel steps share the same pointer anchor and accumulate without drift");
+            content.ResetZoom();
+            await Task.Delay(35);
+            window.MouseDown(new(480, 300), MouseButton.Middle);
+            var held = content.View;
+            await Task.Delay(179);
+            check(!content.IsZooming && content.View == held, "a gesture locks the painted transform and cancels the pending zoom");
+            window.MouseUp(new(480, 300), MouseButton.Middle);
         }
         finally { window.Close(); }
     }

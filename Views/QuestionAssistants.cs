@@ -41,6 +41,7 @@ internal sealed partial class QuestionPanel
     private void OpenAssistants()
     {
         if (_picker is not null || _disposed || _detail is not null) return;
+        _kit.Motion.ClearOutgoing(_stage);
         var list = _initial.Choices?.Invoke() ?? [_initial];
         var k = _kit;
         var search = k.Input(Of("搜索助手或模型", "Search assistants or models")).Named("AssistantSearch");
@@ -125,6 +126,7 @@ internal sealed partial class QuestionPanel
             e.Handled = true;
         }, RoutingStrategies.Tunnel);
         Populate();
+        k.Motion.Enter(layer, y: 0, duration: 116);
         k.Motion.Enter(card, y: 6, scale: .975, duration: 185);
         search.Focus();
     }
@@ -132,7 +134,7 @@ internal sealed partial class QuestionPanel
     private void CloseAssistants()
     {
         if (_picker is null) return;
-        _stage.Children.Remove(_picker);
+        _kit.Motion.Retire(_stage, _picker, scrim: true);
         _picker = null;
         _main.IsEnabled = true;
         FocusInput(selectAll: false);
