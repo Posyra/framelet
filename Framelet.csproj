@@ -1,0 +1,47 @@
+<Project Sdk="Everywhere.Modding.Sdk/1.0.0-beta.3">
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <EverywhereHostVersion>[1.0.0-canary.20261213.39,1.0.0]</EverywhereHostVersion>
+    <RootNamespace>Posyra.Framelet</RootNamespace>
+    <EverywhereModId>posyra.framelet</EverywhereModId>
+    <EverywhereModCategory>productivity</EverywhereModCategory>
+    <EverywhereModEntryType>$(RootNamespace).FrameletMod</EverywhereModEntryType>
+    <Authors>Posyra</Authors>
+    <EverywhereModAuthor>$(Authors)</EverywhereModAuthor>
+    <RepositoryUrl>https://github.com/Posyra/framelet</RepositoryUrl>
+    <EverywhereModRepository>$(RepositoryUrl)</EverywhereModRepository>
+    <EverywhereModHomepage>$(RepositoryUrl)#readme</EverywhereModHomepage>
+    <EverywhereModLicense>Apache-2.0</EverywhereModLicense>
+    <EverywhereModLicenseFile>LICENSE</EverywhereModLicenseFile>
+    <EverywhereModIcon>Assets/Icon.svg</EverywhereModIcon>
+    <EverywhereEnableI18N>true</EverywhereEnableI18N>
+    <EverywhereI18NNamespace>$(RootNamespace).I18N</EverywhereI18NNamespace>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**;proof-out/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Core/**/*.cs;Services/**/*.cs;Ui/**/*.cs;Views/**/*.cs;Mod/**/*.cs;Platform/**/*.cs" />
+    <InternalsVisibleTo Include="Framelet.Proof" />
+    <EverywhereModLocalization Include="en">
+      <Name>Framelet</Name>
+      <Description>Capture a detail, mark it up, pin it above your work or ask your Everywhere assistant about it.</Description>
+      <Readme>README.md</Readme>
+    </EverywhereModLocalization>
+    <EverywhereModLocalization Include="zh-hans">
+      <Name>帧贴</Name>
+      <Description>框选屏幕细节，随手标注、置顶参照，或直接带图询问你的 EveryWhere 助手。</Description>
+      <Readme>README.zh-Hans.md</Readme>
+    </EverywhereModLocalization>
+    <EmbeddedResource Update="I18N/Strings.resx" LogicalName="$(EverywhereI18NNamespace).Strings.resources" />
+    <EmbeddedResource Include="Assets/Icon.svg" LogicalName="$(RootNamespace).Icon.svg" />
+    <Content Include="LICENSE" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="docs/images/*.png" TargetPath="docs/images/%(Filename)%(Extension)" />
+    <Content Include="docs/mod/README*.md" TargetPath="%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Import Project="build/PortableHost.targets" />
+</Project>
