@@ -1,0 +1,94 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using SkiaSharp;
+
+namespace Posyra.Framelet.Core;
+
+/// <summary>
+/// Changed support in viewport coordinates, excluding isolated blinks, badges and scroll thumbs.
+/// Separate a narrow scrolling pane before sampling anchors. A fixed 54-column grid over a whole
+/// display can miss a perfectly readable little inspector or a dropdown almost completely.
+/// </summary>
+internal readonly record struct ScrollField(int Left, int Right, int Top, int Bottom)
+{
+    public int Width => Right - Left;
+    public int Height => Bottom - Top;
+
+    public ScrollField Include(ScrollField other) => Width <= 0 ? other : other.Width <= 0 ? this :
+        new(Math.Min(Left, other.Left), Math.Max(Right, other.Right), Math.Min(Top, other.Top), Math.Max(Bottom, other.Bottom));
+
+    private struct Column
+    {
+        public int First, Last, Count;
+        public ulong Rows;
+        public void Add(int row, int height)
+        {
+            if (Count++ == 0) First = row;
+            Last = row;
+            Rows |= 1UL << (row * 64 / height);
+        }
+    }
+
+    internal static int Difference(uint a, uint b) => Math.Abs((int)(a & 255) - (int)(b & 255)) +
+        Math.Abs((int)((a >> 8) & 255) - (int)((b >> 8) & 255)) + Math.Abs((int)((a >> 16) & 255) - (int)((b >> 16) & 255));
+
+    public static ScrollField Scan(SKBitmap previous, SKBitmap current, CancellationToken token)
+    {
+        var width = current.Width;
+        var height = current.Height;
+        var a = MemoryMarshal.Cast<byte, uint>(previous.GetPixelSpan());
+        var b = MemoryMarshal.Cast<byte, uint>(current.GetPixelSpan());
+        var stride = current.RowBytes / 4;
+        var columns = new Column[width];
+        var changed = new bool[width];
+        var step = Math.Max(1, height / 1300);
+        for (var y = 0; y < height; y += step)
+        {
+            if (y % (step * 64) == 0) token.ThrowIfCancellationRequested();
+            var index = y * stride;
+            for (var x = 0; x < width; x++, index++)
+            {
+                if (a[index] == b[index]) continue;
+                changed[x] = true;
+                if (Difference(a[index], b[index]) >= 6) columns[x].Add(y, height);
+            }
+        }
+        var field = default(ScrollField);
+        var gap = Math.Clamp(width / 200, 4, 12);
+        var icon = Math.Clamp(Math.Min(width, height) / 3, 9, 66);
+        for (var x = 0; x < width;)
+        {
+            if (columns[x].Count == 0) { x++; continue; }
+            var left = x;
+            var right = x;
+            var top = height;
+            var bottom = 0;
+            var populated = 0;
+            ulong rows = 0;
+            for (; x < width && x <= right + gap; x++)
+            {
+                ref var c = ref columns[x];
+                if (c.Count == 0) continue;
+                top = Math.Min(top, c.First);
+                bottom = Math.Max(bottom, Math.Min(height, c.Last + step));
+                rows |= c.Rows;
+                right = x + 1;
+                populated++;
+            }
+            // A blinking cursor, spinner, clock or translating scrollbar can have very
+            // strong edges. Do not accept its displacement on behalf of a whole page.
+            var activeRows = BitOperations.PopCount(rows);
+            if (populated <= 3 || right - left <= Math.Min(14, width / 24) && activeRows < 32) continue;
+            if (right - left < icon && (bottom - top < icon || activeRows < 3)) continue;
+            field = field.Include(new(left, right, top, bottom));
+        }
+        if (field.Width == 0) return field;
+        // Do not cut a shadow at the motion threshold. Include the last low-alpha
+        // pixels adjacent to a confident edge, but not unrelated distant animation.
+        var l = field.Left;
+        var r = field.Right;
+        while (l > 0 && field.Left - l < 12 && changed[l - 1]) l--;
+        while (r < width && r - field.Right < 12 && changed[r]) r++;
+        return field with { Left = l, Right = r };
+    }
+}

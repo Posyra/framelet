@@ -19,16 +19,22 @@ internal sealed class ScrollJoiner : IDisposable
     public int OriginalOffset => Direction < 0 ? Height - _previous.Height : 0;
     public bool CanUndo => _undo is not null;
     private readonly List<SKBitmap> _strips = [];
+    public bool HasFixedSides => _sides.Active;
     private readonly int _limit;
+    private readonly bool _fillSides;
+    private readonly SKBitmap _original;
+    private ScrollField _field;
+    private ScrollSides _sides;
     private SKBitmap _previous;
     private int _cut;
     private UndoState? _undo;
-    private sealed record UndoState(SKBitmap Previous, int Cut, int Strips, int Direction, int Height, int LastShift, int Confidence);
+    private sealed record UndoState(SKBitmap Previous, int Cut, int Strips, int Direction, int Height, int LastShift, int Confidence, ScrollField Field, ScrollSides Sides);
 
-    public ScrollJoiner(SKBitmap first, int limit)
+    public ScrollJoiner(SKBitmap first, int limit, bool fillSides = true)
     {
         Pixels.Validate(first.Width, first.Height);
-        _previous = first;
+        _original = _previous = first;
+        _fillSides = fillSides;
         _limit = limit;
         Height = first.Height;
     }
@@ -74,9 +80,9 @@ internal sealed class ScrollJoiner : IDisposable
         try
         {
             copy.SetImmutable();
-            var state = new UndoState(_previous, _cut, _strips.Count, Direction, Height, LastShift, Confidence);
+            var state = new UndoState(_previous, _cut, _strips.Count, Direction, Height, LastShift, Confidence, _field, _sides);
             Commit(state, match, copy, token);
-            _undo?.Previous.Dispose();
+            if (_undo?.Previous != _original) _undo?.Previous.Dispose();
             _undo = state;
             Count++;
             return JoinState.Added;
@@ -87,6 +93,12 @@ internal sealed class ScrollJoiner : IDisposable
     private void Commit(UndoState before, ScrollMatch match, SKBitmap next, CancellationToken token)
     {
         var h = before.Previous.Height;
+        var field = match.Field;
+        if (_fillSides && field.Width == 0) field = ScrollField.Scan(before.Previous, next, token);
+        // A later frame may reveal wider lines, an inline image or an additional column.
+        // Never paint over an area already observed to contain real moving content.
+        field = before.Field.Include(field);
+        var sides = !_fillSides ? default : field == before.Field ? before.Sides : ScrollSides.Detect(_original, field, token);
         var direction = Math.Sign(match.Shift);
         var advance = Math.Abs(match.Shift);
         var nextCut = direction > 0 ? match.Seam : h - match.Seam;
@@ -103,6 +115,8 @@ internal sealed class ScrollJoiner : IDisposable
         DropAfter(before);
         if (replacement is not null) _strips.Add(replacement);
         _previous = next;
+        _field = field;
+        _sides = sides;
         Direction = direction;
         LastShift = match.Shift;
         Confidence = match.Confidence;
@@ -124,6 +138,8 @@ internal sealed class ScrollJoiner : IDisposable
         _previous.Dispose();
         (_previous, _cut, Direction, Height, LastShift, Confidence) =
             (previous.Previous, previous.Cut, previous.Direction, previous.Height, previous.LastShift, previous.Confidence);
+        _field = previous.Field;
+        _sides = previous.Sides;
         Count--;
         _undo = null;
         return true;
@@ -147,6 +163,7 @@ internal sealed class ScrollJoiner : IDisposable
                 var origin = Direction < 0 ? 0 : _cut;
                 canvas.DrawBitmap(_previous, SKRect.Create(0, origin, Width, tail),
                     SKRect.Create(0, Direction < 0 ? 0 : y, Width, tail), Pixels.Sharp);
+                _sides.Paint(canvas, _original, Height - _original.Height);
             }
             result.SetImmutable();
             return result;
@@ -156,9 +173,10 @@ internal sealed class ScrollJoiner : IDisposable
 
     public void Dispose()
     {
-        _undo?.Previous.Dispose();
+        if (_undo?.Previous != _original) _undo?.Previous.Dispose();
         _undo = null;
-        _previous.Dispose();
+        if (_previous != _original) _previous.Dispose();
+        _original.Dispose();
         foreach (var part in _strips) part.Dispose();
         _strips.Clear();
     }

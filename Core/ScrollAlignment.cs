@@ -1,10 +1,11 @@
 using System.Runtime.InteropServices;
 using SkiaSharp;
+using static Posyra.Framelet.Core.ScrollField;
 
 namespace Posyra.Framelet.Core;
 
 /// <summary>A signed translation, with the seam expressed in the incoming frame's coordinate space.</summary>
-internal readonly record struct ScrollMatch(int Shift, int Seam, int Confidence);
+internal readonly record struct ScrollMatch(int Shift, int Seam, int Confidence, ScrollField Field = default);
 
 /// <summary>
 /// Vote with textured, moving patches in independent parts of the viewport. Verify promising translations
@@ -25,10 +26,12 @@ internal static class ScrollAlignment
         var stride = previous.RowBytes / 4;
         if (a.SequenceEqual(b)) return new(0, 0, 100);
         if (width < 12 || height < 18) return null;
-        var patches = FindPatches(a, b, width, height, stride, token, out var motion);
+        var field = ScrollField.Scan(previous, next, token);
+        if (field.Width == 0) return new(0, 0, 100);
+        var patches = FindPatches(a, b, width, height, stride, field, token, out var motion);
         if (motion < 3) return new(0, 0, 100);
         if (patches.Count < 4) return null;
-        var minimum = Math.Clamp(height / 14, 12, 76);
+        var minimum = Math.Clamp(field.Height / 14, 10, 76);
         var radius = height - minimum;
         var votes = new double[2 * radius + 1];
         var horizontalDetail = 0;
@@ -40,7 +43,7 @@ internal static class ScrollAlignment
             var low = Math.Max(2, p.Y - radius);
             var high = Math.Min(height - 3, p.Y + radius);
             var j = p.Y * stride + p.X;
-            if (Difference(b[j], b[j - 2]) + Difference(b[j], b[j + 2]) >= 24) horizontalDetail++;
+            if (Difference(b[j], b[j - 2]) + Difference(b[j], b[j + 2]) >= 9) horizontalDetail++;
             for (var y = low; y <= high; y++)
             {
                 var shift = y - p.Y;
@@ -51,7 +54,8 @@ internal static class ScrollAlignment
                 error += Difference(a[i - 2 * stride], b[j - 2 * stride]) + Difference(a[i + 2 * stride], b[j + 2 * stride]);
                 if (error > 204) continue;
                 error += Difference(a[i - 2], b[j - 2]) + Difference(a[i + 2], b[j + 2]);
-                if (error <= 285) votes[shift + radius] += 1.0 / (1 + error * .023);
+                if (error <= Math.Min(285, p.Strength / 2))
+                    votes[shift + radius] += 1.0 / (1 + error * .04);
             }
         }
         Span<int> candidates = stackalloc int[14];
@@ -79,8 +83,11 @@ internal static class ScrollAlignment
         foreach (var shift in candidates[..count])
         {
             token.ThrowIfCancellationRequested();
-            var entry = Verify(a, b, width, height, stride, shift, horizontalDetail < 4, token);
+            var entry = Verify(a, b, width, height, stride, field, shift, horizontalDetail < 4, token);
             if (entry.Good < 4 || entry.End - entry.Start < Math.Max(6, minimum / 2)) continue;
+            // Broad blurred regions can agree on an approximate step for many rows.
+            // Require support from the independent high-detail landmark vote as well.
+            entry = entry with { Score = entry.Score * (.6 + .4 * Math.Sqrt(votes[shift + radius] / scores[0])) };
             if (entry.Score > best.Score)
             {
                 if (Math.Abs(shift - best.Shift) > 1) alternate = best;
@@ -89,39 +96,44 @@ internal static class ScrollAlignment
             else if (entry.Score > alternate.Score && Math.Abs(shift - best.Shift) > 1) alternate = entry;
         }
         if (best.Score < 4 || best.Good < best.Tested * .53 || alternate.Score > best.Score * .93) return null;
-        var seam = ChooseSeam(a, b, width, stride, best);
+        var seam = ChooseSeam(a, b, field, stride, best);
         var confidence = (int)Math.Round(100 * (best.Good / (double)best.Tested) * (1 - .28 * alternate.Score / best.Score));
-        return new(best.Shift, seam, Math.Clamp(confidence, 1, 100));
+        return new(best.Shift, seam, Math.Clamp(confidence, 1, 100), field);
     }
 
     private static List<Patch> FindPatches(ReadOnlySpan<uint> a, ReadOnlySpan<uint> b, int w, int h, int stride,
-        CancellationToken token, out int motion)
+        ScrollField field, CancellationToken token, out int motion)
     {
         // Distribute the strongest points across rows and columns. A moving caret,
         // clock, animated avatar or scrollbar cannot collect all the votes.
-        var bands = Math.Min(88, h - 4);
+        var start = Math.Max(2, field.Top);
+        var end = Math.Min(h - 2, field.Bottom);
+        var left = Math.Max(2, field.Left);
+        var right = Math.Min(w - 2, field.Right);
+        var bands = Math.Clamp(end - start, 0, 88);
         var result = new List<Patch>(bands * 4);
         motion = 0;
+        if (right <= left) return result;
         Span<Patch> row = stackalloc Patch[4];
         for (var band = 0; band < bands; band++)
         {
             token.ThrowIfCancellationRequested();
             row.Clear();
-            var top = 2 + band * (h - 4) / bands;
-            var bottom = 2 + (band + 1) * (h - 4) / bands;
+            var top = start + band * (end - start) / bands;
+            var bottom = start + (band + 1) * (end - start) / bands;
             var step = Math.Max(1, (bottom - top) / 12);
             for (var y = top; y < bottom; y += step)
             {
                 for (var col = 0; col < 56; col++)
                 {
-                    var x = 2 + (int)((col + (y * 17 + col * 11) % 23 / 23d) * (w - 4) / 56);
+                    var x = left + (int)((col + (y * 17 + col * 11) % 23 / 23d) * (right - left) / 56);
                     var i = y * stride + x;
                     var change = Difference(a[i], b[i]);
-                    if (change < 18) continue;
+                    if (change < 6) continue;
                     motion++;
                     var contrast = Difference(b[i], b[i - 2 * stride]) + Difference(b[i], b[i + 2 * stride]) +
                         Difference(b[i], b[i - 2]) + Difference(b[i], b[i + 2]);
-                    if (contrast < 24) continue;
+                    if (contrast < 9) continue;
                     var strength = Math.Min(400, contrast) + Math.Min(180, change);
                     ref var cell = ref row[col / 14];
                     if (cell.Strength < strength) cell = new(x, y, strength);
@@ -133,7 +145,7 @@ internal static class ScrollAlignment
     }
 
     private static Evidence Verify(ReadOnlySpan<uint> a, ReadOnlySpan<uint> b, int width, int height, int stride,
-        int shift, bool verticalOnly, CancellationToken token)
+        ScrollField field, int shift, bool verticalOnly, CancellationToken token)
     {
         // A chart made of full-width horizontal bands may only have vertical edges.
         var guard = verticalOnly ? 2 : 0;
@@ -153,14 +165,15 @@ internal static class ScrollAlignment
             var moved = 0;
             var aligned = 0;
             var accuracy = 0d;
+            var sharp = 0;
             var baseIndex = y * stride;
             for (var c = 0; c < Columns; c++)
             {
-                var x = (int)((c + ((y * 7 + c * 13) % 19 + .5) / 19) * width / Columns);
+                var x = field.Left + (int)((c + ((y * 7 + c * 13) % 19 + .5) / 19) * field.Width / Columns);
                 var j = baseIndex + x;
                 var i = j + shift * stride;
                 var movement = Math.Max(Difference(a[j], b[j]), Difference(a[i], b[i]));
-                if (movement < 24) continue;
+                if (movement < 6) continue;
                 var left = verticalOnly ? -2 * stride : Math.Max(-x, -2);
                 var right = verticalOnly ? 2 * stride : Math.Min(width - 1 - x, 2);
                 // Aligned paper in the gaps between two lines is weak evidence. Compare
@@ -168,12 +181,13 @@ internal static class ScrollAlignment
                 // the white space around completely different glyphs.
                 var contrast = Difference(a[i + left], a[i]) + Difference(a[i + right], a[i]) +
                     Difference(b[j + left], b[j]) + Difference(b[j + right], b[j]);
-                if (contrast < 24) continue;
+                if (contrast < 9) continue;
                 moved++;
                 var error = Difference(a[i], b[j]) + Difference(a[i + left], b[j + left]) + Difference(a[i + right], b[j + right]);
-                if (error > 156 || error > movement * 2) continue;
+                if (error > 156 || error > movement * 2 || movement < 24 && error * 2 >= movement) continue;
                 aligned++;
-                accuracy += 1.0 / (1 + error * .023);
+                if (error <= 3 || contrast >= 126) sharp++;
+                accuracy += 1.0 / (1 + error * .057);
             }
             if (moved == 0) continue;
             // A solid fixed header has no moving texture. Start the seam search at
@@ -183,7 +197,10 @@ internal static class ScrollAlignment
             tested++;
             if (supported) good++;
             var density = Math.Min(1, moved / 6d);
-            sum += supported ? (.48 + accuracy / moved * 1.6) * (.6 + .4 * density) : -.48 - .38 * density;
+            // A translucent footer can keep a blurred copy of many repeated lines.
+            // A short stretch of clear registration should beat a much taller soft echo.
+            var precision = sharp / (double)moved;
+            sum += supported ? (.18 + accuracy / moved * 1.24 + .72 * precision) * (.58 + .42 * density) : -.48 - .38 * density;
             if (sum <= 0)
             {
                 sum = 0;
@@ -198,7 +215,7 @@ internal static class ScrollAlignment
         return chosen;
     }
 
-    private static int ChooseSeam(ReadOnlySpan<uint> a, ReadOnlySpan<uint> b, int width, int stride, Evidence match)
+    private static int ChooseSeam(ReadOnlySpan<uint> a, ReadOnlySpan<uint> b, ScrollField field, int stride, Evidence match)
     {
         // Avoid both edges and prefer a flat gap between lines. Compare the complete
         // row in the final pass so a caret or a floating button will not be cut in half.
@@ -211,20 +228,17 @@ internal static class ScrollAlignment
         for (var y = low; y < high; y += Math.Max(1, (high - low) / 96))
         {
             var score = 0L;
-            for (var x = 0; x < width; x++)
+            for (var x = field.Left; x < field.Right; x++)
             {
                 var j = y * stride + x;
                 var i = j + match.Shift * stride;
                 score += 4 * Difference(a[i], b[j]) + 3 * Difference(a[i - stride], b[j - stride]) + Difference(b[j], b[j - stride]);
             }
-            var cost = score / (double)width + 3d * Math.Abs(y - center) / margin;
+            var cost = score / (double)field.Width + 3d * Math.Abs(y - center) / margin;
             if (cost >= best) continue;
             best = cost;
             seam = y;
         }
         return seam;
     }
-
-    private static int Difference(uint a, uint b) => Math.Abs((int)(a & 255) - (int)(b & 255)) +
-        Math.Abs((int)((a >> 8) & 255) - (int)((b >> 8) & 255)) + Math.Abs((int)((a >> 16) & 255) - (int)((b >> 16) & 255));
 }

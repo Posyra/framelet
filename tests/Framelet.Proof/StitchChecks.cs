@@ -8,6 +8,7 @@ internal static class StitchChecks
     public static void Run(Action<bool, string> check)
     {
         ScrollingFixtures.Test(check);
+        ScrollLayoutChecks.Run(check);
         using var join = new ScrollJoiner(PixelChecks.Pattern(310, 250), 5);
         using var duplicate = PixelChecks.Pattern(310, 250);
         check(join.Append(duplicate) == JoinState.Unchanged && join.Height == 250, "scrolling ignores repeated frames");
