@@ -50,6 +50,7 @@ internal sealed class OfflineDesktop : IAsyncDisposable, IVisualElementBackend
     private PixelRect _screen = new(-640, -30, 640, 360);
     private PixelRect _window = new(-620, 0, 500, 300);
     private bool _unavailable;
+    private VisualElementLocator _lastScreen;
     private int _activeImages;
     private readonly List<VisualElementQueryRequest> _queries = [];
 
@@ -57,6 +58,7 @@ internal sealed class OfflineDesktop : IAsyncDisposable, IVisualElementBackend
         VisualElementResolution resolution = VisualElementResolution.Direct, VisualElementQueryRequest? request = null)
     {
         if (_unavailable) return null;
+        if (resolution == VisualElementResolution.Screen) _lastScreen = locator;
         var element = retention.Context.GetIdentityMap<string>(StringComparer.Ordinal).GetOrAdd(retention,
             resolution.ToString(), (Backend: this, Screen: resolution == VisualElementResolution.Screen),
             static (id, state) => new Surface(id, state.Backend, state.Screen));
@@ -107,6 +109,11 @@ internal sealed class OfflineDesktop : IAsyncDisposable, IVisualElementBackend
         check(frame.Desktop == _screen && pixels.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()) && picker.Last is null,
             "F1 freeze obtains the entire high-DPI image through the actual host RPC capture stream");
         check(frame.WindowHint == new Box(40, 60, 1000, 600), "top-level window bounds convert to source pixels through the host");
+        var click = new PixelPoint(-138, 151);
+        var moved = await grabber.SelectAsync(CaptureMode.Freeze, false, timeout.Token, click);
+        using (moved?.Pixels)
+            check(moved?.Desktop == _screen && _lastScreen == VisualElementLocator.FromPoint(click),
+                "display switches use the clicked screen point even if the pointer moves afterward");
         var selection = new Region(_screen, new(0, 0, 1280, 720), new(113, 90, 312, 166));
         using var repeated = await grabber.AgainAsync(selection, timeout.Token);
         check(repeated.Width == 312 && repeated.Height == 166 && repeated.GetPixel(0, 0) == expected.GetPixel(113, 90) &&

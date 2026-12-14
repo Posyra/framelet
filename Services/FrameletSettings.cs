@@ -171,6 +171,10 @@ public sealed partial class FrameletSettings : ObservableObject
     [SettingsItem(Group = LocaleKey.Framelet_Group_Grab)]
     public bool ShouldHideMain { get; set => SetProperty(ref field, value); } = true;
 
+    [DynamicLocaleKey(LocaleKey.Framelet_ShadeOtherDisplays, LocaleKey.Framelet_ShadeOtherDisplays_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Grab)]
+    public bool ShadeOtherDisplays { get; set => SetProperty(ref field, value); } = true;
+
     [DynamicLocaleKey(LocaleKey.Framelet_DimPercent)]
     [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Grab, Min = 0, Max = 90)]
     public int DimPercent { get; set => SetProperty(ref field, Math.Clamp(value, 0, 90)); } = 48;

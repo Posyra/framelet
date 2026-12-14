@@ -17,7 +17,7 @@ internal sealed class PixelCanvas : Control, IDisposable
     public float DisplayZoom => IsFrozen ? View.Scale / Fit().Scale : View.Scale;
     public bool IsDragging => _drag != Gesture.None;
     public bool IsPanning { get; set; }
-    public bool IsFrozen { get; }
+    public bool IsFrozen { get; private set; }
     public bool IsBlocked { get; set; }
     public Box? WindowHint { get; set; }
     public int Selected { get; private set; } = -1;
@@ -145,6 +145,15 @@ internal sealed class PixelCanvas : Control, IDisposable
         var top = Math.Min(0, limit.Y - bounds.Y);
         var bottom = Math.Max(0, limit.Bottom - bounds.Bottom);
         return mark.Translate(Math.Clamp(dx, left, right), Math.Clamp(dy, top, bottom));
+    }
+
+    public void DetachDisplay()
+    {
+        AbortGesture();
+        IsFrozen = false;
+        WindowHint = null;
+        if (!Scene.Crop.HasArea) Document.Select(Document.Image);
+        ResetZoom();
     }
 
     public void ResetZoom()

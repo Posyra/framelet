@@ -26,6 +26,8 @@ internal sealed partial class EditorWindow
     private readonly Border _bar, _palette;
     private readonly Grid _toolLayout;
     private readonly StackPanel _actions;
+    private readonly StackPanel _screenTools = Row(3);
+    private Button? _scrollButton;
     private readonly Border _top;
     private readonly Border _hints;
     private bool _hasStacked;
@@ -63,7 +65,7 @@ internal sealed partial class EditorWindow
         _toolRow.HorizontalAlignment = HorizontalAlignment.Center;
         _actions.Children.AddRange([_k.Divider(true), _undo, _redo, _k.Divider(true)]);
         if (_desktop is not null)
-            _actions.Children.Add(_k.Button(Glyph.ArrowsMaximize, null, Of("滚动长截图", "Scrolling capture"), StartScroll, height: 32).Named("Scroll"));
+            _actions.Children.Add(_scrollButton = _k.Button(Glyph.ArrowsMaximize, null, Of("滚动长截图", "Scrolling capture"), StartScroll, height: 32).Named("Scroll"));
         _actions.Children.AddRange([
             _k.Button(Glyph.DeviceFloppy, null, Of("快速保存  ⌘ / Ctrl + S", "Quick save  ⌘ / Ctrl + S"), () => Submit(EditorAction.Save), height: 32).Named("Save"),
             _k.Button(Glyph.Download, null, Of("另存为  ⌘ / Ctrl + Shift + S", "Save as  ⌘ / Ctrl + Shift + S"), () => Submit(EditorAction.SaveAs), height: 32).Named("SaveAs"),

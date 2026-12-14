@@ -180,4 +180,6 @@
   <data name="Framelet_IsLightweightClipboard_Help" xml:space="preserve"><value>Show one line per item. Turn off for details and larger previews. Switch temporarily with the expand button or Ctrl/⌘+E.</value></data>
   <data name="Framelet_ClipboardPopupWidth" xml:space="preserve"><value>Small popup width (logical pixels)</value></data>
   <data name="Framelet_ClipboardPopupRows" xml:space="preserve"><value>Visible rows in small popup</value></data>
+  <data name="Framelet_ShadeOtherDisplays" xml:space="preserve"><value>Dim other displays while selecting</value></data>
+  <data name="Framelet_ShadeOtherDisplays_Help" xml:space="preserve"><value>Click another display before drawing to switch. Framelet captures that display only after the click.</value></data>
 </root>

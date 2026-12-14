@@ -195,10 +195,10 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         }
     }
 
-    public void Capture(CaptureMode mode, bool fromMain, bool ask = false, bool scroll = false, int? delay = null)
+    public void Capture(CaptureMode mode, bool fromMain, bool ask = false, bool scroll = false, int? delay = null, PixelPoint? target = null)
     {
         if (IsCapturing || _isStopping) return;
-        Run(token => CaptureAsync(mode, fromMain, ask, scroll, delay ?? Settings.DelaySeconds, token));
+        Run(token => CaptureAsync(mode, fromMain, ask, scroll, delay ?? Settings.DelaySeconds, token, target));
     }
 
     public void EditClipboard() => Run(token => FromClipboardAsync(false, token));

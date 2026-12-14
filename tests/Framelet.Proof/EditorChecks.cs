@@ -5,6 +5,9 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using Everywhere.I18N;
+using Everywhere.Interop;
+using Microsoft.Extensions.DependencyInjection;
+using Posyra.Framelet.Ui;
 using Everywhere.Modding.Testing;
 using Posyra.Framelet.Core;
 using Posyra.Framelet.Services;
@@ -159,6 +162,7 @@ internal static class EditorChecks
                 }
                 finally { if (editor.IsVisible) editor.Close(); }
             }
+            await MonitorChecksAsync(host, source, assistant, check);
             var narrow = new EditorWindow(Pixels.Decode(source), new FrameletSettings(), () => assistant, (_, _, _) => Task.FromResult(false))
             { Width = 505, Height = 465 };
             narrow.Show();
@@ -188,4 +192,39 @@ internal static class EditorChecks
         }
         finally { LocaleManager.CurrentLocale = previous; }
     }
+
+    private static async Task MonitorChecksAsync(IModTestContext host, byte[] source, AssistantLabel assistant, Action<bool, string> check)
+    {
+        var main = new PixelRect(0, 0, 1280, 720);
+        var left = new PixelRect(-900, -70, 900, 650);
+        var top = new PixelRect(0, -720, 1280, 720);
+        var others = DisplayShade.OtherScreens(main, [main, left, left, top, new(3, 0, 1260, 700)]);
+        check(others.SequenceEqual([left, top]), "overlapping and mirrored displays cannot cover the active editor twice");
+        var settings = new FrameletSettings();
+        var editor = new EditorWindow(Pixels.Decode(source), settings, () => assistant, (_, _, _) => Task.FromResult(false), main);
+        var requests = new List<PixelPoint?>();
+        editor.SwitchRequested += (_, point) => requests.Add(point);
+        editor.Show();
+        var shade = new DisplayShade(left, 1, Kit.For(settings), settings.DimPercent, host.Services.GetRequiredService<IWindowHelper>(), editor.SwitchDisplay);
+        shade.Show();
+        try
+        {
+            await SettleAsync(host, shade);
+            Drag(shade, new(42, 85), new(42, 85));
+            check(shade.ClientSize == new Size(left.Width, left.Height) && !shade.ShowActivated && requests is [var p] && p is { } target && left.Contains(target),
+                "a full, non-activating mask targets the selected negative-origin monitor");
+            var canvas = Find<PixelCanvas>(editor, "Canvas");
+            canvas.Select(new(28, 34, 360, 220));
+            canvas.SetText(new SKPoint(36, 80), -1, "Keep this note");
+            editor.SwitchDisplay(top.Center);
+            check(requests.Count == 1 && canvas.Scene.Marks.Length == 1, "another display cannot discard a selection or its annotations");
+            editor.DetachDisplay(new(-1280, 30, 1280, 650), 1);
+            await SettleAsync(host, editor);
+            check(editor.DesktopBounds is null && !editor.Topmost && editor.CanResize && !canvas.IsFrozen && editor.Position.X < 0 &&
+                editor.Selection == new Box(28, 34, 360, 220) && canvas.Scene.Marks[0].Text == "Keep this note",
+                "monitor removal moves the original editable crop into a normal window");
+        }
+        finally { shade.Close(); editor.Close(); }
+    }
+
 }

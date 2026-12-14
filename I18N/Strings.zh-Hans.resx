@@ -180,4 +180,6 @@
   <data name="Framelet_IsLightweightClipboard_Help" xml:space="preserve"><value>每条只占一行。关闭后使用详细列表与大预览。可用展开按钮或 Ctrl / ⌘ + E 临时切换。</value></data>
   <data name="Framelet_ClipboardPopupWidth" xml:space="preserve"><value>轻量浮窗宽度（逻辑像素）</value></data>
   <data name="Framelet_ClipboardPopupRows" xml:space="preserve"><value>轻量浮窗可见行数</value></data>
+  <data name="Framelet_ShadeOtherDisplays" xml:space="preserve"><value>截图时遮罩其他显示器</value></data>
+  <data name="Framelet_ShadeOtherDisplays_Help" xml:space="preserve"><value>框选前点另一块屏幕即可切换。其他屏幕只加遮罩，点击切换后才读取该屏幕的画面。</value></data>
 </root>

@@ -24,7 +24,7 @@ internal sealed partial class EditorWindow : Window
     public Box Selection => _canvas.Scene.Crop;
     public PixelRect? DesktopBounds => _desktop;
     public Box SourceSize => _canvas.Document.Image;
-    public event Action<CaptureMode>? SwitchRequested;
+    public event Action<CaptureMode, PixelPoint?>? SwitchRequested;
     public event Action<bool>? TextInputModeChanged;
 
     private readonly FrameletSettings _settings;
@@ -32,9 +32,9 @@ internal sealed partial class EditorWindow : Window
     private readonly PixelCanvas _canvas;
     private readonly Panel _layers;
     private readonly Canvas _floating = new();
-    private readonly PixelRect? _desktop;
-    private readonly Size _displaySize;
-    private bool _isPlacing, _isPlacementQueued, _isTyping;
+    private PixelRect? _desktop;
+    private readonly DisplayCover? _display;
+    private bool _isTyping;
     private readonly Func<EditorWindow, EditorResult, CancellationToken, Task<bool>> _deliver;
     private readonly Func<AssistantLabel> _assistant;
     private readonly CancellationTokenSource _lifetime = new();
@@ -74,19 +74,7 @@ internal sealed partial class EditorWindow : Window
         MinWidth = 460;
         MinHeight = 320;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        if (desktop is { } bounds)
-        {
-            WindowDecorations = WindowDecorations.None;
-            WindowStartupLocation = WindowStartupLocation.Manual;
-            Position = bounds.Position;
-            MinWidth = MinHeight = 1;
-            _displaySize = new Size(bounds.Width / scaling, bounds.Height / scaling);
-            Width = _displaySize.Width;
-            Height = _displaySize.Height;
-            CanResize = false;
-            ShowInTaskbar = false;
-            Topmost = true;
-        }
+        if (desktop is { } bounds) _display = new DisplayCover(this, bounds, scaling);
         _toolLayout = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto"), RowDefinitions = new RowDefinitions("Auto"), RowSpacing = 5 };
         _actions = Row(2);
         _undo = _k.Button(Glyph.ArrowBackUp, null, Of("撤销  ⌘ / Ctrl + Z", "Undo  ⌘ / Ctrl + Z"), () => _canvas.Undo(), height: 32).Named("Undo");
@@ -105,10 +93,11 @@ internal sealed partial class EditorWindow : Window
             _k.Button(Glyph.Maximize, null, Of("适应窗口  0", "Fit  0"), _canvas.ResetZoom, height: 28, iconSize: 16));
         if (frozen)
         {
-            top.Children.AddRange([_k.Divider(true),
+            _screenTools.Children.AddRange([_k.Divider(true),
                 _k.Button(Glyph.DeviceDesktop, null, Of("整屏  ⌘ / Ctrl + A", "Whole display  ⌘ / Ctrl + A"), SelectAll, height: 28).Named("Full"),
                 _k.Button(Glyph.LayoutNavbar, null, Of("切换至窗口选择  W", "Switch to window picker  W"), () => Switch(CaptureMode.Window), height: 28).Named("Window"),
                 _k.Button(Glyph.Scan, null, Of("切换至控件选择  D", "Switch to element picker  D"), () => Switch(CaptureMode.Element), height: 28).Named("Element")]);
+            top.Children.Add(_screenTools);
         }
         top.Children.Add(_k.Divider(true));
         top.Children.Add(_k.Button(Glyph.X, null, Of("取消  Esc", "Cancel  Esc"), Cancel, height: 28).Named("Cancel"));
@@ -144,13 +133,6 @@ internal sealed partial class EditorWindow : Window
         Deactivated += (_, _) => _canvas.IsPanning = false;
         Opened += (_, _) =>
         {
-            if (frozen)
-            {
-                CoverDisplay();
-                PositionChanged += (_, _) => QueuePlacement();
-                Resized += (_, _) => QueuePlacement();
-                QueuePlacement();
-            }
             _canvas.Focus();
             RefreshTools();
             if (!frozen && (_askFirst || _isNewCapture)) Dispatcher.UIThread.Post(Selected);
@@ -169,41 +151,47 @@ internal sealed partial class EditorWindow : Window
         RefreshTools();
     }
 
-    // Initial layout is clamped to MaxAutoSizeHint (the work area on macOS). Reassert
-    // the full display on the native peer after opening, before the first paint. A
-    // system full-screen transition would animate and create a new macOS Space.
-    private void CoverDisplay()
+    // Preserve in-progress annotations if the captured display disconnects or changes size.
+    public void DetachDisplay(PixelRect work, double density)
     {
-        if (_desktop is not { } bounds || !IsVisible || _isClosed || PlatformImpl is not { } peer) return;
-        _isPlacing = true;
-        try
-        {
-            if (Math.Abs(peer.ClientSize.Width - _displaySize.Width) > .01 || Math.Abs(peer.ClientSize.Height - _displaySize.Height) > .01)
-                peer.Resize(_displaySize, WindowResizeReason.Application);
-            if (Position != bounds.Position) Position = bounds.Position;
-        }
-        finally { _isPlacing = false; }
+        if (_desktop is null || _isClosed) return;
+        _display?.Retire();
+        _desktop = null;
+        _screenTools.IsVisible = false;
+        if (_scrollButton is not null) _scrollButton.IsVisible = false;
+        Topmost = false;
+        CanResize = true;
+        ShowInTaskbar = true;
+        WindowDecorations = WindowDecorations.Full;
+        MinWidth = Math.Min(460, work.Width / density);
+        MinHeight = Math.Min(320, work.Height / density);
+        Width = Math.Clamp(work.Width / density * .82, MinWidth, 1080);
+        Height = Math.Clamp(work.Height / density * .8, MinHeight, 720);
+        Position = new PixelPoint(work.Center.X - (int)(Width * density / 2), work.Center.Y - (int)(Height * density / 2));
+        _canvas.DetachDisplay();
+        Notice(Of("显示器布局已变化，截图和标注已保留在编辑器中。", "Display layout changed. Your image and annotations are safe in the editor."));
     }
 
-    private void QueuePlacement()
+    public void SwitchDisplay(PixelPoint target)
     {
-        if (_isPlacing || _isPlacementQueued || _isClosed || !IsVisible) return;
-        _isPlacementQueued = true;
-        Dispatcher.UIThread.Post(() =>
+        if (_isBusy || _isClosed || _canvas.IsDragging || _isTyping || _framePanel is not null || _ask is not null) return;
+        if (_canvas.Scene.Crop.HasArea || _canvas.Scene.Marks.Length > 0)
         {
-            try { CoverDisplay(); }
-            finally { _isPlacementQueued = false; }
-        }, DispatcherPriority.Loaded);
+            Notice(Of("请先完成当前截图，或清除标注并右键取消框选后切换屏幕。", "Finish your capture or clear the marks and selection before switching displays."));
+            return;
+        }
+        SwitchRequested?.Invoke(CaptureMode.Freeze, target);
     }
 
     private void Switch(CaptureMode mode)
     {
+        if (_desktop is null) return;
         if (_isBusy || _isClosed || _canvas.Document.Current.Marks.Length > 0)
         {
             Notice(Of("请先保存或清除已有标注。", "Save or clear the annotations first."));
             return;
         }
-        SwitchRequested?.Invoke(mode);
+        SwitchRequested?.Invoke(mode, null);
     }
 
     private void SelectAll()
@@ -250,7 +238,7 @@ internal sealed partial class EditorWindow : Window
         _isTyping = typing;
         Topmost = !typing;
         TextInputModeChanged?.Invoke(typing);
-        QueuePlacement();
+        _display?.Recheck();
     }
 
     private void KeyDownEditor(object? sender, KeyEventArgs e)
@@ -384,6 +372,7 @@ internal sealed partial class EditorWindow : Window
 
     private void StartScroll()
     {
+        if (_desktop is null) return;
         if (_canvas.Scene.Marks.Length > 0)
         {
             Notice(Of("长截图需先拼接后标注。请撤销或清除标注后重试。", "Stitch before annotating. Undo or clear your marks first."));

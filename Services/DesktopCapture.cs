@@ -40,19 +40,25 @@ internal sealed class DesktopCapture(ChatVisualService visual, IScreenSelectionS
 {
     private static readonly VisualElementQueryRequest BoundsOnly = new(VisualElementFields.Bounds, 0);
 
-    public async Task<Grab?> SelectAsync(CaptureMode mode, bool requiresGeometry, CancellationToken token)
+    public async Task<Grab?> SelectAsync(CaptureMode mode, bool requiresGeometry, CancellationToken token, PixelPoint? target = null)
     {
         if (mode is CaptureMode.Freeze or CaptureMode.Screen || requiresGeometry)
         {
             try
             {
-                var frame = await CaptureAsync(VisualElementLocator.Pointer, null, token);
+                var locator = target is { } point ? VisualElementLocator.FromPoint(point) : VisualElementLocator.Pointer;
+                var frame = await CaptureAsync(locator, null, token);
+                if (target is { } expected && frame.Desktop?.Contains(expected) != true)
+                {
+                    frame.Pixels.Dispose();
+                    throw new InvalidOperationException("Display topology changed during capture.");
+                }
                 if (mode == CaptureMode.Screen && !requiresGeometry) return new(frame.Pixels);
                 try
                 {
                     using var hintTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
                     hintTimeout.CancelAfter(130);
-                    var current = await visual.ObserveElementAsync(VisualElementLocator.Pointer, VisualElementResolution.TopLevel, BoundsOnly, hintTimeout.Token);
+                    var current = await visual.ObserveElementAsync(locator, VisualElementResolution.TopLevel, BoundsOnly, hintTimeout.Token);
                     if (current?.Bounds is { } window && frame.Desktop is { } desktop)
                     {
                         var hint = Region.ToSource(desktop, new(0, 0, frame.Pixels.Width, frame.Pixels.Height), window);

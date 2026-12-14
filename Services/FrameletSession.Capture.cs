@@ -15,7 +15,7 @@ namespace Posyra.Framelet.Services;
 
 internal sealed partial class FrameletSession
 {
-    private async Task CaptureAsync(CaptureMode mode, bool fromMain, bool ask, bool scroll, int delay, CancellationToken token)
+    private async Task CaptureAsync(CaptureMode mode, bool fromMain, bool ask, bool scroll, int delay, CancellationToken token, PixelPoint? target)
     {
         if (_isPicking || _scroll is not null) return;
         using var scope = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -29,7 +29,7 @@ internal sealed partial class FrameletSession
             {
                 await CountdownAsync(delay, scope);
                 await Task.Delay(75, scope.Token);
-                frame = await _capture.SelectAsync(mode, scroll, scope.Token);
+                frame = await _capture.SelectAsync(mode, scroll, scope.Token, target);
             }
             if (frame is null) return;
             if (scope.IsCancellationRequested) { frame.Pixels.Dispose(); return; }
@@ -139,15 +139,16 @@ internal sealed partial class FrameletSession
             editor = new EditorWindow(frame.Pixels, Settings, Assistant, DeliverAsync, frame.Desktop, frame.WindowHint, ask, scroll, fresh, scale);
             _editors.Add(editor);
             editor.Closed += EditorClosed;
-            editor.SwitchRequested += mode =>
+            editor.SwitchRequested += (mode, target) =>
             {
                 editor.Close();
-                Dispatcher.UIThread.Post(() => Capture(mode, fromMain, ask, false, 0));
+                Dispatcher.UIThread.Post(() => Capture(mode, fromMain, ask, scroll && target is not null, 0, target));
             };
             if (frame.Desktop is not null)
             {
                 _windows.SetWindowProperties(editor, WindowInputMode.Normal, layer: WindowLayer.Overlay);
                 editor.TextInputModeChanged += typing => _windows.SetWindowProperties(editor, layer: typing ? WindowLayer.Normal : WindowLayer.Overlay);
+                TrackDisplays(editor, frame.Desktop.Value);
             }
             editor.Show();
             _windows.BringToForeground(editor);
@@ -158,6 +159,70 @@ internal sealed partial class FrameletSession
             else frame.Pixels.Dispose();
             throw;
         }
+    }
+
+    private void TrackDisplays(EditorWindow editor, PixelRect active)
+    {
+        var screens = editor.Screens;
+        if (!screens.All.Any(s => s.Bounds == active)) return;
+        var shades = new List<DisplayShade>();
+        var kit = Ui.Kit.For(Settings);
+        var previous = Array.Empty<(PixelRect Bounds, double Scaling)>();
+        var stopped = false;
+        var queued = false;
+        void Clear()
+        {
+            foreach (var shade in shades) shade.Close();
+            shades.Clear();
+        }
+        void Stop()
+        {
+            stopped = true;
+            screens.Changed -= ChangedScreens;
+            Clear();
+        }
+        void Place()
+        {
+            queued = false;
+            if (stopped) return;
+            var all = screens.All.Select(s => (s.Bounds, s.Scaling)).ToArray();
+            if (all.Length == 0 || previous.SequenceEqual(all)) return;
+            previous = all;
+            if (!all.Any(s => s.Bounds == active))
+            {
+                Stop();
+                var main = screens.Primary ?? screens.All[0];
+                _windows.SetWindowProperties(editor, layer: WindowLayer.Normal);
+                editor.DetachDisplay(main.WorkingArea, OperatingSystem.IsMacOS() ? 1 : main.Scaling);
+                return;
+            }
+            Clear();
+            if (!Settings.ShadeOtherDisplays) return;
+            foreach (var other in DisplayShade.OtherScreens(active, all.Select(s => s.Bounds)))
+            {
+                try
+                {
+                    var shade = new DisplayShade(other, Scaling(other), kit, Settings.DimPercent, _windows, editor.SwitchDisplay);
+                    shades.Add(shade);
+                    shade.Show();
+                }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    Clear();
+                    _logger.LogWarning("Secondary display masks unavailable ({FailureKind}).", error.GetType().Name);
+                    return;
+                }
+            }
+        }
+        void ChangedScreens(object? sender, EventArgs args)
+        {
+            if (stopped || queued) return;
+            queued = true;
+            Dispatcher.UIThread.Post(Place, DispatcherPriority.Loaded);
+        }
+        editor.Closed += (_, _) => Stop();
+        screens.Changed += ChangedScreens;
+        Place();
     }
 
     private void EditorClosed(object? sender, EventArgs args)
