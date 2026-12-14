@@ -1,0 +1,122 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+using Everywhere.I18N;
+using Everywhere.Modding.Testing;
+using Posyra.Framelet.Core;
+using Posyra.Framelet.Services;
+using Posyra.Framelet.Views;
+using SkiaSharp;
+using static Posyra.Framelet.Proof.PickerChecks;
+using static Posyra.Framelet.Proof.CanvasChecks;
+using static Posyra.Framelet.Core.Tr;
+
+namespace Posyra.Framelet.Proof;
+
+internal static class EditorChecks
+{
+    public static async Task RunAsync(IModTestContext host, string output, Action<bool, string> check)
+    {
+        var previous = LocaleManager.CurrentLocale;
+        var source = await File.ReadAllBytesAsync("tests/fixtures/coast.png");
+        var assistant = new AssistantLabel(Guid.NewGuid(), "Studio Vision");
+        try
+        {
+            foreach (var chinese in new[] { false, true })
+            {
+                LocaleManager.CurrentLocale = chinese ? LocaleName.ZhHans : LocaleName.En;
+                var settings = new FrameletSettings { Theme = chinese ? ThemeChoice.Dark : ThemeChoice.Light, TextSize = 31, StrokeWidth = 6, PenColor = "#FF603E" };
+                var suffix = chinese ? ".zh-Hans" : "";
+                EditorResult? received = null;
+                var editor = new EditorWindow(Pixels.Decode(source), settings, () => assistant, (_, result, _) =>
+                {
+                    received = result;
+                    return Task.FromResult(false);
+                }, new PixelRect(0, 0, 1254, 706), isNewCapture: true);
+                editor.Show();
+                try
+                {
+                    await SettleAsync(host, editor);
+                    var surface = Find<Panel>(editor, "Editor");
+                    var canvas = Find<PixelCanvas>(editor, "Canvas");
+                    editor.MouseMove(new Point(340, 333));
+                    await SettleAsync(host, editor);
+                    Renders.Save(surface, output, "select" + suffix);
+                    Drag(editor, new(128, 104), new(1004, 521));
+                    await SettleAsync(host, editor);
+                    check(editor.Selection.Width is >= 1166 and <= 1170 && canvas.Document.Current.Marks.Length == 0,
+                        $"headless editor maps desktop selection to backing resolution ({editor.Selection.Width} px)");
+                    var tools = Find<Border>(editor, "Tools");
+                    var toolbar = tools.TranslatePoint(default, surface);
+                    check(tools.IsVisible && toolbar?.Y >= 520 && toolbar?.X + tools.Bounds.Width <= 1254,
+                        $"editor actions fit below the selection ({toolbar?.X:0}, {toolbar?.Y:0}, {tools.Bounds.Width:0} × {tools.Bounds.Height:0})");
+                    Click(editor, Find<Button>(editor, "Tool.Rectangle"));
+                    Drag(editor, new(195, 208), new(610, 476));
+                    KeyPress(editor, Key.N);
+                    Drag(editor, new(197, 211), new(197, 211));
+                    KeyPress(editor, Key.T);
+                    editor.MouseMove(new Point(684, 180));
+                    editor.MouseDown(new Point(684, 180), MouseButton.Left);
+                    editor.MouseUp(new Point(684, 180), MouseButton.Left);
+                    await SettleAsync(host, editor);
+                    Find<TextBox>(editor, "TextEntry").Text = Of("保留这辆电车", "Keep the tram");
+                    KeyPress(editor, Key.Enter);
+                    KeyPress(editor, Key.A);
+                    Drag(editor, new(692, 223), new(608, 283));
+                    editor.MouseMove(new Point(920, 472));
+                    await SettleAsync(host, editor);
+                    check(canvas.Scene.Marks is [{ Tool: Tool.Rectangle }, { Tool: Tool.Step }, { Tool: Tool.Text }, { Tool: Tool.Arrow }],
+                        "mouse toolbar and keyboard tools commit four visible annotations");
+                    Renders.Save(surface, output, "editor" + suffix);
+                    Click(editor, Find<Button>(editor, "Ask"));
+                    await editor.Pending;
+                    await SettleAsync(host, editor);
+                    var prompt = Find<TextBox>(editor, "Question");
+                    check(received is null && prompt.Text?.Length > 8, "F2 preview does not publish or mutate a chat");
+                    Click(editor, Find<Button>(editor, "Recipe.Translate"));
+                    check(prompt.Text?.Contains(Of("简体中文", "English")) == true, "translation recipe sets the target language");
+                    Click(editor, Find<Button>(editor, "Recipe.Custom"));
+                    prompt.Text = Of("我要把这张照片裁成竖版海报。如何保留标注的电车和远处的海岸线？", "How could I crop this into a vertical poster while keeping the marked tram and the coastline in view?");
+                    prompt.CaretIndex = prompt.Text.Length;
+                    prompt.SelectionStart = prompt.SelectionEnd = prompt.CaretIndex;
+                    await SettleAsync(host, editor);
+                    Renders.Save(surface, output, "ask" + suffix);
+                    Click(editor, Find<Button>(editor, "Draft"));
+                    await editor.Pending;
+                    check(received?.Question is { IsDraft: true, Target: ChatTarget.Temporary } && received.Question.Text == prompt.Text &&
+                        received.Image?.Width == editor.Selection.Width && received.Image.Height == editor.Selection.Height,
+                        "draft handoff includes exactly the selected region and edited question");
+                    var sent = received?.Image?.Id;
+                    KeyPress(editor, Key.Escape);
+                    KeyPress(editor, Key.Enter);
+                    await editor.Pending;
+                    check(received?.Action == EditorAction.Copy && received.Image?.Id == sent && sent is not null, "copy and AI use byte-identical flattened PNGs");
+                }
+                finally { if (editor.IsVisible) editor.Close(); }
+            }
+            var narrow = new EditorWindow(Pixels.Decode(source), new FrameletSettings(), () => assistant, (_, _, _) => Task.FromResult(false))
+            { Width = 505, Height = 465 };
+            narrow.Show();
+            try
+            {
+                await SettleAsync(host, narrow);
+                KeyPress(narrow, Key.R);
+                await SettleAsync(host, narrow);
+                var surface = Find<Panel>(narrow, "Editor");
+                Renders.Save(surface, output, "narrow");
+                var important = new[] { "Copy", "Ask", "Pin", "Tool.Picker", "Tool.Select", "SaveAs", "Fill" };
+                foreach (var name in important)
+                {
+                    var button = Find<Button>(narrow, name);
+                    var origin = button.TranslatePoint(default, narrow);
+                    check(origin is { X: >= 0, Y: >= 0 } && origin.Value.X + button.Bounds.Width <= narrow.Bounds.Width + .5 &&
+                        origin.Value.Y + button.Bounds.Height <= narrow.Bounds.Height + .5, $"narrow editor keeps {name} on screen");
+                }
+            }
+            finally { narrow.Close(); }
+        }
+        finally { LocaleManager.CurrentLocale = previous; }
+    }
+}

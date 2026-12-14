@@ -226,3 +226,13 @@ internal static class Placement
         return value;
     }
 }
+
+internal static class Alignment
+{
+    public static T CenterLeft<T>(this T value) where T : Control
+    {
+        value.VerticalAlignment = VerticalAlignment.Center;
+        value.HorizontalAlignment = HorizontalAlignment.Stretch;
+        return value;
+    }
+}
