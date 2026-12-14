@@ -16,6 +16,18 @@ internal static class Renders
         bitmap.Save(Path.Combine(output, file + ".png"), PngBitmapEncoderOptions.Default);
     }
 
+    // Only publish the six synthetic controls. Diagnostic renders can include test-host chrome.
+    public static void PublishExamples(string output)
+    {
+        var destination = Directory.CreateDirectory("docs/images").FullName;
+        string[] scenes = ["home", "select", "editor", "ask", "pin", "clipboard"];
+        var files = scenes.SelectMany(scene => new[] { scene + ".png", scene + ".zh-Hans.png" }).ToArray();
+        foreach (var file in files)
+            if (new FileInfo(Path.Combine(output, file)).Length < 10000) throw new InvalidDataException(file);
+        foreach (var file in files) File.Copy(Path.Combine(output, file), Path.Combine(destination, file), true);
+        Console.WriteLine($"Refreshed {files.Length} example screenshots.");
+    }
+
     public static void Icon(string output, Action<bool, string> check)
     {
         var icon = Brand.Mark(256);

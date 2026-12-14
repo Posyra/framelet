@@ -51,5 +51,6 @@ finally
 {
     try { profile.Delete(true); } catch (IOException) { }
 }
+if (failures == 0 && args.Contains("--examples")) Renders.PublishExamples(output);
 Console.WriteLine($"{checks} checks, {failures} failures");
 return failures == 0 ? 0 : 1;
