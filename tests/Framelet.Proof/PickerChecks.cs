@@ -89,6 +89,15 @@ internal static class PickerChecks
                 await SettleAsync(host, filtered);
                 KeyPress(filtered, Key.Enter, KeyModifiers.Shift);
                 check(await filtered.Completion.WaitAsync(TimeSpan.FromSeconds(2)) is { Item.Text: "#096D65", Action: ClipAction.Pin }, "search followed by Shift+Enter pins the matching swatch");
+                var switched = new ClipboardPicker(shelf, settings, ClipAction.Pin);
+                switched.Show();
+                await SettleAsync(host, switched);
+                Find<TextBox>(switched, "SearchHistory").Text = "#096D";
+                await SettleAsync(host, switched);
+                switched.ShowMode(ClipAction.Paste);
+                KeyPress(switched, Key.Enter);
+                check(await switched.Completion.WaitAsync(TimeSpan.FromSeconds(2)) is { Item.Text: "#096D65", Action: ClipAction.Paste },
+                    "reusing the other shortcut switches a live picker without losing its search");
                 var clicked = new ClipboardPicker(shelf, settings, ClipAction.Pin) { Width = 400, Height = 372 };
                 clicked.Show();
                 await SettleAsync(host, clicked);
@@ -99,12 +108,18 @@ internal static class PickerChecks
             }
         }
         finally { LocaleManager.CurrentLocale = previous; owner.Close(); }
+        static Task<bool> Verified(CancellationToken _) => Task.FromResult(true);
         using var target = new Focus();
-        check(!await target.PasteAsync(() => false, default) && target.Sent == 0, "a newer clipboard write prevents a paste gesture");
+        check(!await target.PasteAsync(() => false, Verified, default) && target.Sent == 0, "a newer clipboard write prevents a paste gesture");
         target.CanRestore = false;
-        check(!await target.PasteAsync(() => true, default) && target.Sent == 0, "no paste into a different active app");
+        check(!await target.PasteAsync(() => true, Verified, default) && target.Sent == 0, "no paste into a different active app");
         target.CanRestore = true;
-        check(await target.PasteAsync(() => true, default) && target.Sent == 1, "one explicit selection produces exactly one paste gesture");
+        check(!await target.PasteAsync(() => true, _ => Task.FromResult(false), default) && target.Sent == 0,
+            "clipboard content is checked after the target returns");
+        check(!await target.PasteAsync(() => true, _ => { target.HasFocus = false; return Task.FromResult(true); }, default) && target.Sent == 0,
+            "moving focus during clipboard verification cancels paste");
+        target.HasFocus = true;
+        check(await target.PasteAsync(() => true, Verified, default) && target.Sent == 1, "one explicit selection produces exactly one paste gesture");
     }
 
     private sealed class Focus : PasteTarget
@@ -112,7 +127,8 @@ internal static class PickerChecks
         public bool CanRestore { get; set; } = true;
         public int Sent { get; private set; }
         protected override bool TryRestore() => CanRestore;
-        protected override bool IsReady() => true;
+        public bool HasFocus { get; set; } = true;
+        protected override bool IsReady() => HasFocus;
         protected override bool SendPaste() { Sent++; return true; }
     }
 }

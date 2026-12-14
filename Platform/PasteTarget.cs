@@ -22,7 +22,7 @@ internal abstract class PasteTarget : IDisposable
         return null;
     }
 
-    public async Task<bool> PasteAsync(Func<bool> isClipboardCurrent, CancellationToken token)
+    public async Task<bool> PasteAsync(Func<bool> isClipboardCurrent, Func<CancellationToken, Task<bool>> verifyContent, CancellationToken token)
     {
         try
         {
@@ -33,7 +33,10 @@ internal abstract class PasteTarget : IDisposable
             {
                 await Task.Delay(30, token);
                 if (!isClipboardCurrent()) return false;
-                if (IsReady()) return SendPaste();
+                if (!IsReady()) continue;
+                if (!await verifyContent(token)) return false;
+                token.ThrowIfCancellationRequested();
+                return isClipboardCurrent() && IsReady() && SendPaste();
             }
         }
         catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException)) { }

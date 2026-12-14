@@ -65,6 +65,13 @@ internal sealed class ClipboardPicker : Window
         };
     }
 
+    public void ShowMode(ClipAction mode)
+    {
+        if (!IsVisible) return;
+        Activate();
+        _browser.SetMode(mode);
+    }
+
     private void SetResult(ClipChoice choice)
     {
         _choice = choice;
@@ -173,7 +180,7 @@ internal sealed class ClipboardBrowser : Border, IDisposable
         _ => Of("全部", "All")
     };
 
-    private void SetMode(ClipAction action)
+    public void SetMode(ClipAction action)
     {
         _action = action;
         UpdateActions();

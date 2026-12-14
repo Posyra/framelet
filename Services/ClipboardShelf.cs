@@ -8,6 +8,8 @@ using Posyra.Framelet.Platform;
 
 namespace Posyra.Framelet.Services;
 
+internal readonly record struct ClipboardWrite(int Serial, long? Stamp, Clip Item);
+
 /// <summary>Lifetime-scoped clipboard collection. No file paths, history files, HTML or clipboard contents in diagnostics.</summary>
 internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings settings, Func<long?> sequence, Func<bool> isPrivate) : IAsyncDisposable
 {
@@ -26,6 +28,7 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
     private DateTimeOffset _nextImage;
     private Bitmap? _ownedBitmap;
     private int _generation;
+    private int _writes;
     private bool _isStarted;
     private bool _isDisposed;
     private bool _isWriting;
@@ -183,7 +186,7 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
         }, token);
     }
 
-    public async Task WriteAsync(Clip clip, CancellationToken token)
+    public async Task<ClipboardWrite> WriteAsync(Clip clip, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (_isWriting || _isDisposed) throw new InvalidOperationException("Clipboard busy.");
@@ -209,16 +212,46 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
             bitmap = null;
             _stamp = sequence();
             _lastId = clip.Id;
+            var receipt = new ClipboardWrite(++_writes, _stamp, clip);
             _skipUnstamped = false;
             if (IsEnabled && !IsPaused && !_isDisposed && (clip.Kind == ClipKind.Image ? settings.CanRememberImages :
                 settings.CanRememberText && (!settings.IsPrivateFilterEnabled || !ClipPrivacy.LooksSensitive(clip.Text ?? ""))))
                 History.Remember(clip with { Time = DateTimeOffset.Now });
+            return receipt;
         }
         finally
         {
             bitmap?.Dispose();
             _isWriting = false;
         }
+    }
+
+    public bool IsCurrent(ClipboardWrite write) => !_isDisposed && !_isWriting && write.Serial == _writes && write.Stamp == sequence();
+
+    // A change counter alone is not enough: X11 can lack one, and another process may
+    // have completed a write between SetDataAsync and our first read of the counter.
+    public async Task<bool> MatchesAsync(ClipboardWrite write, CancellationToken token)
+    {
+        if (!IsCurrent(write)) return false;
+        using var data = await clipboard.TryGetDataAsync().WaitAsync(token);
+        if (data is null || !IsCurrent(write)) return false;
+        var item = write.Item;
+        if (item.Text is not null)
+        {
+            var text = await data.TryGetTextAsync().WaitAsync(token);
+            return IsCurrent(write) && text is not null && (text == item.Text ||
+                text.Length <= 512_000 && text.ReplaceLineEndings() == item.Text.ReplaceLineEndings());
+        }
+        var image = await data.TryGetBitmapAsync().WaitAsync(token);
+        if (image is null || !IsCurrent(write) || image.PixelSize.Width != item.Width || image.PixelSize.Height != item.Height) return false;
+        if (ReferenceEquals(image, _ownedBitmap)) return true;
+        var equal = await Task.Run(() =>
+        {
+            using var actual = Pixels.FromAvalonia(image);
+            using var expected = Pixels.Decode(item.Png!);
+            return actual.GetPixelSpan().SequenceEqual(expected.GetPixelSpan());
+        }, token);
+        return equal && IsCurrent(write);
     }
 
     public async ValueTask DisposeAsync()

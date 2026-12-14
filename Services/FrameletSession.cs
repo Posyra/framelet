@@ -206,7 +206,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
 
     private async Task ChooseAsync(ClipAction mode, bool fromMain, CancellationToken token)
     {
-        if (_isChoosing) { _picker?.Activate(); return; }
+        if (_isChoosing) { _picker?.ShowMode(mode); return; }
         if (!Settings.IsClipboardEnabled) throw new UserNotice(Of("请在设置中打开剪贴板历史。", "Enable clipboard history in settings."));
         _isChoosing = true;
         try
@@ -226,11 +226,17 @@ internal sealed partial class FrameletSession : IAsyncDisposable
                 await Board.AddAsync(choice.Item, token);
                 return;
             }
-            await Clipboard.WriteAsync(choice.Item, token);
+            var write = await Clipboard.WriteAsync(choice.Item, token);
             if (choice.Action == ClipAction.Paste && target is not null && Settings.ShouldPaste)
             {
-                var stamp = ClipboardStamp.Read();
-                if (await target.PasteAsync(() => ClipboardStamp.Read() == stamp && Settings.ShouldPaste, token)) return;
+                var matches = true;
+                bool Current() => Settings.ShouldPaste && Clipboard.IsCurrent(write);
+                if (await target.PasteAsync(Current, async ct => matches = await Clipboard.MatchesAsync(write, ct), token)) return;
+                if (!matches || !Clipboard.IsCurrent(write))
+                {
+                    Tell(Of("剪贴板内容已改变，已取消自动粘贴。", "Clipboard changed. Auto-paste canceled."), true);
+                    return;
+                }
             }
             if (choice.Action == ClipAction.Paste)
                 Tell(OperatingSystem.IsMacOS() ? Of("已复制，请在目标位置按 ⌘V 粘贴。", "Copied. Press ⌘V in the target field.") :
