@@ -112,7 +112,8 @@ internal static class ShowcaseChecks
         check(detail.FindControl<Image>("DetailModIconImage")?.Source is not null, "the mod manifest provides a decodable logo to the real host icon loader");
         check(markdown.TranslatePoint(default, content)?.Y >= content.Bounds.Height && !markdown.AllowLocalLinks,
             "the README stays below the gallery with host link restrictions intact");
-        var images = content.GetVisualDescendants().OfType<Image>().ToArray();
+        Image[] GalleryImages() => [Find<Image>(".Hero")!, .. Enumerable.Range(0, 6).Select(i => Find<Image>($".Thumbnail.{i}")!)];
+        var initial = GalleryImages();
         var previous = Find<Image>(".Hero")!.Source;
         Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
         await WaitAsync(() => Find<Image>(".Hero")?.Source is { } current && !ReferenceEquals(previous, current));
@@ -143,6 +144,7 @@ internal static class ShowcaseChecks
         var lang = LocaleManager.CurrentLocale;
         LocaleManager.CurrentLocale = lang == LocaleName.En ? LocaleName.ZhHans : LocaleName.En;
         await WaitAsync(() => Ready() && !ReferenceEquals(Find<StackPanel>(""), content));
+        check(initial.All(i => i.Source is null), "relocalizing releases all seven previous gallery bitmaps");
         check(Ready() && AutomationProperties.GetName(Find<Button>(".Open.0")!) == (lang == LocaleName.En ? "帧贴工作台" : "Workspace") &&
             parent.GetVisualDescendants().OfType<StackPanel>().Count(c => AutomationProperties.GetAutomationId(c) == "Framelet.Showcase") == 1,
             "language switching updates the example captions without duplicating the gallery");
@@ -170,6 +172,7 @@ internal static class ShowcaseChecks
         check(Find<StackPanel>("")?.IsEffectivelyVisible != true, "gallery stays off the native settings tab");
         detail.ViewModel.SelectedDetailTabIndex = 0;
         await WaitAsync(Ready);
+        var images = GalleryImages();
         if (host.Mods.IsAvailable("everywhere.speech"))
         {
             main.NavigateTo(MainViewNavigateMessage.ToMod("everywhere.speech"));
@@ -178,9 +181,10 @@ internal static class ShowcaseChecks
                 "other mod descriptions remain untouched");
         }
         main.NavigateTo(host.Services.GetServices<IMainViewNavigationItem>().OfType<HomePage>().Single());
-        await drain(15);
-        check(Find<StackPanel>("") is null && images.Length == 7 && images.All(i => i.Source is null),
-            "leaving mod details drops gallery bitmaps and restores Home");
+        bool Released() => Find<StackPanel>("") is null && images.All(i => i.Source is null);
+        await WaitAsync(Released);
+        check(Released() && parent.GetVisualDescendants().OfType<HomePage>().Any(h => h.IsEffectivelyVisible),
+            $"leaving mod details drops gallery bitmaps and restores Home ({images.Count(i => i.Source is null)}/7 released)");
 
         main.NavigateTo(MainViewNavigateMessage.ToMod(HostChecks.Id));
         await WaitAsync(Ready);
