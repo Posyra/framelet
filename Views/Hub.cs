@@ -272,9 +272,9 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         var pin = Launch(Command.Pin, _k.Sky, Of("快捷贴图", "Pin clipboard"), Of("贴出最新图片、文字或颜色", "Image, text or color"));
         var cards = _isStacked ? Rows("Auto,Auto,Auto", 7, grab, ask, pin) : Columns("*,*,*", 12, grab, ask, pin);
         var row = new WrapPanel();
-        void Mode(string key, Glyph icon, string label, Action action, bool enabled = true)
+        void Mode(string key, Glyph? icon, string label, Action action, bool enabled = true, Control? symbol = null)
         {
-            var button = _k.Button(icon, label, label, action, Tone.Plain, 33, 16).Named("Quick." + key);
+            var button = _k.Button(icon, label, label, action, Tone.Plain, 33, 16, symbol).Named("Quick." + key);
             button.IsEnabled = enabled;
             button.Padding = new Thickness(9, 0);
             button.Margin = new Thickness(1, 1);
@@ -284,7 +284,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         Mode("Window", Glyph.Window, Of("窗口", "Window"), () => _session.Capture(CaptureMode.Window, true));
         Mode("Element", Glyph.Scan, Of("控件", "Element"), () => _session.Capture(CaptureMode.Element, true));
         Mode("Region", Glyph.SquareDashed, Of("宿主选区", "Picker"), () => _session.Capture(CaptureMode.Native, true));
-        Mode("Scroll", Glyph.ArrowsUpDown, Of("长截图", "Scroll"), () => _session.Execute(Command.Scroll, true));
+        Mode("Scroll", null, Of("长截图", "Scroll"), () => _session.Execute(Command.Scroll, true), symbol: _k.ScrollGlyph(18));
         Mode("Countdown", Glyph.Clock, Of("延时 3 秒", "3 s timer"), () => _session.Capture(_session.Settings.Capture, true, delay: 3));
         Mode("Repeat", Glyph.Refresh, Of("重截上次区域", "Repeat area"), () => _session.Execute(Command.Repeat, true), _session.CanRepeat);
         Mode("Annotate", Glyph.PhotoEdit, Of("编辑剪贴板", "Edit clipboard"), _session.EditClipboard);

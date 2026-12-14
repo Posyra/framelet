@@ -83,13 +83,14 @@ internal sealed partial class Kit(bool isDark, PaletteChoice palette, MotionChoi
         };
     }
 
-    public Button Button(Glyph? icon, string? label, string tip, Action onClick, Tone tone = Tone.Plain, double height = 34, double iconSize = 17)
+    public Button Button(Glyph? icon, string? label, string tip, Action onClick, Tone tone = Tone.Plain, double height = 34, double iconSize = 17, Control? symbol = null)
     {
         var color = Foreground(tone);
         var body = Row(6);
         body.VerticalAlignment = VerticalAlignment.Center;
         body.HorizontalAlignment = HorizontalAlignment.Center;
-        if (icon is { } glyph) body.Children.Add(Icon(glyph, iconSize, color));
+        if (symbol is not null) body.Children.Add(symbol);
+        else if (icon is { } glyph) body.Children.Add(Icon(glyph, iconSize, color));
         if (!string.IsNullOrEmpty(label)) body.Children.Add(Text(label, 12.5, color, FontWeight.SemiBold));
         var button = Surface(body, tip, onClick, tone);
         button.Height = height;
@@ -116,7 +117,8 @@ internal sealed partial class Kit(bool isDark, PaletteChoice palette, MotionChoi
                 [!ContentPresenter.BorderThicknessProperty] = owner[!TemplatedControl.BorderThicknessProperty],
                 [!ContentPresenter.CornerRadiusProperty] = owner[!TemplatedControl.CornerRadiusProperty],
                 [!ContentPresenter.PaddingProperty] = owner[!TemplatedControl.PaddingProperty],
-                HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center
+                [!ContentPresenter.HorizontalContentAlignmentProperty] = owner[!ContentControl.HorizontalContentAlignmentProperty],
+                [!ContentPresenter.VerticalContentAlignmentProperty] = owner[!ContentControl.VerticalContentAlignmentProperty]
             })
         };
         AutomationProperties.SetName(b, name);

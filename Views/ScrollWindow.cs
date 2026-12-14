@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Automation;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -36,17 +37,25 @@ internal sealed class ScrollWindow : Window
     private readonly PixelRect _work;
     private readonly double _density;
     private readonly int _limit, _interval;
-    private readonly bool _overlaps, _manual;
+    private readonly bool _manual, _adaptive;
+    private bool _showPreview;
+    private readonly PixelRect? _selection;
+    private ScrollDock _dock;
+    private readonly Grid _compact;
+    private readonly Button _previewButton, _toggle;
+    private readonly ScrollPreview _preview;
+    private readonly StackPanel _actions;
+    private readonly Border _progress;
+    private readonly TextBlock _counter;
     private bool _started;
     private bool _isPaused, _isFinishing, _isClosed, _busy, _step, _isLimited;
     private bool? _lastPause;
     private int? _adjustment;
-    private int _misses;
+    private int _misses, _quickSamples;
+    private Action? _afterSample;
     private SKBitmap? _pending;
     private ScrollReview? _review;
-    private PixelPoint _rest;
     private Task _worker = Task.CompletedTask;
-    private const int BarHeight = 82;
 
     public ScrollWindow(SKBitmap first, Region? region, FrameletSettings settings, IWindowHelper helper,
         Func<CancellationToken, Task<SKBitmap>> grab, double scaling, CancellationToken token,
@@ -54,7 +63,9 @@ internal sealed class ScrollWindow : Window
     {
         _sampling = CancellationTokenSource.CreateLinkedTokenSource(token);
         _limit = settings.MaxScrollFrames;
-        _join = new ScrollJoiner(first, _limit);
+        _join = new ScrollJoiner(first, _limit, settings.FillScrollSides);
+        _adaptive = settings.AdaptiveScroll;
+        _showPreview = settings.ShowScrollPreview;
         _grab = grab;
         _choose = choose;
         _manual = !region.HasValue;
@@ -72,48 +83,51 @@ internal sealed class ScrollWindow : Window
         ShowActivated = false;
         Topmost = true;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        var selection = region?.ScreenSelection ?? default;
+        _selection = region?.ScreenSelection;
         var placement = FloatingPlacement.Choose(Screens, FloatingPosition.Display, null, region?.ScreenSelection);
         _work = placement.Work;
         _density = region.HasValue ? scaling : placement.Density;
-        Width = Math.Min(568, Math.Max(318, _work.Width / _density - 12));
-        Height = BarHeight;
-        var w = (int)Math.Ceiling(Width * _density);
-        var h = (int)Math.Ceiling(Height * _density);
-        var x = Math.Clamp(selection.Center.X - w / 2, _work.X, Math.Max(_work.X, _work.Right - w));
-        var y = selection.Bottom + h + 15 <= _work.Bottom ? selection.Bottom + 12 : selection.Y - h - 12;
-        if (y < _work.Y)
-        {
-            y = _work.Y + 6;
-            if (selection.Right + w + 12 < _work.Right) x = selection.Right + 10;
-            else if (selection.X - w - 12 > _work.X) x = selection.X - w - 10;
-        }
-        Position = _manual ? placement.Locate(Width, Height) : new(x, y);
-        _overlaps = _manual || new PixelRect(x - 8, y - 8, w + 16, h + 16).Intersects(selection);
+        _dock = ScrollDock.Choose(_work, _selection, _density, _showPreview);
+        Position = _dock.Position;
+        Width = _dock.Width;
+        Height = _dock.Height;
         _summary = _k.Text("", 13, _k.Ink, FontWeight.SemiBold).Named("ScrollSummary");
-        _guide = _k.Text("", 11.5, _k.Muted, wrap: true).Named("ScrollGuide");
-        _guide.MaxHeight = 33;
-        _pause = _k.Button(Glyph.PlayerPause, null, Of("暂停或继续", "Pause or resume"), TogglePause, Tone.Soft, 30).Named("PauseScroll");
+        _guide = _k.Text("", 11, _k.Muted).Named("ScrollGuide");
+        _pause = _k.Button(Glyph.PlayerPause, null, Of("暂停或继续", "Pause or resume"), TogglePause, Tone.Soft, 27, 15).Named("PauseScroll");
         _pause.IsVisible = !_manual;
-        _add = _k.Button(Glyph.CameraPlus, null, Of("手动采集下一帧", "Capture the next frame"), () => _step = true, Tone.Accent, 30).Named("ScrollNext");
+        _add = _k.Button(Glyph.CameraPlus, null, Of("手动采集下一帧", "Capture the next frame"), () => _step = true, Tone.Accent, 27, 15).Named("ScrollNext");
         _select = _k.Button(Glyph.Crop, null, Of("使用系统选区接一帧", "Pick the next frame manually"),
-            () => { _pickOnce = true; _step = true; }, Tone.Soft, 30).Named("PickScroll");
+            () => { _pickOnce = true; _step = true; }, Tone.Soft, 27, 15).Named("PickScroll");
         _select.IsVisible = false;
         _add.IsVisible = _manual;
-        _undo = _k.Button(Glyph.ArrowBackUp, null, Of("撤回上次拼接", "Undo last join"), Undo, height: 30).Named("UndoScroll");
-        _align = _k.Button(Glyph.AdjustmentsHorizontal, null, Of("手动调整接缝", "Align manually"), Review, height: 30).Named("ReviewScroll");
-        _finish = _k.Button(Glyph.Check, Width < 430 ? null : Of("完成", "Finish"), Of("编辑长截图  F1", "Edit stitched image  F1"),
-            () => Stop(true), Tone.Solid, 32).Named("FinishScroll");
-        var cancel = _k.Button(Glyph.X, null, Of("取消", "Discard"), () => Stop(false), height: 30).Named("CancelScroll");
-        _dot = new Border { Background = _k.Solid, Width = 8, Height = 8, CornerRadius = new CornerRadius(5) }.Center().Named("ScrollIndicator");
-        var label = Col(4, Columns("Auto,*", 6, _dot, _summary), _guide).CenterLeft();
-        var art = new Border { Child = _k.Icon(Glyph.ArrowsUpDown, 20, _k.Accent), Width = 36, Height = 40,
-            Background = _k.Tint, CornerRadius = new CornerRadius(12), VerticalAlignment = VerticalAlignment.Center, IsVisible = Width >= 518 };
-        var buttons = Row(3, _undo, _align, _pause, _add, _select, _finish, cancel);
-        _panel = Col(10, Columns("Auto,*,Auto", 7, art, label, buttons));
+        _undo = _k.Button(Glyph.ArrowBackUp, null, Of("撤回上次拼接", "Undo last join"), Undo, height: 27, iconSize: 15).Named("UndoScroll");
+        _align = _k.Button(Glyph.AdjustmentsHorizontal, null, Of("手动调整接缝", "Align manually"), Review, height: 27, iconSize: 15).Named("ReviewScroll");
+        _finish = _k.Button(Glyph.Check, null, Of("编辑长截图  F1", "Edit stitched image  F1"),
+            () => Stop(true), Tone.Solid, 28, 17).Named("FinishScroll");
+        _finish.Width = 34;
+        var cancel = _k.Button(Glyph.X, null, Of("取消", "Discard"), () => Stop(false), height: 27, iconSize: 15).Named("CancelScroll");
+        _dot = new Border { Background = _k.Solid, Width = 7, Height = 7, CornerRadius = new CornerRadius(5) }.Center().Named("ScrollIndicator");
+        _preview = new ScrollPreview(_k) { Margin = new Thickness(5), IsHitTestVisible = false }.Named("ScrollPreview");
+        var expand = Of("展开或收起实时预览", "Expand or collapse live preview");
+        _previewButton = _k.Surface(_preview, expand, TogglePreview, Tone.Soft).Named("ToggleScrollPreview");
+        _previewButton.CornerRadius = new CornerRadius(10);
+        _previewButton.ClipToBounds = true;
+        _previewButton.VerticalContentAlignment = VerticalAlignment.Stretch;
+        _previewButton.VerticalAlignment = VerticalAlignment.Stretch;
+        _toggle = _k.Button(null, null, expand, TogglePreview, Tone.Accent, 32, symbol: _k.ScrollGlyph(21)).Named("ScrollGlyph");
+        _counter = _k.Text("", 10.5, _k.Accent, FontWeight.SemiBold).Named("ScrollCount");
+        var heading = Columns("Auto,*,Auto", 7, _toggle, Col(2, _summary, Columns("Auto,*", 6, _dot, _guide)).CenterLeft(), _counter);
+        _actions = Row(4, _undo, _align, _pause, _add, _select, _k.Divider(true), cancel, _finish);
+        _actions.HorizontalAlignment = HorizontalAlignment.Center;
+        _actions.VerticalAlignment = VerticalAlignment.Center;
+        _compact = new Grid { Children = { heading, _actions, _previewButton }, ColumnSpacing = 6, RowSpacing = 6 };
+        _progress = new Border { Background = _k.Solid, Height = 2, HorizontalAlignment = HorizontalAlignment.Left,
+            CornerRadius = new CornerRadius(2), VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
+        _panel = Col(7, _compact);
         _panel.VerticalAlignment = VerticalAlignment.Top;
-        _panel.Children[0].Height = 55;
-        _bar = _k.Card(_panel, 17, 11, _k.Glass).Named("ScrollStatus");
+        _bar = _k.Card(new Panel { Children = { _panel, _progress } }, 15, 8, _k.Glass).Named("ScrollStatus");
+        LayoutDock(_dock);
+        if (_showPreview) RefreshPreview();
         _bar.ClipToBounds = true;
         Content = _bar;
         KeyDown += (_, args) =>
@@ -123,7 +137,7 @@ internal sealed class ScrollWindow : Window
             else Stop(false);
             args.Handled = true;
         };
-        State(_manual ? NextFrame() : Of("在选区内向上或向下滚动", "Scroll up or down in the selection"));
+        State(_manual ? NextFrame() : Of("在选区内滚动", "Scroll in the selection"));
         Opened += (_, _) =>
         {
             if (_started) return;
@@ -139,6 +153,48 @@ internal sealed class ScrollWindow : Window
         };
     }
 
+    private void LayoutDock(ScrollDock size)
+    {
+        var expanded = size.Expanded;
+        var tiny = _showPreview && !expanded;
+        _compact.ColumnDefinitions = new ColumnDefinitions(expanded ? "*" : tiny ? "52,*,Auto" : "*,Auto");
+        _compact.RowDefinitions = new RowDefinitions(expanded ? "38,*,30" : "*");
+        _compact.Height = expanded ? size.Height - 18 : 42;
+        Grid.SetColumn(_compact.Children[0], tiny ? 1 : 0);
+        Grid.SetColumn(_actions, expanded ? 0 : tiny ? 2 : 1);
+        Grid.SetRow(_actions, expanded ? 2 : 0);
+        Grid.SetRow(_previewButton, expanded ? 1 : 0);
+        _previewButton.IsVisible = _showPreview;
+        _toggle.IsVisible = !tiny;
+        _counter.IsVisible = expanded;
+        _actions.Spacing = expanded ? 4 : 2;
+        _progress.IsVisible = expanded;
+        _progress.Width = Math.Max(0, size.Width - 18) * _join.Count / _limit;
+    }
+
+    private void TogglePreview()
+    {
+        if (_review is not null || _sampling.IsCancellationRequested) return;
+        if (_busy) { _afterSample = TogglePreview; return; }
+        _trajectory.Complete();
+        var next = ScrollDock.Choose(_work, _selection, _density, !_dock.Expanded, forced: true);
+        if (!_showPreview) { _showPreview = true; RefreshPreview(); }
+        _dock = next;
+        LayoutDock(_dock);
+        _trajectory.To(next.Width, next.Height, next.Position, 202);
+        _k.Motion.Enter(_previewButton, y: 3, scale: .982, duration: 190);
+    }
+
+    private void RefreshPreview()
+    {
+        if (!_showPreview) return;
+        using var thumb = _join.Thumbnail(476, 512);
+        _preview.Update(thumb, _join.Count, _join.LastShift, _join.Height);
+        AutomationProperties.SetName(_previewButton, Of($"长截图预览，已接入 {_join.Count} 帧，点击切换大小",
+            $"Live preview, {_join.Count} frames. Click to resize"));
+        _progress.Width = Math.Max(0, _dock.Width - 18) * _join.Count / _limit;
+    }
+
     public void Stop(bool keep)
     {
         if (_isClosed || _sampling.IsCancellationRequested) return;
@@ -152,24 +208,29 @@ internal sealed class ScrollWindow : Window
         _sampling.Cancel();
     }
 
-    private static string NextFrame() => Of("滚动后点相机，选取相同大小的下一帧", "Scroll, then capture the same area with the camera");
+    private static string NextFrame() => Of("滚动后点相机续接", "Scroll, then capture");
 
     private void TogglePause()
     {
         if (_manual || _review is not null || _isLimited) return;
         _isPaused = !_isPaused;
         _step = _pickOnce = false;
-        State(_isPaused ? Of("已暂停 · 可单次采集或继续", "Paused · Step or resume") : Of("继续沿相同方向滚动", "Keep scrolling in the same direction"));
+        State(_isPaused ? Of("暂停 · 可单次采集", "Paused · Step or resume") : Of("继续同向滚动", "Keep scrolling"));
     }
 
     private void State(string text)
     {
-        var summary = Of($"长截图   {_join.Count}/{_limit}   ·   {_join.Width} × {_join.Height}", $"Scroll   {_join.Count}/{_limit}   ·   {_join.Width} × {_join.Height}");
+        var summary = $"{_join.Width} × {_join.Height}";
+        _counter.Text = $"{_join.Count} / {_limit}";
         if (_summary.Text != summary && IsVisible) _k.Motion.Enter(_summary, y: 2, duration: 123);
         _summary.Text = summary;
         _dot.Background = _isPaused ? _k.Peach.Solid : _k.Solid;
-        if (_guide.Text != text && IsVisible) _k.Motion.Enter(_guide, y: 2, duration: 135);
-        _guide.Text = text;
+        if (_guide.Text != text)
+        {
+            if (IsVisible) _k.Motion.Enter(_guide, y: 2, duration: 135);
+            _guide.Text = text;
+            HintTip.Set(_guide, text);
+        }
         if (_lastPause != _isPaused)
         {
             _pause.Content = _k.Icon(_isPaused ? Glyph.PlayerPlay : Glyph.PlayerPause, 16);
@@ -188,8 +249,13 @@ internal sealed class ScrollWindow : Window
         _k.Motion.Present(_add, step, y: 2, scale: .97, duration: 120);
         _k.Motion.Present(_select, step && !_manual && _choose is not null, y: 2, scale: .97, duration: 126);
         _add.IsEnabled = _select.IsEnabled = idle && step;
-        _undo.IsEnabled = idle && _join.CanUndo;
-        _align.IsEnabled = idle && (_pending is not null || _join.CanUndo);
+        // An automatic sample may take multiple display frames. Leave these controls
+        // stable and queue a click until the worker returns ownership of the joiner.
+        if (idle || _review is not null || _adjustment is not null)
+        {
+            _undo.IsEnabled = idle && _join.CanUndo;
+            _align.IsEnabled = idle && (_pending is not null || _join.CanUndo);
+        }
         if (idle) HintTip.Set(_align, _pending is not null ? Of("手动对齐本帧", "Align this frame") :
             Of("查看并调整上一道接缝", "Review the last seam"));
         _finish.IsEnabled = _review is null && _adjustment is null && !_applying;
@@ -197,22 +263,24 @@ internal sealed class ScrollWindow : Window
 
     private void Undo()
     {
-        if (_busy || _review is not null || !_join.Undo()) return;
+        if (_busy) { _afterSample = Undo; return; }
+        if (_review is not null || !_join.Undo()) return;
         _isPaused = true;
         _isLimited = false;
         _pending?.Dispose();
         _pending = null;
+        RefreshPreview();
         State(Of("已撤回 · 返回上一位置后继续", "Undone · Return to the last position, then resume"));
     }
 
     private void Review()
     {
-        if (_busy || _review is not null || _adjustment is not null || _pending is null && !_join.CanUndo) return;
+        if (_busy) { _afterSample = Review; return; }
+        if (_review is not null || _adjustment is not null || _pending is null && !_join.CanUndo) return;
         _isPaused = true;
         _step = _pickOnce = false;
         _correcting = _pending is null;
         _trajectory.Complete();
-        _rest = Position;
         _k.Motion.ClearOutgoing(_panel);
         _review = new ScrollReview(_k, _join, _pending, delta =>
         {
@@ -220,9 +288,9 @@ internal sealed class ScrollWindow : Window
             EndReview();
         }, SkipReview);
         _panel.Children.Add(_review);
-        var height = Math.Max(BarHeight, Math.Min(322, _work.Height / _density - 10));
-        var origin = new PixelPoint(Position.X, Math.Max(_work.Y, Math.Min(Position.Y, _work.Bottom - (int)Math.Ceiling(height * _density) - 4)));
-        _trajectory.To(Width, height, origin, 203);
+        var large = ScrollDock.Choose(_work, _selection, _density, false, review: true);
+        LayoutDock(large);
+        _trajectory.To(large.Width, large.Height, large.Position, 203);
         State(_correcting ? Of("微调上一处拼接 · 两侧绿线应对齐", "Last seam · Check the mint markers") :
             Of("绿色标记指示接缝，两边应连续", "Align both sides of the mint seam markers"));
         _k.Motion.Enter(_review, y: 5, duration: 165);
@@ -241,17 +309,19 @@ internal sealed class ScrollWindow : Window
         if (_review is null) return;
         _k.Motion.Retire(_panel, _review, _review.Dispose);
         _review = null;
-        _trajectory.To(Width, BarHeight, _rest, 176);
+        LayoutDock(_dock);
+        _trajectory.To(_dock.Width, _dock.Height, _dock.Position, 176);
         State(_manual ? NextFrame() : Of("已暂停 · 点击继续", "Paused · Click to resume"));
     }
 
     private async Task<SKBitmap?> ReadAsync(CancellationToken token)
     {
         var pick = _manual || _pickOnce;
+        var conceal = pick || _dock.Overlaps || _selection is { } target && new PixelRect(Position, PixelSize.FromSize(ClientSize, _density)).Intersects(target);
         _pickOnce = false;
         try
         {
-            if (_overlaps || pick)
+            if (conceal)
             {
                 if (pick) Hide(); else Opacity = 0;
                 await Task.Delay(65, token);
@@ -261,7 +331,7 @@ internal sealed class ScrollWindow : Window
         }
         finally
         {
-            if (!_isClosed && (_overlaps || pick) && !token.IsCancellationRequested)
+            if (!_isClosed && conceal && !token.IsCancellationRequested)
             {
                 if (pick) { Show(); _k.Motion.Enter(_bar, y: 3, scale: .99, duration: 142); }
                 else Opacity = 1;
@@ -314,20 +384,23 @@ internal sealed class ScrollWindow : Window
                     switch (result)
                     {
                         case JoinState.Added:
+                            RefreshPreview();
                             lastProgress = Environment.TickCount64;
                             _misses = 0;
+                            if (_adaptive && next is not null && Math.Abs(_join.LastShift) * 5 >= next.Height)
+                                _quickSamples = 4;
                             _isLimited = _join.Count >= _limit;
                             if (_isLimited) _isPaused = true;
                             var delta = $"{(_join.Direction > 0 ? "↓" : "↑")} {Math.Abs(_join.LastShift)} px";
                             State(revise ? Of($"接缝已更新 {delta}", $"Seam updated {delta}") : _isLimited ? Of("已达帧数上限，可撤回或完成", "Frame limit reached · Undo or finish") :
                                 _manual ? NextFrame() : _isPaused ? Of($"已接上 {delta} · 暂停中", $"Joined {delta} · Paused") :
-                                Of($"已接上 {delta} · 可继续滚动", $"Joined {delta} · Keep scrolling"));
+                                Of($"已接上 {delta}", $"Joined {delta}"));
                             break;
                         case JoinState.Unchanged when single:
                             goto case JoinState.Uncertain;
                         case JoinState.Unchanged:
                             _misses = 0;
-                            State(_manual ? NextFrame() : Of("画面未变 · 继续滚动或完成", "No change · Scroll or finish"));
+                            State(_manual ? NextFrame() : Of("继续滚动或完成", "Scroll or finish"));
                             break;
                         case JoinState.Reversed:
                             State(Of("正在回滚 · 已保留原进度", "Scrolling back · Progress retained"));
@@ -335,9 +408,10 @@ internal sealed class ScrollWindow : Window
                         case JoinState.Uncertain:
                             _pending = next!.Copy();
                             _pending.SetImmutable();
-                            if (++_misses >= 3 || _manual) _isPaused = true;
+                            _misses++;
+                            if (_manual || !_adaptive && _misses >= 3) _isPaused = true;
                             State(_isPaused ? Of("未对齐 · 点调节按钮手动拼接，或回滚后继续", "Paused · Adjust seam or scroll back and resume") :
-                                Of("重叠不足 · 稍微回滚，或手动调整", "Scroll back a little or adjust the seam"));
+                                Of("请稍回滚或手动对齐", "Scroll back or align"));
                             break;
                         case JoinState.Resized:
                             _isPaused = true;
@@ -361,8 +435,22 @@ internal sealed class ScrollWindow : Window
                 {
                     _busy = _applying = false;
                     if (_finishAfterAdjustment) Stop(true);
+                    var action = _afterSample;
+                    _afterSample = null;
+                    if (!_isClosed && !token.IsCancellationRequested) action?.Invoke();
                     EnableActions();
-                    due = now + (_misses > 0 ? Math.Min(_interval, 230) : _interval);
+                    // Catch momentum scrolling early; slow down again on an idle page.
+                    // If the user overshoots, keep the last trusted reference and try
+                    // to reconnect when overlap returns. Never start a second reader.
+                    var delay = !_adaptive ? _interval : _misses switch
+                    {
+                        > 7 => Math.Clamp(_interval, 260, 520),
+                        > 0 => Math.Min(_interval, 155),
+                        _ when _quickSamples > 0 => Math.Clamp(_interval / 3, 95, 165),
+                        _ => _interval
+                    };
+                    if (_quickSamples > 0) _quickSamples--;
+                    due = Math.Max(now + delay, Environment.TickCount64 + 16);
                 }
             }
         }
@@ -379,6 +467,7 @@ internal sealed class ScrollWindow : Window
         finally
         {
             _review?.Dispose();
+            _preview.Dispose();
             _pending?.Dispose();
             _join.Dispose();
             _sampling.Dispose();

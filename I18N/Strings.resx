@@ -71,6 +71,12 @@
   <data name="Framelet_HasLens" xml:space="preserve"><value>Show pixel magnifier and color</value></data>
   <data name="Framelet_HasCrosshair" xml:space="preserve"><value>Show alignment guides</value></data>
   <data name="Framelet_ColorFormat" xml:space="preserve"><value>Copy sampled colors as</value></data>
+  <data name="Framelet_FillScrollSides" xml:space="preserve"><value>Extend stationary side panels</value></data>
+  <data name="Framelet_FillScrollSides_Help" xml:space="preserve"><value>Keep side controls once and extend a quiet background. Turn off to stitch entire rows.</value></data>
+  <data name="Framelet_ShowScrollPreview" xml:space="preserve"><value>Show a live scrolling preview</value></data>
+  <data name="Framelet_ShowScrollPreview_Help" xml:space="preserve"><value>See the stitched image beside the selection, or inside the compact bar when space is tight. Click to toggle.</value></data>
+  <data name="Framelet_AdaptiveScroll" xml:space="preserve"><value>Adaptive scroll sampling</value></data>
+  <data name="Framelet_AdaptiveScroll_Help" xml:space="preserve"><value>Speed up sampling on large steps and keep watching for overlap if you scroll back.</value></data>
   <data name="Framelet_ScrollInterval" xml:space="preserve"><value>Scroll sampling interval (ms)</value></data>
   <data name="Framelet_MaxScrollFrames" xml:space="preserve"><value>Maximum scroll frames</value></data>
   <data name="Framelet_Group_Ink" xml:space="preserve"><value>Editor and annotation</value></data>

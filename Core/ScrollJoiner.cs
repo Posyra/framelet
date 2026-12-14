@@ -145,24 +145,38 @@ internal sealed class ScrollJoiner : IDisposable
         return true;
     }
 
-    public SKBitmap Finish()
+    public SKBitmap Finish() => Draw(Width, Height);
+
+    // Paint each retained strip straight into a bounded surface. Never allocate a full
+    // long screenshot on every tick, even when the user is close to the pixel budget.
+    public SKBitmap Thumbnail(int maxWidth, int maxHeight)
     {
-        var result = Pixels.New(Width, Height);
+        if (maxWidth < 1 || maxHeight < 1) throw new ArgumentOutOfRangeException(nameof(maxWidth));
+        var scale = Math.Min(1, Math.Min(maxWidth / (double)Width, maxHeight / (double)Height));
+        return Draw(Math.Max(1, (int)Math.Round(Width * scale)), Math.Max(1, (int)Math.Round(Height * scale)));
+    }
+
+    private SKBitmap Draw(int width, int height)
+    {
+        var result = Pixels.New(width, height);
         try
         {
             using (var canvas = new SKCanvas(result))
             {
+                canvas.Clear(SKColors.Transparent);
+                var sampling = width == Width && height == Height ? Pixels.Sharp : Pixels.Smooth;
+                canvas.Scale(width / (float)Width, height / (float)Height);
                 var y = Direction < 0 ? Height : 0;
                 foreach (var strip in _strips)
                 {
                     if (Direction < 0) y -= strip.Height;
-                    canvas.DrawBitmap(strip, 0, y, Pixels.Sharp);
+                    canvas.DrawBitmap(strip, 0, y, sampling);
                     if (Direction >= 0) y += strip.Height;
                 }
                 var tail = _previous.Height - _cut;
                 var origin = Direction < 0 ? 0 : _cut;
                 canvas.DrawBitmap(_previous, SKRect.Create(0, origin, Width, tail),
-                    SKRect.Create(0, Direction < 0 ? 0 : y, Width, tail), Pixels.Sharp);
+                    SKRect.Create(0, Direction < 0 ? 0 : y, Width, tail), sampling);
                 _sides.Paint(canvas, _original, Height - _original.Height);
             }
             result.SetImmutable();

@@ -12,10 +12,10 @@ namespace Posyra.Framelet.Proof;
 
 internal static class AppearanceChecks
 {
-    public static async Task UntilAsync(IModTestContext host, Func<bool> ready)
+    public static async Task UntilAsync(IModTestContext host, Func<bool> ready, int timeoutMs = 3000)
     {
         var clock = Stopwatch.StartNew();
-        while (!ready() && clock.Elapsed < TimeSpan.FromSeconds(3))
+        while (!ready() && clock.Elapsed < TimeSpan.FromMilliseconds(timeoutMs))
         {
             await host.DrainUIAsync();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();

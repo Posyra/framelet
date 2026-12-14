@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
 using Everywhere.I18N;
 using Everywhere.Interop;
 using Everywhere.Modding.Testing;
@@ -25,6 +27,13 @@ internal static class ScrollChecks
         var clipped = Region.ToSource(desktop, image, new PixelRect(-10, -140, 100, 70));
         check(clipped == new Box(3820, 0, 20, 120), "window hints are clipped to the active display");
         var settings = new FrameletSettings { ScrollInterval = 300, MaxScrollFrames = 6 };
+        var work = new PixelRect(-2560, -512, 2560, 1440);
+        var safe = ScrollDock.Choose(work, new(-2290, -405, 1730, 1025), 1.5, true);
+        var compact = ScrollDock.Choose(work, work, 1.5, true);
+        check(safe.Expanded && !safe.Overlaps && safe.Position.X > -560 && safe.Width <= 250,
+            "the preview fits beside a middle viewport on a negative-origin 150% display");
+        check(!compact.Expanded && compact.Overlaps && compact.Height == 60 && compact.Width < 420,
+            "a full-display selection uses the compact toolbar and flags it for exclusion");
         var canceled = false;
         var countdown = new Feedback(settings, host.Services.GetRequiredService<IWindowHelper>(), "3", false, () => canceled = true);
         countdown.Show();
@@ -62,6 +71,27 @@ internal static class ScrollChecks
                 "the scrolling window samples, aligns, stops and returns a complete image for editing");
         }
         finally { if (controls.IsVisible) controls.Close(); }
+        var full = new Region(new(0, 0, 8192, 8192), new(0, 0, 320, 235), new(0, 0, 320, 235));
+        var hidden = false;
+        ScrollWindow? overlay = null;
+        var sampled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        overlay = new ScrollWindow(PixelChecks.Pattern(320, 235), full, new FrameletSettings { ScrollInterval = 160 },
+            host.Services.GetRequiredService<IWindowHelper>(), _ =>
+            {
+                hidden = overlay is { Opacity: 0 };
+                sampled.TrySetResult();
+                return Task.FromResult(PixelChecks.Pattern(320, 235, 25));
+            }, 1, default);
+        overlay.Show();
+        try
+        {
+            await sampled.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await AppearanceChecks.UntilAsync(host, () => Find<ScrollPreview>(overlay, "ScrollPreview").Pages == 2);
+            check(hidden && overlay.Height == 60 && overlay.Opacity == 1,
+                "the full-screen capture callback runs with the entire toolbar and thumbnail hidden, then restores both");
+        }
+        finally { overlay.Stop(false); await overlay.Completion.WaitAsync(TimeSpan.FromSeconds(3)); }
+        await AnimatedAsync(host, output, check);
         await ManualAsync(host, settings, check);
         await RecoverAsync(host, output, check);
         using var cancel = new CancellationTokenSource();
@@ -70,6 +100,75 @@ internal static class ScrollChecks
         second.Show();
         cancel.Cancel();
         check(await second.Completion.WaitAsync(TimeSpan.FromSeconds(3)) is null && !second.IsVisible, "cancellation releases a scroll session without exporting pixels");
+    }
+
+    private static async Task AnimatedAsync(IModTestContext host, string output, Action<bool, string> check)
+    {
+        var locale = LocaleManager.CurrentLocale;
+        using var coast = Pixels.Decode(await File.ReadAllBytesAsync("tests/fixtures/coast.png"));
+        using var image = SKImage.FromBitmap(coast);
+        const int width = 456, height = 311;
+        var region = new Region(new(0, 0, 1280, 720), new(0, 0, 1280, 720), new(218, 120, width, height));
+        SKBitmap Slice(int y) => Renderer.Flatten(image, new(new(498, y, width, height), []));
+        try
+        {
+            foreach (var chinese in new[] { true, false })
+            {
+                LocaleManager.CurrentLocale = chinese ? LocaleName.ZhHans : LocaleName.En;
+                var suffix = chinese ? ".zh-Hans" : "";
+                var settings = new FrameletSettings { Theme = chinese ? ThemeChoice.Light : ThemeChoice.Dark, ScrollInterval = 160,
+                    Motion = MotionChoice.Full, MaxScrollFrames = 20 };
+                var frames = 0;
+                var window = new ScrollWindow(Slice(0), region, settings, host.Services.GetRequiredService<IWindowHelper>(), _ =>
+                {
+                    frames++;
+                    return Task.FromResult(frames <= 4 ? PixelChecks.Pattern(width, height, 910) :
+                        Slice(frames switch { 5 => 127, 6 => 267, 7 => 422, 8 => 525, _ => 630 }));
+                }, 1, default);
+                window.Show();
+                try
+                {
+                    await SettleAsync(host, window);
+                    var preview = Find<ScrollPreview>(window, "ScrollPreview");
+                    await AppearanceChecks.UntilAsync(host, () => preview.Pages == 6, 6500);
+                    await Task.Delay(280);
+                    await SettleAsync(host, window);
+                    var chrome = Find<Border>(window, "ScrollStatus");
+                    check(frames >= 9 && preview.Pages == 6 && preview.PixelSize.Height == 512 && preview.PixelSize.Width < 260,
+                        "four non-overlapping frames recover automatically and five accepted steps update a bounded thumbnail");
+                    using (var raster = new RenderTargetBitmap(PixelSize.FromSize(preview.Bounds.Size, 1), new(96, 96)))
+                    {
+                        raster.Render(preview);
+                        using var pixels = Pixels.FromAvalonia(raster);
+                        check(Enumerable.Range(0, pixels.Width).Select(x => pixels.GetPixel(x, pixels.Height / 2)).Distinct().Count() > 35,
+                            "the live preview actually renders the stitched illustration, not an empty panel");
+                    }
+                    Renders.Save(chrome, output, "scroll" + suffix, 2);
+                    Click(window, Find<Button>(window, "PauseScroll"));
+                    await Task.Delay(220);
+                    Click(window, Find<Button>(window, "ToggleScrollPreview"));
+                    await AppearanceChecks.UntilAsync(host, () => window.Height == 60);
+                    await SettleAsync(host, window);
+                    check(preview.IsEffectivelyVisible && preview.Bounds.Width > 31 && preview.Bounds.Height > 24 &&
+                        chrome.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).All(b =>
+                            b.TranslatePoint(default, chrome) is { } p && p.X >= 0 && p.X + b.Bounds.Width <= chrome.Bounds.Width + 1),
+                        "the compact bar keeps every control and a real thumbnail within its edges");
+                    Renders.Save(chrome, output, "scroll-small" + suffix, 2);
+                    Click(window, Find<Button>(window, "ToggleScrollPreview"));
+                    await AppearanceChecks.UntilAsync(host, () => window.Height == 248);
+                    await SettleAsync(host, window);
+                    check(preview.Pages == 6 && preview.Bounds.Height > 110 && Find<Button>(window, "ScrollGlyph").IsEffectivelyVisible,
+                        "expanding the thumbnail preserves all progress without reading another frame");
+                    window.Stop(true);
+                    using var result = await window.Completion.WaitAsync(TimeSpan.FromSeconds(3));
+                    using var expected = Renderer.Flatten(image, new(new(498, 0, width, coast.Height), []));
+                    check(result is not null && result.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()) && preview.PixelSize == default,
+                        "a live preview leaves no overlay pixels in the full result and releases its bitmap after finish");
+                }
+                finally { if (!window.Completion.IsCompleted) window.Stop(false); }
+            }
+        }
+        finally { LocaleManager.CurrentLocale = locale; }
     }
 
     private static async Task RecoverAsync(IModTestContext host, string output, Action<bool, string> check)
@@ -107,6 +206,9 @@ internal static class ScrollChecks
                     await AppearanceChecks.UntilAsync(host, () => window.IsVisible && align.IsEnabled);
                     check(picked == 1 && summary.Text?.Contains(coast.Height.ToString()) == true,
                         "an explicit manual frame recovers the automatic session and aligns a detailed illustration");
+                    await Task.Delay(260);
+                    await SettleAsync(host, window);
+                    Renders.Save(Find<Border>(window, "ScrollStatus"), output, "live-recovered" + suffix, 2);
                     var rest = window.Position;
                     var size = window.Height;
                     var intermediate = false;
@@ -167,6 +269,10 @@ internal static class ScrollChecks
             await SettleAsync(host, manual);
             await Task.Delay(400);
             check(attempts == 0 && !Find<Button>(manual, "PauseScroll").IsVisible, "manual-only desktops do not invoke the system picker on a timer");
+            var rest = manual.ClientSize;
+            var live = Find<ScrollPreview>(manual, "ScrollPreview");
+            check(live.Pages == 1 && live.Bounds.Width > 180 && live.Bounds.Height > 110 && live.PixelSize.Width == 310,
+                $"the first actual thumbnail has a nonempty layout ({live.Bounds.Size})");
             var capture = Find<Button>(manual, "ScrollNext");
             Click(manual, capture);
             await Wait(() => attempts == 1 && manual.IsVisible && capture.IsEnabled);
@@ -183,11 +289,14 @@ internal static class ScrollChecks
                 "ambiguous frames open a live manual seam preview without advancing the output");
             Click(manual, Find<Button>(manual, "AcceptSeam"));
             var undo = Find<Button>(manual, "UndoScroll");
-            await Wait(() => undo.IsEnabled);
+            await Wait(() => undo.IsEnabled && manual.ClientSize == rest);
+            await SettleAsync(host, manual);
+            check(live.Pages == 2 && live.PixelSize.Height == 353, "the preview reflects the confirmed manual offset");
             var summary = Find<TextBlock>(manual, "ScrollSummary");
             check(summary.Text?.Contains("353") == true, "manual seam commits exactly the requested number of pixels");
             Click(manual, undo);
-            check(summary.Text?.Contains("250") == true && !undo.IsEnabled, "undo restores the preceding complete viewport");
+            check(summary.Text?.Contains("250") == true && !undo.IsEnabled && Find<ScrollPreview>(manual, "ScrollPreview").Pages == 1,
+                "undo restores the preceding complete viewport and immediately refreshes its thumbnail");
             Click(manual, capture);
             await Wait(() => attempts == 3 && manual.IsVisible && undo.IsEnabled);
             Click(manual, Find<Button>(manual, "FinishScroll"));
