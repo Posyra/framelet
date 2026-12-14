@@ -128,6 +128,10 @@ internal sealed class OfflineDesktop : IAsyncDisposable, IVisualElementBackend
         {
             var fallback = await grabber.SelectAsync(CaptureMode.Freeze, false, timeout.Token);
             using var restored = fallback?.Pixels;
+            var manual = await grabber.SelectAsync(CaptureMode.Freeze, true, timeout.Token);
+            using var frameWithoutAnchor = manual?.Pixels;
+            check(manual is { Desktop: null } && frameWithoutAnchor is not null,
+                "scrolling falls back to user-selected frames when a stationary region is unavailable");
             check(picker.Last == ScreenSelectionMode.Free && fallback is { Desktop: null },
                 "a desktop without a screen anchor uses the host's interactive region picker");
         }

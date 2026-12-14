@@ -129,7 +129,7 @@ internal sealed partial class FrameletSession
         return _services.GetRequiredService<ChatWindow>().Screens.ScreenFromPoint(desktop.Center)?.Scaling ?? 1;
     }
 
-    private void Open(Grab frame, bool ask = false, bool scroll = false, bool fresh = false, bool fromMain = false)
+    private void Open(Grab frame, bool ask = false, bool scroll = false, bool fresh = false, bool fromMain = false, ScrollSeed? seed = null, int offset = 0)
     {
         if (_isStopping || _lifetime.IsCancellationRequested) { frame.Pixels.Dispose(); return; }
         if (_editors.Count >= 8) { frame.Pixels.Dispose(); throw new UserNotice(Of("请先关闭部分编辑窗口。", "Close an editor before opening another.")); }
@@ -139,6 +139,7 @@ internal sealed partial class FrameletSession
         {
             var scale = frame.Desktop is { } bounds ? Scaling(bounds) : 1;
             editor = new EditorWindow(frame.Pixels, Settings, Assistant, DeliverAsync, frame.Desktop, frame.WindowHint, ask, scroll, fresh, scale);
+            if (seed is not null) editor.RestoreScroll(seed, offset);
             _editors.Add(editor);
             editor.Closed += EditorClosed;
             editor.SwitchRequested += (mode, target) =>
@@ -266,11 +267,12 @@ internal sealed partial class FrameletSession
                 try { if (!await SaveAsAsync(editor, image, token)) return false; }
                 finally { if (region is not null && editor.IsVisible) _windows.SetWindowProperties(editor, layer: WindowLayer.Overlay); }
                 break;
-            case EditorAction.Scroll when region is { } crop:
-                if (crop.Selection.Width < 48 || crop.Selection.Height < 80)
-                    throw new UserNotice(Of("请至少框选 48 × 80 像素的滚动内容。", "Select at least 48 × 80 pixels of scrolling content."));
-                _last = crop;
-                Dispatcher.UIThread.Post(() => Run(ct => ScrollAsync(image, crop, ct)));
+            case EditorAction.Scroll when result.Scroll is { } seed:
+                if (IsCapturing) return false;
+                if (region is { } crop) _last = crop;
+                // Wait for all overlay and shade windows to retire, including any exit motion.
+                // Raw samples never enter the clipboard, recents, or an assistant.
+                editor.Closed += (_, _) => Dispatcher.UIThread.Post(() => Run(ct => ScrollAsync(image, region, seed, ct)));
                 return true;
             default: return false;
         }
@@ -280,25 +282,31 @@ internal sealed partial class FrameletSession
         return true;
     }
 
-    private async Task ScrollAsync(Clip first, Region region, CancellationToken token)
+    private async Task ScrollAsync(Clip first, Region? region, ScrollSeed seed, CancellationToken token)
     {
         if (IsCapturing) return;
         SKBitmap? assembled;
-        using (Conceal(true))
+        var offset = 0;
+        _isPicking = true;
+        try
         {
+            using var hidden = Conceal(true);
             var initial = await Task.Run(() => first.Open(22), token);
             if (token.IsCancellationRequested) { initial.Dispose(); return; }
             try
             {
-                _scroll = new ScrollWindow(initial, region, Settings, _windows, ct => _capture.AgainAsync(region, ct), Scaling(region.Desktop), token);
+                _scroll = new ScrollWindow(initial, region, Settings, _windows,
+                    ct => _capture.AgainAsync(region!.Value, ct), region is { } area ? Scaling(area.Desktop) : 1, token,
+                    async ct => (await _capture.SelectAsync(CaptureMode.Native, false, ct))?.Pixels);
                 _scroll.Show();
                 Notify();
                 assembled = await _scroll.Completion;
+                offset = _scroll.OriginalOffset;
             }
             catch { initial.Dispose(); throw; }
-            finally { _scroll = null; Notify(); }
         }
-        if (assembled is not null) Open(new(assembled), fresh: true);
+        finally { _scroll = null; _isPicking = false; Notify(); }
+        if (assembled is not null) Open(new(assembled), seed: seed, offset: offset);
     }
 
     private sealed class Restore(Action action) : IDisposable

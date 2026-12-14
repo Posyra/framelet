@@ -209,12 +209,12 @@ public sealed partial class FrameletSettings : ObservableObject
     public CopyColor ColorFormat { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : CopyColor.Hex); } = CopyColor.Hex;
 
     [DynamicLocaleKey(LocaleKey.Framelet_ScrollInterval)]
-    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Grab, Min = 300, Max = 2500)]
-    public int ScrollInterval { get; set => SetProperty(ref field, Math.Clamp(value, 300, 2500)); } = 700;
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Grab, Min = 160, Max = 2500)]
+    public int ScrollInterval { get; set => SetProperty(ref field, Math.Clamp(value, 160, 2500)); } = 360;
 
     [DynamicLocaleKey(LocaleKey.Framelet_MaxScrollFrames)]
-    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Grab, Min = 2, Max = 50)]
-    public int MaxScrollFrames { get; set => SetProperty(ref field, Math.Clamp(value, 2, 50)); } = 18;
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Grab, Min = 2, Max = 120)]
+    public int MaxScrollFrames { get; set => SetProperty(ref field, Math.Clamp(value, 2, 120)); } = 48;
 
     [DynamicLocaleKey(LocaleKey.Framelet_Theme)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Appearance)]

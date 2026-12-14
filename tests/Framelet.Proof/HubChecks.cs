@@ -141,10 +141,12 @@ internal static class HubChecks
         session.Settings.ShouldDismissClipboard = false;
         ClipboardPicker? popup = null;
         EditorWindow? editor = null;
+        ScrollWindow? scroll = null;
         using var hook = Window.WindowOpenedEvent.AddClassHandler<Window>((win, _) =>
         {
             if (win is ClipboardPicker picker) popup = picker;
             if (win is EditorWindow overlay) editor = overlay;
+            if (win is ScrollWindow bar) scroll = bar;
         }, RoutingStrategies.Direct, true);
         session.Execute(Command.PinHistory);
         await host.DrainUIAsync();
@@ -155,6 +157,28 @@ internal static class HubChecks
         for (var i = 0; i < 60 && editor is null; i++) { await Task.Delay(30); await host.DrainUIAsync(); }
         check(editor is { IsVisible: true, Topmost: true } && popup is { IsVisible: false },
             "a second history request cannot race into a pending screen grab");
+        if (editor is not null)
+        {
+            await SettleAsync(host, editor);
+            var crop = new Box(90, 100, 600, 312);
+            var canvas = Find<PixelCanvas>(editor, "Canvas");
+            canvas.Select(crop);
+            canvas.SetText(new(120, 162), -1, "anchor");
+            var original = editor;
+            session.Execute(Command.Scroll);
+            for (var i = 0; i < 100 && scroll is null; i++) { await Task.Delay(25); await host.DrainUIAsync(); }
+            check(scroll is { IsVisible: true } && !original.IsVisible && session.IsCapturing,
+                "the scroll shortcut starts from an existing annotated selection after the overlay retires");
+            if (scroll is not null)
+            {
+                session.Execute(Command.Capture);
+                for (var i = 0; i < 100 && ReferenceEquals(original, editor); i++) { await Task.Delay(25); await host.DrainUIAsync(); }
+                var result = Find<PixelCanvas>(editor!, "Canvas");
+                check(editor!.DesktopBounds is null && result.Scene.Crop == new Box(0, 0, 600, 312) &&
+                    result.Scene.Marks is [{ Text: "anchor", A.X: 30, A.Y: 62 }] && result.Style.Enabled,
+                    "F1 finishes with the original editable text in crop coordinates and the final corner treatment intact");
+            }
+        }
         editor?.Close();
         if (popup is { IsVisible: true }) popup.Close();
     }

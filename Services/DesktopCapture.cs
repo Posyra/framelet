@@ -71,8 +71,8 @@ internal sealed class DesktopCapture(ChatVisualService visual, IScreenSelectionS
             }
             catch (Exception ex) when (ex is not OutOfMemoryException && !token.IsCancellationRequested)
             {
-                if (requiresGeometry) throw new UserNotice(Of("此桌面无法读取固定屏幕区域。可先截图，再从最近截图中手动拼接。",
-                    "This desktop cannot recapture a fixed region. Capture separate pages and join them in Recents."));
+                // A user-directed capture can still be extended one frame at a time.
+                // There is no polling when the host cannot supply a stable screen anchor.
                 // A host or desktop might support only its interactive picker. Never silently substitute a full display for a crop.
             }
         }

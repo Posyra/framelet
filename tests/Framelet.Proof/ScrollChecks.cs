@@ -61,11 +61,69 @@ internal static class ScrollChecks
                 "the scrolling window samples, aligns, stops and returns a complete image for editing");
         }
         finally { if (controls.IsVisible) controls.Close(); }
+        await ManualAsync(host, settings, check);
         using var cancel = new CancellationTokenSource();
         var second = new ScrollWindow(PixelChecks.Pattern(310, 250), region, settings, host.Services.GetRequiredService<IWindowHelper>(),
             _ => throw new InvalidOperationException("Canceled capture must not request another frame."), 1, cancel.Token);
         second.Show();
         cancel.Cancel();
         check(await second.Completion.WaitAsync(TimeSpan.FromSeconds(3)) is null && !second.IsVisible, "cancellation releases a scroll session without exporting pixels");
+    }
+
+    private static async Task ManualAsync(IModTestContext host, FrameletSettings settings, Action<bool, string> check)
+    {
+        var attempts = 0;
+        var manual = new ScrollWindow(PixelChecks.Pattern(310, 250), null, settings, host.Services.GetRequiredService<IWindowHelper>(),
+            _ => throw new InvalidOperationException("Manual mode must not sample the desktop."), 1, default, _ =>
+            {
+                attempts++;
+                return Task.FromResult<SKBitmap?>(attempts switch
+                {
+                    1 => throw new InvalidOperationException("Transient failure"),
+                    2 => PixelChecks.Pattern(310, 250, 1200),
+                    _ => PixelChecks.Pattern(310, 250, 82)
+                });
+            });
+        manual.Show();
+        async Task Wait(Func<bool> done)
+        {
+            for (var i = 0; i < 100 && !done(); i++) { await Task.Delay(25); await host.DrainUIAsync(); }
+            manual.UpdateLayout();
+        }
+        try
+        {
+            await SettleAsync(host, manual);
+            await Task.Delay(400);
+            check(attempts == 0 && !Find<Button>(manual, "PauseScroll").IsVisible, "manual-only desktops do not invoke the system picker on a timer");
+            var capture = Find<Button>(manual, "ScrollNext");
+            Click(manual, capture);
+            await Wait(() => attempts == 1 && manual.IsVisible && capture.IsEnabled);
+            check(manual.IsVisible && !manual.Completion.IsCompleted, "a transient capture failure keeps the original frame and allows retry");
+            Click(manual, capture);
+            var review = Find<Button>(manual, "ReviewScroll");
+            await Wait(() => attempts == 2 && manual.IsVisible && review.IsEnabled);
+            Click(manual, review);
+            await SettleAsync(host, manual);
+            var slider = Find<Slider>(manual, "ScrollDistance");
+            slider.Value = 103;
+            await Task.Delay(250);
+            check(manual.Height > 290 && slider.IsEffectivelyVisible && !Find<Button>(manual, "FinishScroll").IsEnabled,
+                "ambiguous frames open a live manual seam preview without advancing the output");
+            Click(manual, Find<Button>(manual, "AcceptSeam"));
+            var undo = Find<Button>(manual, "UndoScroll");
+            await Wait(() => undo.IsEnabled);
+            var summary = Find<TextBlock>(manual, "ScrollSummary");
+            check(summary.Text?.Contains("353") == true, "manual seam commits exactly the requested number of pixels");
+            Click(manual, undo);
+            check(summary.Text?.Contains("250") == true && !undo.IsEnabled, "undo restores the preceding complete viewport");
+            Click(manual, capture);
+            await Wait(() => attempts == 3 && manual.IsVisible && undo.IsEnabled);
+            Click(manual, Find<Button>(manual, "FinishScroll"));
+            using var stitched = await manual.Completion.WaitAsync(TimeSpan.FromSeconds(3));
+            using var expected = PixelChecks.Pattern(310, 332);
+            check(stitched is not null && stitched.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()),
+                "a new frame can be registered automatically after undoing a manual seam");
+        }
+        finally { if (!manual.Completion.IsCompleted) manual.Stop(false); }
     }
 }

@@ -14,39 +14,51 @@ using Glyph = Tabler.Avalonia.TablerIconKind;
 
 namespace Posyra.Framelet.Views;
 
-/// <summary>One visible, short-lived manual-scroll session. No scroll events or clicks are generated.</summary>
+/// <summary>Visible, user-driven scrolling. No clicks or synthetic scroll events. One capture or alignment at a time.</summary>
 internal sealed class ScrollWindow : Window
 {
     public Task<SKBitmap?> Completion => _result.Task;
-
+    public int OriginalOffset { get; private set; }
     private readonly TaskCompletionSource<SKBitmap?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource _sampling;
     private readonly ScrollJoiner _join;
     private readonly Func<CancellationToken, Task<SKBitmap>> _grab;
+    private readonly Func<CancellationToken, Task<SKBitmap?>>? _choose;
     private readonly Kit _k;
     private readonly TextBlock _summary, _guide;
-    private readonly Button _pause;
+    private readonly Button _pause, _undo, _align, _add, _finish;
     private readonly Border _dot;
-    private readonly int _limit;
-    private readonly TimeSpan _interval;
-    private readonly bool _overlaps;
-    private bool _isPaused, _isFinishing, _isClosed;
+    private readonly StackPanel _panel;
+    private readonly PixelRect _work;
+    private readonly double _density;
+    private readonly int _limit, _interval;
+    private readonly bool _overlaps, _manual;
+    private bool _started;
+    private bool _isPaused, _isFinishing, _isClosed, _busy, _step, _isLimited;
+    private bool? _lastPause;
+    private int? _adjustment;
+    private int _misses;
+    private SKBitmap? _pending;
+    private ScrollReview? _review;
+    private PixelPoint _rest;
     private Task _worker = Task.CompletedTask;
+    private const int BarHeight = 82;
 
-    public ScrollWindow(SKBitmap first, Region region, FrameletSettings settings, IWindowHelper helper,
-        Func<CancellationToken, Task<SKBitmap>> grab, double scaling, CancellationToken token)
+    public ScrollWindow(SKBitmap first, Region? region, FrameletSettings settings, IWindowHelper helper,
+        Func<CancellationToken, Task<SKBitmap>> grab, double scaling, CancellationToken token,
+        Func<CancellationToken, Task<SKBitmap?>>? choose = null)
     {
         _sampling = CancellationTokenSource.CreateLinkedTokenSource(token);
-        _sampling.CancelAfter(TimeSpan.FromMinutes(4));
         _limit = settings.MaxScrollFrames;
         _join = new ScrollJoiner(first, _limit);
         _grab = grab;
-        _interval = TimeSpan.FromMilliseconds(settings.ScrollInterval);
+        _choose = choose;
+        _manual = !region.HasValue;
+        _isPaused = _manual;
+        _interval = settings.ScrollInterval;
         _k = Kit.For(settings);
         RequestedThemeVariant = _k.Theme;
         Title = Of("帧贴 · 滚动长截图", "Framelet · Scrolling capture");
-        Width = 468;
-        Height = 82;
         WindowDecorations = WindowDecorations.None;
         CanResize = false;
         Background = Brushes.Transparent;
@@ -55,34 +67,49 @@ internal sealed class ScrollWindow : Window
         ShowActivated = false;
         Topmost = true;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        var selection = region.ScreenSelection;
-        var bounds = Screens.ScreenFromPoint(selection.Center)?.WorkingArea ?? region.Desktop;
-        var w = (int)Math.Ceiling(Width * scaling);
-        var h = (int)Math.Ceiling(Height * scaling);
-        var x = Math.Clamp(selection.Center.X - w / 2, bounds.X, Math.Max(bounds.X, bounds.Right - w));
-        var y = selection.Bottom + h + 15 <= bounds.Bottom ? selection.Bottom + 12 : selection.Y - h - 12;
-        if (y < bounds.Y)
+        var selection = region?.ScreenSelection ?? default;
+        var placement = FloatingPlacement.Choose(Screens, FloatingPosition.Display, null, region?.ScreenSelection);
+        _work = placement.Work;
+        _density = region.HasValue ? scaling : placement.Density;
+        Width = Math.Min(568, Math.Max(318, _work.Width / _density - 12));
+        Height = BarHeight;
+        var w = (int)Math.Ceiling(Width * _density);
+        var h = (int)Math.Ceiling(Height * _density);
+        var x = Math.Clamp(selection.Center.X - w / 2, _work.X, Math.Max(_work.X, _work.Right - w));
+        var y = selection.Bottom + h + 15 <= _work.Bottom ? selection.Bottom + 12 : selection.Y - h - 12;
+        if (y < _work.Y)
         {
-            y = bounds.Y + 6;
-            if (selection.Right + w + 12 < bounds.Right) x = selection.Right + 10;
-            else if (selection.X - w - 12 > bounds.X) x = selection.X - w - 10;
+            y = _work.Y + 6;
+            if (selection.Right + w + 12 < _work.Right) x = selection.Right + 10;
+            else if (selection.X - w - 12 > _work.X) x = selection.X - w - 10;
         }
-        Position = new(x, y);
-        _overlaps = new PixelRect(x - 5, y - 5, w + 10, h + 10).Intersects(selection);
-        _summary = _k.Text("", 13.5, _k.Ink, FontWeight.SemiBold);
-        _guide = _k.Text("", 12, _k.Muted, wrap: true);
-        _pause = _k.Button(Glyph.PlayerPause, null, Of("暂停或继续", "Pause or resume"), TogglePause, Tone.Soft, 32).Named("PauseScroll");
-        var finish = _k.Button(Glyph.Check, Of("完成", "Finish"), Of("编辑长截图", "Edit stitched image"), () => Stop(true), Tone.Solid, 32).Named("FinishScroll");
-        var cancel = _k.Button(Glyph.X, null, Of("取消", "Discard"), () => Stop(false), height: 32).Named("CancelScroll");
+        Position = _manual ? placement.Locate(Width, Height) : new(x, y);
+        _overlaps = _manual || new PixelRect(x - 8, y - 8, w + 16, h + 16).Intersects(selection);
+        _summary = _k.Text("", 13, _k.Ink, FontWeight.SemiBold).Named("ScrollSummary");
+        _guide = _k.Text("", 11.5, _k.Muted, wrap: true).Named("ScrollGuide");
+        _guide.MaxHeight = 33;
+        _pause = _k.Button(Glyph.PlayerPause, null, Of("暂停或继续", "Pause or resume"), TogglePause, Tone.Soft, 30).Named("PauseScroll");
+        _pause.IsVisible = !_manual;
+        _add = _k.Button(Glyph.CameraPlus, null, Of("手动采集下一帧", "Capture the next frame"), () => _step = true, Tone.Accent, 30).Named("ScrollNext");
+        _undo = _k.Button(Glyph.ArrowBackUp, null, Of("撤回上次拼接", "Undo last join"), Undo, height: 30).Named("UndoScroll");
+        _align = _k.Button(Glyph.AdjustmentsHorizontal, null, Of("手动调整接缝", "Align manually"), Review, height: 30).Named("ReviewScroll");
+        _finish = _k.Button(Glyph.Check, Width < 430 ? null : Of("完成", "Finish"), Of("编辑长截图  F1", "Edit stitched image  F1"),
+            () => Stop(true), Tone.Solid, 32).Named("FinishScroll");
+        var cancel = _k.Button(Glyph.X, null, Of("取消", "Discard"), () => Stop(false), height: 30).Named("CancelScroll");
         _dot = new Border { Background = _k.Solid, Width = 8, Height = 8, CornerRadius = new CornerRadius(5) }.Center().Named("ScrollIndicator");
         var label = Col(4, Columns("Auto,*", 6, _dot, _summary), _guide).CenterLeft();
-        var art = new Border { Child = _k.Icon(Glyph.ArrowsUpDown, 21, _k.Accent), Width = 38, Height = 40,
-            Background = _k.Tint, CornerRadius = new CornerRadius(12), VerticalAlignment = VerticalAlignment.Center };
-        var bar = _k.Card(Columns("Auto,*,Auto,Auto,Auto", 8, art, label, _pause, finish, cancel), 17, 11, _k.Glass).Named("ScrollStatus");
+        var art = new Border { Child = _k.Icon(Glyph.ArrowsUpDown, 20, _k.Accent), Width = 36, Height = 40,
+            Background = _k.Tint, CornerRadius = new CornerRadius(12), VerticalAlignment = VerticalAlignment.Center, IsVisible = Width >= 518 };
+        var buttons = Row(3, _undo, _align, _pause, _add, _finish, cancel);
+        _panel = Col(10, Columns("Auto,*,Auto", 7, art, label, buttons));
+        _panel.VerticalAlignment = VerticalAlignment.Center;
+        var bar = _k.Card(_panel, 17, 11, _k.Glass).Named("ScrollStatus");
         Content = bar;
-        State(Of("在选区内缓慢向下滚动", "Scroll down slowly in the selected area"));
+        State(_manual ? NextFrame() : Of("在选区内向上或向下滚动", "Scroll up or down in the selection"));
         Opened += (_, _) =>
         {
+            if (_started) return;
+            _started = true;
             helper.SetWindowProperties(this, WindowInputMode.NonActivating, layer: WindowLayer.Overlay);
             _k.Motion.Enter(bar, y: 5, scale: .985, duration: 155);
             _worker = SampleAsync();
@@ -102,11 +129,14 @@ internal sealed class ScrollWindow : Window
         Hide();
     }
 
+    private static string NextFrame() => Of("滚动后点相机，选取相同大小的下一帧", "Scroll, then capture the same area with the camera");
+
     private void TogglePause()
     {
+        if (_manual || _review is not null || _isLimited) return;
         _isPaused = !_isPaused;
-        State(_isPaused ? Of("已暂停 · 再次点击继续", "Paused · Click to resume") : Of("缓慢向下滚动", "Scroll down slowly"));
-        _pause.Content = _k.Icon(_isPaused ? Glyph.PlayerPlay : Glyph.PlayerPause, 16);
+        _step = false;
+        State(_isPaused ? Of("已暂停 · 可单次采集或继续", "Paused · Step or resume") : Of("继续沿相同方向滚动", "Keep scrolling in the same direction"));
     }
 
     private void State(string text)
@@ -115,60 +145,191 @@ internal sealed class ScrollWindow : Window
         _dot.Background = _isPaused ? _k.Peach.Solid : _k.Solid;
         if (_guide.Text != text && IsVisible) _k.Motion.Enter(_guide, y: 2, duration: 135);
         _guide.Text = text;
+        if (_lastPause != _isPaused)
+        {
+            _pause.Content = _k.Icon(_isPaused ? Glyph.PlayerPlay : Glyph.PlayerPause, 16);
+            _lastPause = _isPaused;
+        }
+        EnableActions();
+    }
+
+    private void EnableActions()
+    {
+        var idle = !_busy && _review is null;
+        _pause.IsEnabled = !_isLimited && _review is null;
+        _add.IsVisible = _isPaused && !_isLimited && _review is null;
+        _add.IsEnabled = idle;
+        _undo.IsEnabled = idle && _join.CanUndo;
+        _align.IsEnabled = idle && _pending is not null;
+        _finish.IsEnabled = _review is null;
+    }
+
+    private void Undo()
+    {
+        if (_busy || _review is not null || !_join.Undo()) return;
+        _isPaused = true;
+        _isLimited = false;
+        _pending?.Dispose();
+        _pending = null;
+        State(Of("已撤回 · 返回上一位置后继续", "Undone · Return to the last position, then resume"));
+    }
+
+    private void Review()
+    {
+        if (_busy || _pending is null || _review is not null) return;
+        _isPaused = true;
+        _rest = Position;
+        _review = new ScrollReview(_k, _join, _pending, delta =>
+        {
+            _adjustment = delta;
+            EndReview();
+        }, () =>
+        {
+            _pending.Dispose();
+            _pending = null;
+            EndReview();
+        });
+        _panel.Children.Add(_review);
+        Height = Math.Min(322, _work.Height / _density - 10);
+        Position = new PixelPoint(Position.X, Math.Max(_work.Y, Math.Min(Position.Y, _work.Bottom - (int)Math.Ceiling(Height * _density) - 4)));
+        State(Of("绿色标记指示接缝，两边应连续", "Align both sides of the mint seam markers"));
+        _k.Motion.Enter(_review, y: 5, duration: 165);
+    }
+
+    private void EndReview()
+    {
+        if (_review is null) return;
+        _panel.Children.Remove(_review);
+        _review.Dispose();
+        _review = null;
+        Height = BarHeight;
+        Position = _rest;
+        State(_manual ? NextFrame() : Of("已暂停 · 点击继续", "Paused · Click to resume"));
+    }
+
+    private async Task<SKBitmap?> ReadAsync(CancellationToken token)
+    {
+        try
+        {
+            if (_overlaps)
+            {
+                if (_manual) Hide(); else Opacity = 0;
+                await Task.Delay(65, token);
+            }
+            if (_manual) return _choose is null ? null : await _choose(token);
+            return await _grab(token);
+        }
+        finally
+        {
+            if (!_isClosed && _overlaps && !token.IsCancellationRequested)
+            {
+                if (_manual) Show(); else Opacity = 1;
+            }
+        }
     }
 
     private async Task SampleAsync()
     {
         var token = _sampling.Token;
-        Exception? failure = null;
+        var lastProgress = Environment.TickCount64;
+        var due = lastProgress + _interval;
         try
         {
             while (!token.IsCancellationRequested)
             {
-                await Task.Delay(_interval, token);
-                if (_isPaused) continue;
-                SKBitmap next;
+                var now = Environment.TickCount64;
+                if (_review is not null || !_step && _adjustment is null && (_isPaused || now < due))
+                {
+                    await Task.Delay(_isPaused ? 70 : (int)Math.Clamp(due - now, 12, 100), token);
+                    continue;
+                }
+                _busy = true;
+                EnableActions();
                 try
                 {
-                    if (_overlaps)
+                    var forced = _adjustment;
+                    _adjustment = null;
+                    var single = _step;
+                    _step = false;
+                    if (forced is null && !single && now - lastProgress > 240_000)
                     {
-                        Opacity = 0;
-                        await Task.Delay(68, token);
+                        _isPaused = true;
+                        lastProgress = now;
+                        State(Of("长时间未滚动，已暂停。可继续或完成。", "Paused after inactivity. Resume or finish."));
+                        continue;
                     }
-                    next = await _grab(token);
-                }
-                finally { if (!_isClosed && _overlaps) Opacity = 1; }
-                using (next)
-                {
-                    if (_isPaused) continue;
-                    var result = await Task.Run(() => _join.Append(next, token), token);
-                    if (_isClosed || _isPaused) continue;
+                    var received = forced.HasValue ? _pending : await ReadAsync(token);
+                    if (forced.HasValue) _pending = null;
+                    using var next = received;
+                    if (next is null || _isPaused && !single && forced is null) continue;
+                    token.ThrowIfCancellationRequested();
+                    var result = await Task.Run(() => _join.Append(next, token, forced), token);
+                    if (_isClosed || token.IsCancellationRequested) continue;
+                    _pending?.Dispose();
+                    _pending = null;
                     switch (result)
                     {
-                        case JoinState.Added: State(Of("已拼接 · 可继续滚动", "Joined · Keep scrolling")); break;
-                        case JoinState.Uncertain: State(Of("重叠不足，请向上回滚一小段", "Not enough overlap. Scroll back slightly.")); break;
+                        case JoinState.Added:
+                            lastProgress = Environment.TickCount64;
+                            _misses = 0;
+                            _isLimited = _join.Count >= _limit;
+                            if (_isLimited) _isPaused = true;
+                            var delta = $"{(_join.Direction > 0 ? "↓" : "↑")} {Math.Abs(_join.LastShift)} px";
+                            State(_isLimited ? Of("已达帧数上限，可撤回或完成", "Frame limit reached · Undo or finish") :
+                                _manual ? NextFrame() : _isPaused ? Of($"已接上 {delta} · 暂停中", $"Joined {delta} · Paused") :
+                                Of($"已接上 {delta} · 可继续滚动", $"Joined {delta} · Keep scrolling"));
+                            break;
+                        case JoinState.Unchanged:
+                            _misses = 0;
+                            State(_manual ? NextFrame() : Of("画面未变 · 继续滚动或完成", "No change · Scroll or finish"));
+                            break;
+                        case JoinState.Reversed:
+                            State(Of("正在回滚 · 已保留原进度", "Scrolling back · Progress retained"));
+                            break;
+                        case JoinState.Uncertain:
+                            _pending = next.Copy();
+                            _pending.SetImmutable();
+                            if (++_misses >= 3 || _manual) _isPaused = true;
+                            State(_isPaused ? Of("未对齐 · 点调节按钮手动拼接，或回滚后继续", "Paused · Adjust seam or scroll back and resume") :
+                                Of("重叠不足 · 稍微回滚，或手动调整", "Scroll back a little or adjust the seam"));
+                            break;
                         case JoinState.Resized:
-                        case JoinState.Limit:
-                            _pause.IsEnabled = false;
                             _isPaused = true;
-                            State(result == JoinState.Resized ? Of("选区尺寸已变化，请完成或取消", "Area changed. Finish or cancel.") :
-                                Of("已达上限 · 点击完成或取消", "Limit reached · Finish or cancel"));
+                            State(_manual ? Of("尺寸不同，请重新选取相同区域", "Different size · Select the same area again") :
+                                Of("选区已变化 · 重新采集或完成", "Area changed · Retry or finish"));
+                            break;
+                        case JoinState.Limit:
+                            _isPaused = _isLimited = true;
+                            State(Of("已达图像上限 · 可撤回或完成", "Image limit reached · Undo or finish"));
                             break;
                     }
+                }
+                catch (Exception error) when (!token.IsCancellationRequested && error is not OutOfMemoryException)
+                {
+                    _isPaused = true;
+                    State(Of("本帧采集失败，已保留进度。点相机重试。", "Capture failed. Progress retained. Tap the camera to retry."));
+                }
+                finally
+                {
+                    _busy = false;
+                    EnableActions();
+                    due = now + (_misses > 0 ? Math.Min(_interval, 230) : _interval);
                 }
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { failure = ex; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { _result.TrySetException(ex); }
         try
         {
             if (!_isClosed) Close();
-            if (failure is not null) _result.TrySetException(failure);
-            else _result.TrySetResult(_isFinishing ? await Task.Run(_join.Finish) : null);
+            OriginalOffset = _join.OriginalOffset;
+            if (!_result.Task.IsCompleted) _result.TrySetResult(_isFinishing ? await Task.Run(_join.Finish) : null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _result.TrySetException(ex); }
         finally
         {
+            _review?.Dispose();
+            _pending?.Dispose();
             _join.Dispose();
             _sampling.Dispose();
         }

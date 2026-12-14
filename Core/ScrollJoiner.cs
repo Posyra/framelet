@@ -33,6 +33,8 @@ internal sealed class ScrollJoiner : IDisposable
         Height = first.Height;
     }
 
+    public SKImage Reference() => SKImage.FromBitmap(_previous);
+
     public JoinState Append(SKBitmap next, CancellationToken token = default, int? manualShift = null)
     {
         token.ThrowIfCancellationRequested();

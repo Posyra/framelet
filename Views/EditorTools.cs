@@ -69,8 +69,8 @@ internal sealed partial class EditorWindow
         _toolRow.VerticalAlignment = VerticalAlignment.Center;
         _toolRow.HorizontalAlignment = HorizontalAlignment.Center;
         _actions.Children.AddRange([_k.Divider(true), _undo, _redo, _k.Divider(true)]);
-        if (_desktop is not null)
-            _actions.Children.Add(_scrollButton = _k.Button(Glyph.ArrowsMaximize, null, Of("滚动长截图", "Scrolling capture"), StartScroll, height: 32).Named("Scroll"));
+        _actions.Children.Add(_scrollButton = _k.Button(Glyph.ArrowsMaximize, null, _desktop is not null
+            ? Of("滚动长截图  J", "Scrolling capture  J") : Of("逐帧接图  J", "Stitch manually  J"), StartScroll, height: 32).Named("Scroll"));
         _actions.Children.AddRange([
             _k.Button(Glyph.DeviceFloppy, null, Of("快速保存  ⌘ / Ctrl + S", "Quick save  ⌘ / Ctrl + S"), () => Submit(EditorAction.Save), height: 32).Named("Save"),
             _k.Button(Glyph.Download, null, Of("另存为  ⌘ / Ctrl + Shift + S", "Save as  ⌘ / Ctrl + Shift + S"), () => Submit(EditorAction.SaveAs), height: 32).Named("SaveAs"),

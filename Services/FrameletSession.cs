@@ -172,13 +172,14 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             _picking.Cancel();
             return;
         }
-        if (command is Command.Capture or Command.Ask or Command.Pin &&
+        if (command is Command.Capture or Command.Ask or Command.Pin or Command.Scroll &&
             _editors.FirstOrDefault(e => e.IsActive || e.DesktopBounds is not null) is { } active)
         {
             active.Shortcut(command switch
             {
                 Command.Ask => EditorWindow.CommandKey.Ask,
                 Command.Pin => EditorWindow.CommandKey.Pin,
+                Command.Scroll => EditorWindow.CommandKey.Scroll,
                 _ => EditorWindow.CommandKey.Capture
             });
             return;

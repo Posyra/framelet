@@ -16,7 +16,8 @@ using Glyph = Tabler.Avalonia.TablerIconKind;
 namespace Posyra.Framelet.Views;
 
 internal enum EditorAction { Copy, Pin, Save, SaveAs, Ask, Color, Scroll, Style }
-internal sealed record EditorResult(EditorAction Action, Clip? Image, Box Selection, Question? Question = null, string? Color = null);
+internal sealed record EditorResult(EditorAction Action, Clip? Image, Box Selection, Question? Question = null, string? Color = null, ScrollSeed? Scroll = null);
+internal sealed record ScrollSeed(Scene Source, FrameStyle Style);
 
 internal sealed partial class EditorWindow : Window
 {
@@ -147,7 +148,7 @@ internal sealed partial class EditorWindow : Window
         _display?.Retire();
         _desktop = null;
         _screenTools.IsVisible = false;
-        if (_scrollButton is not null) _scrollButton.IsVisible = false;
+        if (_scrollButton is not null) ToolTip.SetTip(_scrollButton, Of("逐帧接图  J", "Stitch manually  J"));
         Topmost = false;
         CanResize = true;
         ShowInTaskbar = true;
@@ -215,7 +216,8 @@ internal sealed partial class EditorWindow : Window
             else Notice(Of("请先拖动框选。", "Select an area first."));
             return;
         }
-        if (key == CommandKey.Ask) Ask();
+        if (key == CommandKey.Scroll) StartScroll();
+        else if (key == CommandKey.Ask) Ask();
         else Submit(key == CommandKey.Pin ? EditorAction.Pin : EditorAction.Copy);
     }
 
@@ -302,6 +304,7 @@ internal sealed partial class EditorWindow : Window
                 case Key.Space: _canvas.IsPanning = true; break;
                 case Key.X when ActiveTool == Tool.Arrow: _canvas.ReverseArrow(); break;
                 case Key.G: Submit(EditorAction.Style); break;
+                case Key.J: StartScroll(); break;
                 case Key.F5: _canvas.ToggleGuides(); break;
                 case Key.F4: _isChromeHidden = !_isChromeHidden; RefreshTools(); break;
                 case Key.C: Submit(EditorAction.Color); break;
@@ -364,15 +367,16 @@ internal sealed partial class EditorWindow : Window
         RefreshTools();
     }
 
-    private void StartScroll()
+    private void StartScroll() => Submit(EditorAction.Scroll);
+
+    public void RestoreScroll(ScrollSeed seed, int offset)
     {
-        if (_desktop is null) return;
-        if (_canvas.Scene.Marks.Length > 0)
-        {
-            Notice(Of("长截图需先拼接后标注。请撤销或清除标注后重试。", "Stitch before annotating. Undo or clear your marks first."));
-            return;
-        }
-        Submit(EditorAction.Scroll);
+        var origin = seed.Source.Crop;
+        var marks = seed.Source.Marks.Select(m => m.Translate(-origin.X, offset - origin.Y));
+        _canvas.Document.Commit(new Scene(_canvas.Document.Image, [.. marks]));
+        _canvas.Style = _style = seed.Style;
+        _canvas.SetTool(Tool.Select);
+        _hasCompleted = true;
     }
 
     private void ShowFrame(SKBitmap thumb, Box crop)
@@ -471,12 +475,13 @@ internal sealed partial class EditorWindow : Window
             else if (flattened is null)
             {
                 var style = _style;
+                var source = action == EditorAction.Scroll ? scene with { Marks = [] } : scene;
                 using var snapshot = _canvas.Snapshot();
                 flattened = await Task.Run(() =>
                 {
                     var plain = style.Enabled && style.Padding == 0 && style.Backdrop == Backdrop.Transparent;
                     var radius = plain && action != EditorAction.Scroll ? style.EffectiveRadius(scene.Crop.Width, scene.Crop.Height) : 0;
-                    using var result = Renderer.Flatten(snapshot, scene, radius);
+                    using var result = Renderer.Flatten(snapshot, source, radius);
                     if (plain || !style.Enabled || action == EditorAction.Scroll) return Core.Clip.Picture(result);
                     using var card = style.Render(result);
                     return Core.Clip.Picture(card);
@@ -484,7 +489,8 @@ internal sealed partial class EditorWindow : Window
             }
             token.ThrowIfCancellationRequested();
             if (action == EditorAction.Ask && question is null && flattened is not null) await ShowAskAsync(flattened, token);
-            else if (await _deliver(this, new EditorResult(action, flattened, scene.Crop, question, color), token) && !_isClosed) Close();
+            else if (await _deliver(this, new EditorResult(action, flattened, scene.Crop, question, color,
+                action == EditorAction.Scroll ? new ScrollSeed(scene, _style) : null), token) && !_isClosed) Close();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (UserNotice notice) { Notice(notice.Message); }
@@ -526,5 +532,5 @@ internal sealed partial class EditorWindow : Window
         if (!_isBusy && !_isClosed) Close();
     }
 
-    public enum CommandKey { Capture, Pin, Ask }
+    public enum CommandKey { Capture, Pin, Ask, Scroll }
 }
