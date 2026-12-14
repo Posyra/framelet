@@ -36,10 +36,14 @@
   <ItemGroup>
     <PackageDownload Include="Tmds.DBus.Protocol" Version="[0.94.1]" />
   </ItemGroup>
-  <Target Name="FrameletPortablePortal" AfterTargets="EverywhereImportHost">
+  <!-- Keep the platform runtime graph intact for assembly resolution and the test
+       process. Only csc consumes the baseline API surface when compiling the mod. -->
+  <Target Name="FrameletPortablePortal" AfterTargets="FindReferenceAssembliesForReferences"
+          Condition="'$(EverywhereModRole)' != 'Test'">
     <ItemGroup>
-      <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Tmds.DBus.Protocol'" />
-      <Reference Include="$(NuGetPackageRoot)tmds.dbus.protocol/0.94.1/lib/net9.0/Tmds.DBus.Protocol.dll" Private="false" />
+      <ReferencePathWithRefAssemblies Remove="@(ReferencePathWithRefAssemblies)"
+          Condition="'%(ReferencePathWithRefAssemblies.Filename)' == 'Tmds.DBus.Protocol'" />
+      <ReferencePathWithRefAssemblies Include="$(NuGetPackageRoot)tmds.dbus.protocol/0.94.1/lib/net9.0/Tmds.DBus.Protocol.dll" />
     </ItemGroup>
   </Target>
 </Project>
