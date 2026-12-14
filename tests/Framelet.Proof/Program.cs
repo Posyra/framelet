@@ -52,7 +52,7 @@ try
     {
         Check(Dispatcher.UIThread.CheckAccess(), "isolated EveryWhere UI thread");
         if (args.Contains("--walkthrough")) { await Walkthrough.RecordAsync(host, output, Check); return; }
-        if (args.Contains("--scroll")) { await ScrollChecks.RunAsync(host, Check); return; }
+        if (args.Contains("--scroll")) { await ScrollChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--pin")) { await PinChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--hub")) { await HubChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--editor")) { await EditorChecks.RunAsync(host, output, Check); return; }
@@ -73,7 +73,7 @@ try
         await CanvasChecks.RunAsync(host, output, Check);
         await EditorChecks.RunAsync(host, output, Check);
         await PinChecks.RunAsync(host, output, Check);
-        await ScrollChecks.RunAsync(host, Check);
+        await ScrollChecks.RunAsync(host, output, Check);
         await HandoffChecks.RunAsync(host, Check);
         await VisionChecks.RunAsync(host, Check);
         await HubChecks.RunAsync(host, output, Check);

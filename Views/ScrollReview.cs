@@ -21,29 +21,33 @@ internal sealed class ScrollReview : Border, IDisposable
     private readonly Slider _slider;
     private int _direction;
 
-    public ScrollReview(Kit kit, ScrollJoiner join, SKBitmap frame, Action<int> apply, Action cancel)
+    public ScrollReview(Kit kit, ScrollJoiner join, SKBitmap? frame, Action<int> apply, Action cancel)
     {
-        _previous = join.Reference();
-        _next = SKImage.FromBitmap(frame);
+        var correcting = frame is null;
+        _previous = correcting ? join.BeforeLast() : join.Reference();
+        _next = frame is null ? join.Reference() : SKImage.FromBitmap(frame);
         _direction = join.Direction == 0 ? 1 : join.Direction;
         _sample = new Sample(_previous, _next) { ClipToBounds = true, Height = 148 };
         var preview = new Border { Child = _sample, Background = kit.Ground, CornerRadius = new CornerRadius(10), ClipToBounds = true };
-        _slider = new Slider { Minimum = 1, Maximum = frame.Height, Value = Math.Max(1, Math.Abs(join.LastShift) > 0 ?
-            Math.Abs(join.LastShift) : frame.Height / 2), TickFrequency = 1, IsSnapToTickEnabled = true, Height = 24 }.Named("ScrollDistance");
+        _slider = new Slider { Minimum = 1, Maximum = _next.Height, Value = Math.Max(1, Math.Abs(join.LastShift) > 0 ?
+            Math.Abs(join.LastShift) : _next.Height / 2), TickFrequency = 1, IsSnapToTickEnabled = true, Height = 24 }.Named("ScrollDistance");
         kit.StyleSlider(_slider);
         Avalonia.Automation.AutomationProperties.SetName(_slider, Of("滚动距离", "Scroll distance"));
         _label = kit.Text("", 12, kit.Ink, FontWeight.SemiBold);
         var flip = kit.Button(Glyph.ArrowsUpDown, null, Of("切换上下方向", "Change direction"),
             () => { _direction *= -1; Refresh(); }, Tone.Soft, 26).Named("ScrollDirection");
-        flip.IsVisible = join.Direction == 0;
+        flip.IsVisible = (correcting ? join.EarlierDirection : join.Direction) == 0;
         _slider.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty) Refresh(); };
         var steps = Columns("Auto,Auto,*,Auto,Auto", 6, flip,
             kit.Button(Glyph.Minus, null, Of("减少一像素", "One pixel less"), () => _slider.Value--, height: 26), _slider,
             kit.Button(Glyph.Plus, null, Of("增加一像素", "One pixel more"), () => _slider.Value++, height: 26), _label);
         var actions = Columns("*,Auto,Auto", 6, kit.Text(Of("调整接缝，确认画面连续", "Align the two sides of the seam"), 12, kit.Muted),
-            kit.Button(null, Of("放弃本帧", "Skip frame"), "Esc", cancel, Tone.Soft, 31).Named("SkipSeam"),
-            kit.Button(Glyph.Check, Of("接上", "Join"), Of("按此位移拼接", "Join at this offset"), () => apply(Shift), Tone.Solid, 31).Named("AcceptSeam"));
+            kit.Button(null, correcting ? Of("保持原样", "Keep original") : Of("放弃本帧", "Skip frame"), "Esc", cancel, Tone.Soft, 31).Named("SkipSeam"),
+            kit.Button(Glyph.Check, correcting ? Of("更新接缝", "Update seam") : Of("接上", "Join"), Of("按此位移拼接", "Join at this offset"), () => apply(Shift), Tone.Solid, 31).Named("AcceptSeam"));
         Child = Col(7, preview, steps, actions);
+        kit.Motion.Enter(preview, y: 4, scale: .982, duration: 192);
+        kit.Motion.Enter(steps, y: 4, delay: 34, duration: 168);
+        kit.Motion.Enter(actions, y: 3, delay: 48, duration: 153);
         Refresh();
     }
 

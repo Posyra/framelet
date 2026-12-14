@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Everywhere.I18N;
 using Everywhere.Interop;
 using Everywhere.Modding.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +14,7 @@ namespace Posyra.Framelet.Proof;
 
 internal static class ScrollChecks
 {
-    public static async Task RunAsync(IModTestContext host, Action<bool, string> check)
+    public static async Task RunAsync(IModTestContext host, string output, Action<bool, string> check)
     {
         var desktop = new PixelRect(-1920, -130, 1920, 1080);
         var image = new Box(0, 0, 3840, 2160);
@@ -62,12 +63,83 @@ internal static class ScrollChecks
         }
         finally { if (controls.IsVisible) controls.Close(); }
         await ManualAsync(host, settings, check);
+        await RecoverAsync(host, output, check);
         using var cancel = new CancellationTokenSource();
         var second = new ScrollWindow(PixelChecks.Pattern(310, 250), region, settings, host.Services.GetRequiredService<IWindowHelper>(),
             _ => throw new InvalidOperationException("Canceled capture must not request another frame."), 1, cancel.Token);
         second.Show();
         cancel.Cancel();
         check(await second.Completion.WaitAsync(TimeSpan.FromSeconds(3)) is null && !second.IsVisible, "cancellation releases a scroll session without exporting pixels");
+    }
+
+    private static async Task RecoverAsync(IModTestContext host, string output, Action<bool, string> check)
+    {
+        var locale = LocaleManager.CurrentLocale;
+        using var coast = Pixels.Decode(await File.ReadAllBytesAsync("tests/fixtures/coast.png"));
+        using var source = SKImage.FromBitmap(coast);
+        const int shift = 236;
+        var height = source.Height - shift;
+        SKBitmap View(int y) => Renderer.Flatten(source, new(new(0, y, source.Width, height), []));
+        var area = new Box(0, 0, source.Width, height);
+        var region = new Region(new PixelRect(0, 0, source.Width, source.Height), new(0, 0, source.Width, source.Height), area);
+        try
+        {
+            foreach (var chinese in new[] { false, true })
+            {
+                LocaleManager.CurrentLocale = chinese ? LocaleName.ZhHans : LocaleName.En;
+                var suffix = chinese ? ".zh-Hans" : "";
+                var settings = new FrameletSettings { Theme = chinese ? ThemeChoice.Dark : ThemeChoice.Light,
+                    Motion = MotionChoice.Full, ScrollInterval = 180 };
+                int automatic = 0, picked = 0;
+                var window = new ScrollWindow(View(0), region, settings, host.Services.GetRequiredService<IWindowHelper>(),
+                    _ => { automatic++; throw new InvalidOperationException("Lost desktop anchor"); }, 1, default,
+                    _ => { picked++; return Task.FromResult<SKBitmap?>(View(shift)); });
+                window.Show();
+                try
+                {
+                    await SettleAsync(host, window);
+                    var pick = Find<Button>(window, "PickScroll");
+                    var align = Find<Button>(window, "ReviewScroll");
+                    var summary = Find<TextBlock>(window, "ScrollSummary");
+                    await AppearanceChecks.UntilAsync(host, () => pick.IsEnabled && pick.IsVisible && pick.Bounds.Width > 0);
+                    check(automatic == 1 && picked == 0, "after a lost desktop anchor the original frame is retained without invoking a system picker");
+                    Click(window, pick);
+                    await AppearanceChecks.UntilAsync(host, () => window.IsVisible && align.IsEnabled);
+                    check(picked == 1 && summary.Text?.Contains(coast.Height.ToString()) == true,
+                        "an explicit manual frame recovers the automatic session and aligns a detailed illustration");
+                    var rest = window.Position;
+                    var size = window.Height;
+                    var intermediate = false;
+                    void Resized(object? sender, SizeChangedEventArgs args) => intermediate |= args.NewSize.Height > size && args.NewSize.Height < 322;
+                    window.SizeChanged += Resized;
+                    Click(window, align);
+                    await AppearanceChecks.UntilAsync(host, () => window.Height == 322);
+                    window.SizeChanged -= Resized;
+                    check(intermediate && !Find<Button>(window, "FinishScroll").IsEnabled, "opening a seam review passes through intermediate native heights and protects the unconfirmed seam");
+                    await Task.Delay(235);
+                    await SettleAsync(host, window);
+                    var adjust = Find<Slider>(window, "ScrollDistance");
+                    check((int)adjust.Value == shift, "review starts at the measured displacement instead of half a viewport");
+                    Renders.Save(Find<Border>(window, "ScrollStatus"), output, "seam" + suffix, 1.75);
+                    adjust.Value = shift - 8;
+                    Click(window, Find<Button>(window, "AcceptSeam"));
+                    await AppearanceChecks.UntilAsync(host, () => window.Height == size && window.Position == rest && align.IsEnabled);
+                    check(summary.Text?.Contains((coast.Height - 8).ToString()) == true && picked == 1 && automatic == 1,
+                        "correcting a seam returns to the exact parked size without reading another frame");
+                    Click(window, align);
+                    await AppearanceChecks.UntilAsync(host, () => window.Height == 322);
+                    await SettleAsync(host, window);
+                    Find<Slider>(window, "ScrollDistance").Value = shift;
+                    Click(window, Find<Button>(window, "AcceptSeam"));
+                    window.Stop(true);
+                    using var result = await window.Completion.WaitAsync(TimeSpan.FromSeconds(4));
+                    check(result is not null && result.GetPixelSpan().SequenceEqual(coast.GetPixelSpan()) && !window.IsVisible,
+                        "an immediate finish waits for a confirmed seam and returns every original illustration pixel exactly once");
+                }
+                finally { if (window.IsVisible) window.Close(); }
+            }
+        }
+        finally { LocaleManager.CurrentLocale = locale; }
     }
 
     private static async Task ManualAsync(IModTestContext host, FrameletSettings settings, Action<bool, string> check)
