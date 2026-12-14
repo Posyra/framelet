@@ -26,9 +26,15 @@ internal static class Renders
             if (new FileInfo(Path.Combine(output, file)).Length < 10000) throw new InvalidDataException(file);
         foreach (var file in files) File.Copy(Path.Combine(output, file), Path.Combine(destination, file), true);
         var supplemental = Directory.CreateDirectory("docs/examples").FullName;
-        foreach (var file in new[] { "look.png", "look.zh-Hans.png", "frame.png", "frame.zh-Hans.png", "detailed.png", "detailed.zh-Hans.png" })
+        string[] extras = ["look", "frame", "detailed", "ask-empty", "assistants", "seam"];
+        foreach (var name in extras)
+        foreach (var locale in new[] { "", ".zh-Hans" })
+        {
+            var file = name + locale + ".png";
+            if (new FileInfo(Path.Combine(output, file)).Length < 10000) throw new InvalidDataException(file);
             File.Copy(Path.Combine(output, file), Path.Combine(supplemental, file), true);
-        Console.WriteLine($"Refreshed {files.Length} gallery screenshots and 6 presentation and clipboard previews.");
+        }
+        Console.WriteLine($"Refreshed {files.Length} gallery screenshots and {extras.Length * 2} supplementary examples.");
     }
 
     public static void Icon(string output, Action<bool, string> check)

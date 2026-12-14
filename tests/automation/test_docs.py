@@ -27,8 +27,14 @@ class DocumentationTests(unittest.TestCase):
             readme = (ROOT / f'README{lang}.md').read_text(encoding='utf-8')
             for name in ('F1', 'F2', 'F3', 'Ctrl+Shift+V', 'Shift+F3', '⌘⇧V', 'posyra.framelet'):
                 self.assertIn(name, readme)
-            for name in ('home', 'select', 'editor', 'ask', 'pin', 'clipboard', 'look', 'frame', 'detailed'):
-                directory = 'examples' if name in ('look', 'frame', 'detailed') else 'images'
+            self.assertNotIn('Every' + 'Where', readme)
+            versions = ET.parse(ROOT / 'Framelet.csproj').findtext('.//EverywhereHostVersion')
+            self.assertTrue(versions.endswith(',2.0.0)'))
+            self.assertIn('>=' + versions[1:].split(',')[0], readme)
+            self.assertIn('<2.0.0', readme)
+            extras = ('look', 'frame', 'detailed', 'assistants', 'ask-empty', 'seam')
+            for name in ('home', 'select', 'editor', 'ask', 'pin', 'clipboard', *extras):
+                directory = 'examples' if name in extras else 'images'
                 file = f'docs/{directory}/{name}{lang}.png'
                 with self.subTest(file=file):
                     self.assertIn(file, readme)

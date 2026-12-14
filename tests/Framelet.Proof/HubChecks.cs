@@ -62,14 +62,14 @@ internal static class HubChecks
                 var moment = DateTimeOffset.Now;
                 using var coast = Pixels.Decode(fixture);
                 using var source = SKImage.FromBitmap(coast);
-                using var tram = Renderer.Flatten(source, new(new Box(180, 192, 670, 490), []));
-                using var panorama = Renderer.Flatten(source, new(new Box(690, 95, 960, 640), []));
+                using var tram = Renderer.Flatten(source, new(new Box(190, 200, 702, 532), []));
+                using var panorama = Renderer.Flatten(source, new(new Box(818, 110, 810, 564), []));
                 using var card = Clip.Plain("#096D65").Open(25);
                 var trip = Clip.Plain(Of("海岸电车 · 拍摄清单\n\n01   保留左侧的车头\n02   标出远处的帆船\n03   确认海报裁切比例", "Coast tram · Photo brief\n\n01   Keep the front of the tram\n02   Mark the distant sailboat\n03   Check the poster crop"));
                 using var note = trip.Open(21);
                 var ink = new Ink(new SKColor(249, 81, 49), 7, 41, 17);
                 using var detail = Renderer.Flatten(source, new(new Box(64, 81, 1036, 720),
-                    [new(Tool.Rectangle, new(255,271), new(818,632), ink), new(Tool.Step,new(260,271),default, ink,"1"), new(Tool.Arrow,new(960,209),new(806,327), ink)]));
+                    [new(Tool.Rectangle, new(292,245), new(836,711), ink), new(Tool.Step,new(292,245),default, ink,"1"), new(Tool.Arrow,new(998,209),new(837,355), ink)]));
                 var items = new[] { detail, panorama, note, card, tram, coast };
                 for (var i = items.Length - 1; i >= 0; i--) shots.Remember(Clip.Picture(items[i], moment.AddMinutes(-12 * i)));
                 session.Clipboard.History.Remember(trip);

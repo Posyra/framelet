@@ -7,6 +7,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using Everywhere.I18N;
 using Everywhere.Modding.Testing;
+using Everywhere.Interop;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Posyra.Framelet.Core;
@@ -62,29 +63,47 @@ internal sealed class Walkthrough(IModTestContext host, Stream output, string fo
             await MoveAsync(page, home, Center(Find<Button>(page, "Launch.Capture"), home), 18);
             await Sequence(page, 12);
             _tap = _frame;
-            var editor = new EditorWindow(Pixels.Decode(source), settings, () => new(Guid.Empty, "Studio Vision"), (_, _, _) =>
-                throw new InvalidOperationException("A walkthrough must never send, save or publish."), new PixelRect(0, 0, Width, Height));
+            var first = new AssistantLabel(Guid.NewGuid(), "Studio Vision");
+            var second = new AssistantLabel(Guid.NewGuid(), "Mochi Vision");
+            var editor = new EditorWindow(Pixels.Decode(source), settings, () => first with { Choices = () => [first, second] }, (_, _, _) =>
+                throw new InvalidOperationException("A walkthrough must never send, save or publish."), new PixelRect(0, 0, Width, Height), isNewCapture: true);
             editor.Show();
             try
             {
                 var surface = Find<Panel>(editor, "Editor");
                 await MoveAsync(surface, editor, new Point(150, 110), 24);
-                await DragAsync(surface, editor, new Point(1105, 557), 33);
+                await DragAsync(surface, editor, new Point(1105, 574), 33);
                 await Sequence(surface, 19);
                 await PressAsync(surface, editor, "Tool.Rectangle");
-                await MoveAsync(surface, editor, new Point(198, 199), 18);
-                await DragAsync(surface, editor, new Point(622, 480), 23);
+                await MoveAsync(surface, editor, new Point(222, 190), 18);
+                await DragAsync(surface, editor, new Point(640, 548), 23);
                 await PressAsync(surface, editor, "Tool.Arrow");
-                await MoveAsync(surface, editor, new Point(802, 166), 16);
-                await DragAsync(surface, editor, new Point(603, 274), 19);
+                await MoveAsync(surface, editor, new Point(804, 197), 16);
+                await DragAsync(surface, editor, new Point(696, 309), 19);
                 await Sequence(surface, 12);
                 check(Find<PixelCanvas>(editor, "Canvas").Scene.Marks is [{ Tool: Tool.Rectangle }, { Tool: Tool.Arrow }],
                     "walkthrough created the rectangle and arrow using pointer input");
+                await PressAsync(surface, editor, "Tool.Select");
+                await MoveAsync(surface, editor, new Point(750, 253), 14);
+                await DragAsync(surface, editor, new Point(750, 253), 2);
+                await MoveAsync(surface, editor, new Point(696, 309), 11);
+                await DragAsync(surface, editor, new Point(642, 287), 18);
+                var canvas = Find<PixelCanvas>(editor, "Canvas");
+                check(canvas.Selected == 1 && Math.Abs(canvas.View.ToView(canvas.Scene.Marks[1].B).X - 642) < 2,
+                    "walkthrough redirected the arrow using a real endpoint grip");
+                await Sequence(surface, 11);
                 await PressAsync(surface, editor, "Ask");
                 await editor.Pending;
                 await Sequence(surface, 20);
-                await PressAsync(surface, editor, "Recipe.Custom");
                 var question = Find<TextBox>(editor, "Question");
+                check(string.IsNullOrEmpty(question.Text), "walkthrough opens a blank custom prompt");
+                await PressAsync(surface, editor, "ChooseAssistant");
+                await Sequence(surface, 18);
+                Find<TextBox>(editor, "AssistantSearch").Text = "Mochi";
+                await Sequence(surface, 8);
+                await PressAsync(surface, editor, "AssistantChoice.0");
+                await Sequence(surface, 15);
+                check(Find<TextBlock>(editor, "AssistantName").Text == "Mochi Vision", "walkthrough changed only the per-image assistant");
                 _pointer = null;
                 foreach (var character in "裁成竖版海报时，怎样保留电车和远处的海岸线？")
                 {
@@ -135,8 +154,40 @@ internal sealed class Walkthrough(IModTestContext host, Stream output, string fo
                     "the live pin menu stays visible while picture opacity changes");
                 KeyPress(pin, Key.Escape);
                 await Sequence(surface, 13, background: background);
+                KeyPress(pin, Key.M);
+                await Sequence(surface, 20, background: background);
+                check(pin.IsThumbnail && pin.Width <= 157, "walkthrough shows a native thumbnail");
+                KeyPress(pin, Key.M);
+                await Sequence(surface, 21, background: background);
+                check(!pin.IsThumbnail && pin.Width > 300, "walkthrough restores the reference");
             }
             finally { pin.Close(); }
+            // A manual step uses two overlapping crops of the synthetic source, never the desktop.
+            SKBitmap Pane(int top) => Renderer.Flatten(photo, new(new(0, top, photo.Width, photo.Height - 236), []));
+            var scroll = new ScrollWindow(Pane(0), null, settings, host.Services.GetRequiredService<IWindowHelper>(),
+                _ => throw new InvalidOperationException("No screen access in the walkthrough."), 1, default,
+                _ => Task.FromResult<SKBitmap?>(Pane(236)));
+            scroll.Show();
+            try
+            {
+                var bar = Find<Border>(scroll, "ScrollStatus");
+                await Sequence(bar, 16, background: background);
+                Click(scroll, Find<Button>(scroll, "ScrollNext"));
+                var review = Find<Button>(scroll, "ReviewScroll");
+                await AppearanceChecks.UntilAsync(host, () => scroll.IsVisible && review.IsEnabled);
+                await Sequence(bar, 15, background: background);
+                Click(scroll, review);
+                await Sequence(bar, 23, background: background);
+                var slider = Find<Slider>(scroll, "ScrollDistance");
+                await Sequence(bar, 27, t => slider.Value = 236 + Math.Round(16 * Math.Sin(t * Math.PI)), background);
+                await Sequence(bar, 13, background: background);
+                Click(scroll, Find<Button>(scroll, "AcceptSeam"));
+                await Sequence(bar, 17, background: background);
+                scroll.Stop(true);
+                using var joined = await scroll.Completion;
+                check(joined?.Height == coast.Height, "walkthrough adjusted a real scroll seam and returned the full page");
+            }
+            finally { if (scroll.IsVisible) scroll.Close(); }
             await Sequence(page, 22);
             Console.WriteLine($"Rendered {_frame} frames at {Width} x {Height}, BGRA 30 fps.");
         }

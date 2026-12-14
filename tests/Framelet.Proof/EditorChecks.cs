@@ -54,7 +54,7 @@ internal static class EditorChecks
                     await SettleAsync(host, editor);
                     await Task.Delay(210);
                     Renders.Save(surface, output, "select" + suffix);
-                    Drag(editor, new(128, 104), new(1004, 521));
+                    Drag(editor, new(128, 104), new(1004, 558));
                     await SettleAsync(host, editor);
                     check(editor.Selection.Width is >= 1166 and <= 1170 && canvas.Document.Current.Marks.Length == 0,
                         $"headless editor maps desktop selection to backing resolution ({editor.Selection.Width} px)");
@@ -68,9 +68,9 @@ internal static class EditorChecks
                         "F5 toggles non-exported guides for the current image only");
                     KeyPress(editor, Key.F5);
                     Click(editor, Find<Button>(editor, "Tool.Rectangle"));
-                    Drag(editor, new(195, 208), new(610, 476));
+                    Drag(editor, new(218, 184), new(627, 532));
                     KeyPress(editor, Key.N);
-                    Drag(editor, new(197, 211), new(197, 211));
+                    Drag(editor, new(218, 184), new(218, 184));
                     KeyPress(editor, Key.T);
                     editor.MouseMove(new Point(684, 180));
                     editor.MouseDown(new Point(684, 180), MouseButton.Left);
@@ -86,13 +86,13 @@ internal static class EditorChecks
                     annotation.Text = Of("保留这辆电车", "Keep the tram");
                     KeyPress(editor, Key.Enter);
                     KeyPress(editor, Key.A);
-                    Drag(editor, new(692, 223), new(608, 283));
+                    Drag(editor, new(705, 223), new(627, 283));
                     editor.MouseMove(new Point(920, 472));
                     await SettleAsync(host, editor);
                     check(canvas.Scene.Marks is [{ Tool: Tool.Rectangle }, { Tool: Tool.Step }, { Tool: Tool.Text }, { Tool: Tool.Arrow }],
                         "mouse toolbar and keyboard tools commit four visible annotations");
                     KeyPress(editor, Key.V);
-                    Drag(editor, new(650, 253), new(650, 253));
+                    Drag(editor, new(666, 253), new(666, 253));
                     await SettleAsync(host, editor);
                     var originalArrow = canvas.Scene.Marks[^1];
                     check(canvas.Selected == 3 && Find<Button>(editor, "ReverseArrow").IsEffectivelyVisible &&
@@ -104,7 +104,7 @@ internal static class EditorChecks
                     Click(editor, Find<Button>(editor, "DeleteMark"));
                     check(canvas.Scene.Marks.Length == 4 && canvas.Scene.Marks[^1] == originalArrow,
                         "toolbar delete removes only the duplicate and keeps the original direction");
-                    Drag(editor, new(650, 253), new(650, 253));
+                    Drag(editor, new(666, 253), new(666, 253));
                     await SettleAsync(host, editor);
                     await Task.Delay(205);
                     Renders.Save(surface, output, "editor" + suffix);
@@ -126,11 +126,14 @@ internal static class EditorChecks
                     check(received is null && string.IsNullOrEmpty(prompt.Text) &&
                         Find<Button>(editor, "Recipe.Custom").Tag is Tone.Accent && !Find<Button>(editor, "Send").IsEnabled,
                         "F2 defaults to an empty, focused custom question with no accidental send");
+                    await Task.Delay(242);
                     Renders.Save(surface, output, "ask-empty" + suffix);
                     Click(editor, Find<Button>(editor, "ChooseAssistant"));
                     await SettleAsync(host, editor);
                     var filter = Find<TextBox>(editor, "AssistantSearch");
                     check(filter.IsFocused, "the assistant picker focuses search instead of the underlying question");
+                    await Task.Delay(210);
+                    Renders.Save(surface, output, "assistants" + suffix);
                     filter.Text = "MOCHI";
                     await SettleAsync(host, editor);
                     await Task.Delay(170);
