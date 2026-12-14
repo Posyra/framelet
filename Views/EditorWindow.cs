@@ -32,6 +32,8 @@ internal sealed partial class EditorWindow : Window
     private readonly Panel _layers;
     private readonly Canvas _floating = new();
     private readonly PixelRect? _desktop;
+    private readonly Size _displaySize;
+    private bool _isPlacing, _isPlacementQueued;
     private readonly Func<EditorWindow, EditorResult, CancellationToken, Task<bool>> _deliver;
     private readonly Func<AssistantLabel> _assistant;
     private readonly CancellationTokenSource _lifetime = new();
@@ -77,8 +79,9 @@ internal sealed partial class EditorWindow : Window
             WindowStartupLocation = WindowStartupLocation.Manual;
             Position = bounds.Position;
             MinWidth = MinHeight = 1;
-            Width = bounds.Width / scaling;
-            Height = bounds.Height / scaling;
+            _displaySize = new Size(bounds.Width / scaling, bounds.Height / scaling);
+            Width = _displaySize.Width;
+            Height = _displaySize.Height;
             CanResize = false;
             ShowInTaskbar = false;
             Topmost = true;
@@ -135,6 +138,13 @@ internal sealed partial class EditorWindow : Window
         Deactivated += (_, _) => _canvas.IsPanning = false;
         Opened += (_, _) =>
         {
+            if (frozen)
+            {
+                CoverDisplay();
+                PositionChanged += (_, _) => QueuePlacement();
+                Resized += (_, _) => QueuePlacement();
+                QueuePlacement();
+            }
             _canvas.Focus();
             RefreshTools();
             if (!frozen && (_askFirst || _isNewCapture)) Dispatcher.UIThread.Post(Selected);
@@ -151,6 +161,33 @@ internal sealed partial class EditorWindow : Window
             _lifetime.Dispose();
         };
         RefreshTools();
+    }
+
+    // Initial layout is clamped to MaxAutoSizeHint (the work area on macOS). Reassert
+    // the full display on the native peer after opening, before the first paint. A
+    // system full-screen transition would animate and create a new macOS Space.
+    private void CoverDisplay()
+    {
+        if (_desktop is not { } bounds || !IsVisible || _isClosed || PlatformImpl is not { } peer) return;
+        _isPlacing = true;
+        try
+        {
+            if (Math.Abs(peer.ClientSize.Width - _displaySize.Width) > .01 || Math.Abs(peer.ClientSize.Height - _displaySize.Height) > .01)
+                peer.Resize(_displaySize, WindowResizeReason.Application);
+            if (Position != bounds.Position) Position = bounds.Position;
+        }
+        finally { _isPlacing = false; }
+    }
+
+    private void QueuePlacement()
+    {
+        if (_isPlacing || _isPlacementQueued || _isClosed || !IsVisible) return;
+        _isPlacementQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            try { CoverDisplay(); }
+            finally { _isPlacementQueued = false; }
+        }, DispatcherPriority.Loaded);
     }
 
     private void Switch(CaptureMode mode)

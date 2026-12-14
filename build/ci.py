@@ -86,6 +86,8 @@ def run(host: Path, candidate: str | None) -> None:
         if sys.platform == 'linux':
             native = ['xvfb-run', '-a', 'env', 'FRAMELET_TEST_XVFB=isolated', *native]
         subprocess.run(native, env=env, check=True, timeout=45)
+        if sys.platform == 'darwin':
+            subprocess.run([*suite, '--native-overlay'], env=env, check=True, timeout=45)
     verify_assets(folder, version, revision, candidate)
     print(f'Verified {package.name} on {runtime()} with EveryWhere {HOST_VERSION} (SHA-256 {candidate})')
     if 'GITHUB_OUTPUT' in os.environ:

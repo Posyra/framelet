@@ -34,7 +34,7 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scen
         using (var pixels = new SKAutoCanvasRestore(canvas))
         {
             canvas.Translate(view.X, view.Y);
-            canvas.Scale(view.Scale);
+            canvas.Scale(view.Scale, view.ScaleY);
             canvas.DrawImage(image, 0, 0, view.Scale >= 2 ? Pixels.Sharp : Pixels.Smooth);
             Renderer.Paint(canvas, image, scene);
         }

@@ -34,6 +34,14 @@ internal static class PixelChecks
         var pixel = fit.ToView(point);
         var zoom = fit.ZoomAt(pixel.X, pixel.Y, 14);
         check(SKPoint.Distance(point, zoom.ToSource(pixel.X, pixel.Y)) < .001, "zoom preserves cursor pixel");
+        var downsampled = new Box(0, 0, 4096, 2303);
+        var display = Viewport.Display(1536, 864, downsampled);
+        var edge = display.ToView(downsampled);
+        var cursor = new SKPoint(1113.25f, 641.5f);
+        var detail = display.ZoomAt(cursor.X, cursor.Y, 2.1f);
+        check(edge.Left == 0 && edge.Top == 0 && Math.Abs(edge.Right - 1536) < .001 && Math.Abs(edge.Bottom - 864) < .001 &&
+            SKPoint.Distance(display.ToSource(cursor.X, cursor.Y), detail.ToSource(cursor.X, cursor.Y)) < .001,
+            "rounded HiDPI input has no gutters and preserves the same pixel under the pointer");
         var constrained = Document.Constrain(Tool.Line, new(130, 80), new(149, 94), extent);
         check(Math.Abs(constrained.X - 130 - (constrained.Y - 80)) < .01f && constrained.Y <= 95, "45 degree snap respects image bounds");
         var doc = new Document(150, 95, false, 4);

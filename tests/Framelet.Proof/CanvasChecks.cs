@@ -64,6 +64,14 @@ internal static class CanvasChecks
                 "Skia compositor cover agrees with the exported image");
             content.Zoom(1.5, new Point(500, 280));
             check(content.View.Scale > 1.49f && content.Scene.Crop == new Box(180, 140, 640, 420), "viewport zoom leaves the export geometry unchanged");
+            content.IsPanning = true;
+            Drag(window, new(250, 160), new(940, 580));
+            content.IsPanning = false;
+            var visible = content.View.ToView(content.Document.Image);
+            check(visible.Left <= 0 && visible.Top <= 0 && visible.Right >= 960 && visible.Bottom >= 600, "panning cannot uncover a frozen display edge");
+            content.Zoom(.001);
+            check(content.View.ToView(content.Document.Image) == SKRect.Create(960, 600) && content.DisplayZoom == 1,
+                "zooming out stops at full display coverage");
         }
         finally { window.Close(); }
     }

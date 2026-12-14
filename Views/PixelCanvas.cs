@@ -14,6 +14,7 @@ internal sealed class PixelCanvas : Control, IDisposable
     public Document Document { get; }
     public Scene Scene => _preview ?? Document.Current;
     public Viewport View => _viewport ?? Fit();
+    public float DisplayZoom => IsFrozen ? View.Scale / Fit().Scale : View.Scale;
     public bool IsDragging => _drag != Gesture.None;
     public bool IsPanning { get; set; }
     public bool IsFrozen { get; }
@@ -155,8 +156,9 @@ internal sealed class PixelCanvas : Control, IDisposable
     public void Zoom(double factor, Point? pivot = null)
     {
         var at = pivot ?? new Point(Bounds.Width / 2, Bounds.Height / 2);
-        var scale = (float)Math.Clamp(View.Scale * factor, Math.Min(Fit().Scale, 1) * .6f, Math.Max(18, Fit().Scale * 2));
-        _viewport = KeepVisible(View.ZoomAt((float)at.X, (float)at.Y, scale));
+        var fit = Fit().Scale;
+        var scale = (float)Math.Clamp(View.Scale * factor, IsFrozen ? fit : Math.Min(fit, 1) * .6f, Math.Max(18, fit * 2));
+        _viewport = IsFrozen && scale <= fit ? null : KeepVisible(View.ZoomAt((float)at.X, (float)at.Y, scale));
         Notify();
     }
 
@@ -164,7 +166,7 @@ internal sealed class PixelCanvas : Control, IDisposable
     {
         var w = (float)Bounds.Width;
         var h = (float)Bounds.Height;
-        if (IsFrozen) return Viewport.Fit(w, h, Document.Image);
+        if (IsFrozen) return Viewport.Display(w, h, Document.Image);
         // Reserve space for both tool rows even before the first ink selection. Changing brushes must
         // not make the image jump or obstruct the bottom pixels of a small reference image.
         const float header = 85;
@@ -176,7 +178,12 @@ internal sealed class PixelCanvas : Control, IDisposable
     private Viewport KeepVisible(Viewport viewport)
     {
         var w = _source.Width * viewport.Scale;
-        var h = _source.Height * viewport.Scale;
+        var h = _source.Height * viewport.ScaleY;
+        if (IsFrozen) return viewport with
+        {
+            X = Math.Clamp(viewport.X, Math.Min(0, (float)Bounds.Width - w), 0),
+            Y = Math.Clamp(viewport.Y, Math.Min(0, (float)Bounds.Height - h), 0)
+        };
         var inset = Math.Min(48, Math.Min(w, h) / 2);
         return viewport with
         {

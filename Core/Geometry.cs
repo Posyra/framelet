@@ -57,21 +57,27 @@ internal readonly record struct Box(int X, int Y, int Width, int Height)
 }
 
 /// <summary>Image-to-view transform. Pan and zoom change presentation, never the recorded source coordinates.</summary>
-internal readonly record struct Viewport(float X, float Y, float Scale)
+internal readonly record struct Viewport(float X, float Y, float Scale, float ScaleY)
 {
-    public SKPoint ToSource(float x, float y) => new((x - X) / Scale, (y - Y) / Scale);
-    public SKPoint ToView(SKPoint p) => new(X + p.X * Scale, Y + p.Y * Scale);
-    public SKRect ToView(Box box) => SKRect.Create(X + box.X * Scale, Y + box.Y * Scale, box.Width * Scale, box.Height * Scale);
+    public SKPoint ToSource(float x, float y) => new((x - X) / Scale, (y - Y) / ScaleY);
+    public SKPoint ToView(SKPoint p) => new(X + p.X * Scale, Y + p.Y * ScaleY);
+    public SKRect ToView(Box box) => SKRect.Create(X + box.X * Scale, Y + box.Y * ScaleY, box.Width * Scale, box.Height * ScaleY);
 
     public Viewport ZoomAt(float x, float y, float next)
     {
         var fixedPoint = ToSource(x, y);
-        return new(x - fixedPoint.X * next, y - fixedPoint.Y * next, next);
+        var nextY = next * (ScaleY / Scale);
+        return new(x - fixedPoint.X * next, y - fixedPoint.Y * nextY, next, nextY);
     }
+
+    // A frozen desktop has known edge coordinates. A capture provider may have rounded
+    // its two pixel dimensions independently when downsampling a high-DPI screen.
+    public static Viewport Display(float width, float height, Box image) =>
+        new(0, 0, Math.Max(.0001f, width / image.Width), Math.Max(.0001f, height / image.Height));
 
     public static Viewport Fit(float width, float height, Box image, float margin = 0)
     {
         var scale = Math.Max(.0001f, Math.Min((width - 2 * margin) / image.Width, (height - 2 * margin) / image.Height));
-        return new((width - image.Width * scale) / 2 - image.X * scale, (height - image.Height * scale) / 2 - image.Y * scale, scale);
+        return new((width - image.Width * scale) / 2 - image.X * scale, (height - image.Height * scale) / 2 - image.Y * scale, scale, scale);
     }
 }

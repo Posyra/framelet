@@ -164,7 +164,7 @@ internal sealed partial class EditorWindow
         _palette.IsVisible = _bar.IsVisible && tool is not (Tool.Select or Tool.Cover or Tool.Eraser or Tool.Picker);
         _top.IsVisible = idle;
         _hints.IsVisible = idle && !crop.HasArea && _settings.HasHints;
-        _zoom.Text = $"{Math.Round(_canvas.View.Scale * 100)}%";
+        _zoom.Text = $"{Math.Round(_canvas.DisplayZoom * 100)}%";
         _undo.IsEnabled = _canvas.Document.CanUndo;
         _redo.IsEnabled = _canvas.Document.CanRedo;
         _k.SetTone(_decorate, _style.Enabled ? Tone.Accent : Tone.Plain);
