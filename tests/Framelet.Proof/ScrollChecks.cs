@@ -72,25 +72,38 @@ internal static class ScrollChecks
         }
         finally { if (controls.IsVisible) controls.Close(); }
         var full = new Region(new(0, 0, 8192, 8192), new(0, 0, 320, 235), new(0, 0, 320, 235));
-        var hidden = false;
+        // Observe both phases for multiple real reads. Polling opacity after a match
+        // races the next capture, when a hidden toolbar is the expected state.
+        var allHidden = true;
+        var reads = 0;
+        var restores = 0;
         ScrollWindow? overlay = null;
-        var sampled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         overlay = new ScrollWindow(PixelChecks.Pattern(320, 235), full, new FrameletSettings { ScrollInterval = 160 },
             host.Services.GetRequiredService<IWindowHelper>(), _ =>
             {
-                hidden = overlay is { Opacity: 0 };
-                sampled.TrySetResult();
+                allHidden &= overlay is { Opacity: 0 } && restores == reads;
+                reads++;
                 return Task.FromResult(PixelChecks.Pattern(320, 235, 25));
             }, 1, default);
+        void OnVisibility(object? sender, AvaloniaPropertyChangedEventArgs args)
+        {
+            if (args.Property == Visual.OpacityProperty && overlay.Opacity == 1 && reads > 0) restores++;
+        }
+        overlay.PropertyChanged += OnVisibility;
         overlay.Show();
         try
         {
-            await sampled.Task.WaitAsync(TimeSpan.FromSeconds(3));
-            await AppearanceChecks.UntilAsync(host, () => Find<ScrollPreview>(overlay, "ScrollPreview").Pages == 2);
-            check(hidden && overlay.Height == 60 && overlay.Opacity == 1,
-                "the full-screen capture callback runs with the entire toolbar and thumbnail hidden, then restores both");
+            var preview = Find<ScrollPreview>(overlay, "ScrollPreview");
+            await AppearanceChecks.UntilAsync(host, () => restores >= 2 && preview.Pages == 2, 5000);
+            check(allHidden && overlay.Height == 60 && restores >= 2 && reads - restores is 0 or 1,
+                $"each full-screen read hides the toolbar and thumbnail, then restores both ({reads} reads, {restores} restores)");
         }
-        finally { overlay.Stop(false); await overlay.Completion.WaitAsync(TimeSpan.FromSeconds(3)); }
+        finally
+        {
+            overlay.PropertyChanged -= OnVisibility;
+            overlay.Stop(false);
+            await overlay.Completion.WaitAsync(TimeSpan.FromSeconds(3));
+        }
         await FinalSampleAsync(host, region, check);
         await AnimatedAsync(host, output, check);
         await ManualAsync(host, settings, check);

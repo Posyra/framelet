@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
 using Everywhere.I18N;
@@ -182,10 +183,24 @@ internal static class PickerChecks
         var cached = Find<Image>(popup, "HistoryThumbnail").Source;
         search.Text = picture.Width.ToString();
         await SettleAsync(host, popup);
-        Click(popup, Find<Button>(popup, "HistoryLayout"));
-        check(popup.IsResizing && search.IsFocused, "changing history density animates native bounds without losing keyboard focus");
+        // A headless pointer gesture pumps the compositor before MouseUp returns.
+        // Observe launch in the actual Click event and check focus again at rest.
+        var toggle = Find<Button>(popup, "HistoryLayout");
+        var started = false;
+        var focused = false;
+        void OnClick(object? sender, RoutedEventArgs args)
+        {
+            started = popup.IsResizing;
+            focused = search.IsFocused;
+        }
+        toggle.Click += OnClick;
+        try { Click(popup, toggle); }
+        finally { toggle.Click -= OnClick; }
+        check(started, $"changing history density starts a native resize ({LocaleManager.CurrentLocale})");
         await AppearanceChecks.UntilAsync(host, () => !popup.IsResizing);
         await SettleAsync(host, popup);
+        check(focused && search.IsFocused,
+            $"the history search has focus at resize launch and completion (start {focused}, end {search.IsFocused})");
         check(ReferenceEquals(cached, Find<Image>(popup, "HistoryThumbnail").Source),
             "filtering and switching layouts reuse the decoded thumbnail");
         check(popup.ClientSize.Width >= 500 && popup.ClientSize.Height >= 540 && search.Text == picture.Width.ToString() &&
