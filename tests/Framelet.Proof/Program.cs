@@ -24,6 +24,7 @@ try
     {
         Check(Dispatcher.UIThread.CheckAccess(), "isolated EveryWhere UI thread");
         PixelChecks.Run(Check);
+        StitchChecks.Run(Check);
         ShortcutChecks.Run(Check);
         await ClipboardChecks.RunAsync(Check);
         Renders.Icon(output, Check);
