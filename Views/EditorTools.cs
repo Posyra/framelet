@@ -22,6 +22,7 @@ internal sealed partial class EditorWindow
     private readonly TextBlock _size, _zoom;
     private readonly Button _undo, _redo, _fill, _decorate;
     private readonly TextBox _hex;
+    private readonly Button _reverse, _duplicate, _delete;
     private readonly WrapPanel _toolRow = new();
     private readonly Border _bar, _palette;
     private readonly Grid _toolLayout;
@@ -34,7 +35,7 @@ internal sealed partial class EditorWindow
 
     private static (Tool Tool, Glyph Glyph, Key Key, string Label)[] Definitions() =>
     [
-        (Tool.Select, Glyph.Pointer, Key.V, Of("选择、移动或调整选区", "Select, move or resize")),
+        (Tool.Select, Glyph.Pointer, Key.V, Of("选择标注 · 拖动控制点缩放或改向 · Alt 拖动选区", "Select annotations · Drag handles to resize or redirect · Alt-drag crop")),
         (Tool.Rectangle, Glyph.Rectangle, Key.R, Of("矩形", "Rectangle")),
         (Tool.Ellipse, Glyph.Oval, Key.O, Of("椭圆", "Ellipse")),
         (Tool.Arrow, Glyph.ArrowUpRight, Key.A, Of("箭头", "Arrow")),
@@ -110,7 +111,7 @@ internal sealed partial class EditorWindow
             _k.Button(Glyph.Plus, null, Of("增大", "Increase"), () => Adjust(1), height: 26, iconSize: 14));
         _size.MinWidth = 33;
         _size.TextAlignment = TextAlignment.Center;
-        _inkOptions.Children.AddRange([swatches, _hex, _k.Divider(true), scale, _fill]);
+        _inkOptions.Children.AddRange([swatches, _hex, _k.Divider(true), scale, _fill, _reverse, _duplicate, _delete]);
         _inkOptions.Orientation = Orientation.Horizontal;
         _inkOptions.Spacing = 6;
         return _k.Card(_inkOptions, 14, 6, _k.Glass, shadow: true).Named("Ink");
@@ -167,7 +168,11 @@ internal sealed partial class EditorWindow
         var idle = !_canvas.IsDragging && isEditing && !_isChromeHidden;
         var tool = ActiveTool;
         _bar.IsVisible = crop.HasArea && idle;
-        _palette.IsVisible = _bar.IsVisible && tool is not (Tool.Select or Tool.Cover or Tool.Eraser or Tool.Picker);
+        var selected = _canvas.Selected >= 0;
+        _palette.IsVisible = _bar.IsVisible && (selected || tool is not (Tool.Select or Tool.Cover or Tool.Eraser or Tool.Picker));
+        _reverse.IsVisible = selected && tool == Tool.Arrow;
+        _duplicate.IsVisible = _delete.IsVisible = selected;
+        _inkOptions.Children[3].IsVisible = tool != Tool.Cover;
         _top.IsVisible = idle;
         _hints.IsVisible = idle && !crop.HasArea && _settings.HasHints;
         _smaller.IsEnabled = !_canvas.IsFrozen || _canvas.DisplayZoom > 1.001f;
@@ -191,8 +196,8 @@ internal sealed partial class EditorWindow
         if (!_hex.IsFocused) _hex.Text = Pixels.Hex(ink.Color);
         _fill.IsVisible = tool is Tool.Rectangle or Tool.Ellipse or Tool.Text;
         _k.SetTone(_fill, (tool == Tool.Text ? ink.HasOutline : ink.IsFilled) ? Tone.Accent : Tone.Plain);
-        _inkOptions.Children[0].IsVisible = tool is not (Tool.Mosaic or Tool.Blur);
-        _hex.IsVisible = _inkOptions.Children[0].IsVisible && ClientSize.Width >= 575;
+        _inkOptions.Children[0].IsVisible = tool is not (Tool.Mosaic or Tool.Blur or Tool.Cover);
+        _hex.IsVisible = _inkOptions.Children[0].IsVisible && ClientSize.Width >= (selected ? 650 : 575);
         _inkOptions.Children[2].IsVisible = _inkOptions.Children[0].IsVisible;
         Reposition();
     }
@@ -215,6 +220,9 @@ internal sealed partial class EditorWindow
         _toolRow.MaxWidth = Math.Max(290, w - 52);
         _bar.MaxWidth = Math.Max(316, w - 20);
         _bar.Measure(new Size(_bar.MaxWidth, h));
+        var swatches = (StackPanel)_inkOptions.Children[0];
+        var visible = w < 440 ? 4 : w < 540 && _canvas.Selected >= 0 ? 6 : 9;
+        for (var i = 0; i < swatches.Children.Count; i++) swatches.Children[i].IsVisible = i < visible;
         _palette.Measure(new Size(w, h));
         DockControls(w, h);
     }

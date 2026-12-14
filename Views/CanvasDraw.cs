@@ -110,15 +110,36 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scen
         }
         if ((uint)selected < (uint)scene.Marks.Length)
         {
-            var area = view.ToView(scene.Marks[selected].Bounds);
-            area.Inflate(6, 6);
-            using var dash = SKPathEffect.CreateDash([5, 3], 0);
-            p.PathEffect = dash;
-            p.Style = SKPaintStyle.Stroke;
-            p.Color = SKColors.White;
-            p.StrokeWidth = 1.5f;
-            canvas.DrawRect(area, p);
-            p.PathEffect = null;
+            var mark = scene.Marks[selected];
+            Span<MarkHandle> grips = stackalloc MarkHandle[MarkEditing.MaxHandles];
+            var count = MarkEditing.Handles(mark, view, grips);
+            if (!mark.IsLine && grips[0].Grip != Grip.Start)
+            {
+                var area = view.ToView(MarkEditing.Frame(mark, mark.Bounds));
+                using var dash = SKPathEffect.CreateDash([5, 3], 0);
+                p.PathEffect = dash;
+                p.Style = SKPaintStyle.Stroke;
+                p.StrokeWidth = 2.8f;
+                p.Color = Ink.WithAlpha(183);
+                canvas.DrawRect(area, p);
+                p.StrokeWidth = 1.3f;
+                p.Color = Accent;
+                canvas.DrawRect(area, p);
+                p.PathEffect = null;
+            }
+            p.Style = SKPaintStyle.Fill;
+            foreach (var handle in grips[..count])
+            {
+                var pt = view.ToView(handle.Point);
+                var tip = mark.Tool == Tool.Arrow && handle.Grip == Grip.End;
+                var radius = SKPoint.Distance(view.ToView(hover), pt) < 8.5 ? 6f : 4.6f;
+                p.Color = Ink.WithAlpha(210);
+                canvas.DrawCircle(pt, radius + 1.3f, p);
+                p.Color = SKColors.White;
+                canvas.DrawCircle(pt, radius, p);
+                p.Color = tip ? mark.Ink.Color : Accent;
+                canvas.DrawCircle(pt, radius - 1.6f, p);
+            }
         }
         if (sample is { } color) Magnifier(canvas, p, location, color);
     }

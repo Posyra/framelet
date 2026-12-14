@@ -89,8 +89,26 @@ internal static class EditorChecks
                     await SettleAsync(host, editor);
                     check(canvas.Scene.Marks is [{ Tool: Tool.Rectangle }, { Tool: Tool.Step }, { Tool: Tool.Text }, { Tool: Tool.Arrow }],
                         "mouse toolbar and keyboard tools commit four visible annotations");
-                    await Task.Delay(175);
+                    KeyPress(editor, Key.V);
+                    Drag(editor, new(650, 253), new(650, 253));
+                    await SettleAsync(host, editor);
+                    var originalArrow = canvas.Scene.Marks[^1];
+                    check(canvas.Selected == 3 && Find<Button>(editor, "ReverseArrow").IsEffectivelyVisible &&
+                        Find<Button>(editor, "DeleteMark").IsEffectivelyVisible, "the pointer exposes arrow direction, duplicate and delete controls");
+                    Click(editor, Find<Button>(editor, "ReverseArrow"));
+                    check(canvas.Scene.Marks[^1].B == originalArrow.A, "toolbar reverse changes the selected tip");
+                    KeyPress(editor, Key.X);
+                    Click(editor, Find<Button>(editor, "DuplicateMark"));
+                    Click(editor, Find<Button>(editor, "DeleteMark"));
+                    check(canvas.Scene.Marks.Length == 4 && canvas.Scene.Marks[^1] == originalArrow,
+                        "toolbar delete removes only the duplicate and keeps the original direction");
+                    Drag(editor, new(650, 253), new(650, 253));
+                    await SettleAsync(host, editor);
+                    await Task.Delay(205);
                     Renders.Save(surface, output, "editor" + suffix);
+                    KeyPress(editor, Key.Escape);
+                    check(canvas.Selected == -1 && editor.IsVisible, "Escape clears the annotation selection before closing the editor");
+                    await SettleAsync(host, editor);
                     Click(editor, Find<Button>(editor, "Ask"));
                     await editor.Pending;
                     await SettleAsync(host, editor);

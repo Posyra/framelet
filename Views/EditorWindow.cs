@@ -87,6 +87,12 @@ internal sealed partial class EditorWindow : Window
         _size = _k.Text("", 12, _k.Ink, FontWeight.Medium);
         _fill = _k.Button(Glyph.Paint, null, Of("切换填充或文字描边", "Toggle fill or text outline"), FillOrOutline, height: 26, iconSize: 15).Named("Fill");
         _hex = _k.Input("#RRGGBB").Named("Hex");
+        _reverse = _k.Button(Glyph.ArrowsExchange, null, Of("箭头反向  X", "Reverse arrow  X"), _canvas.ReverseArrow,
+            height: 26, iconSize: 15).Named("ReverseArrow");
+        _duplicate = _k.Button(Glyph.CopyPlus, null, Of("复制标注  ⌘ / Ctrl + D", "Duplicate annotation  ⌘ / Ctrl + D"), _canvas.DuplicateSelected,
+            height: 26, iconSize: 15).Named("DuplicateMark");
+        _delete = _k.Button(Glyph.Trash, null, Of("删除标注  Delete", "Delete annotation  Delete"), _canvas.DeleteSelected,
+            Tone.Warning, 26, 15).Named("DeleteMark");
         _palette = Palette();
         _guide = _k.Button(Glyph.Grid3x3, null, Of("三分构图线  F5", "Rule of thirds  F5"), _canvas.ToggleGuides, height: 29, iconSize: 16).Named("Guides");
         _smaller = _k.Button(Glyph.ZoomOut, null, Of("缩小", "Zoom out"), () => _canvas.Zoom(.8), height: 28, iconSize: 16).Named("ZoomOut");
@@ -237,6 +243,7 @@ internal sealed partial class EditorWindow : Window
             else if (_framePanel is not null) EndFrame();
             else if (_textEditor is not null) EndText(false);
             else if (_hex.IsFocused) _canvas.Focus();
+            else if (_canvas.Selected >= 0) _canvas.SetTool(Tool.Select);
             else Cancel();
             e.Handled = true;
             return;
@@ -278,6 +285,7 @@ internal sealed partial class EditorWindow : Window
                 case Key.C: Submit(EditorAction.Copy); break;
                 case Key.S: Submit(shift ? EditorAction.SaveAs : EditorAction.Save); break;
                 case Key.Enter: Ask(); break;
+                case Key.D when _canvas.Selected >= 0: _canvas.DuplicateSelected(); break;
                 case Key.Delete: _canvas.ClearMarks(); break;
                 default: return;
             }
@@ -291,6 +299,7 @@ internal sealed partial class EditorWindow : Window
                 case Key.F2: Shortcut(CommandKey.Ask); break;
                 case Key.F3: Shortcut(CommandKey.Pin); break;
                 case Key.Space: _canvas.IsPanning = true; break;
+                case Key.X when ActiveTool == Tool.Arrow: _canvas.ReverseArrow(); break;
                 case Key.G: Submit(EditorAction.Style); break;
                 case Key.F5: _canvas.ToggleGuides(); break;
                 case Key.F4: _isChromeHidden = !_isChromeHidden; RefreshTools(); break;

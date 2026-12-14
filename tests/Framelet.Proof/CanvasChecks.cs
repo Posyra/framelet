@@ -54,6 +54,42 @@ internal static class CanvasChecks
             content.DeleteSelected();
             content.Undo();
             check(content.Scene.Marks.Length == 3, "Delete and Undo restore a single selected mark");
+            content.SetTool(Tool.Select);
+            var cropBefore = content.Scene.Crop;
+            var arrowBefore = content.Scene.Marks[0];
+            Drag(window, new(320, 360), new(240, 404));
+            var arrowAfter = content.Scene.Marks[0];
+            check(arrowAfter.B == new SKPoint(240, 404) && arrowAfter.A == arrowBefore.A && content.Selected == 0 && content.Scene.Crop == cropBefore,
+                "dragging an unselected arrow tip redirects it without moving the crop or tail");
+            content.ReverseArrow();
+            check(content.Scene.Marks[0].A == arrowAfter.B && content.Scene.Marks[0].B == arrowAfter.A,
+                "one-click reverse swaps the exact endpoints");
+            content.Undo(); content.Undo();
+            check(content.Scene.Marks[0] == arrowBefore, "one undo step for the entire gesture and one for reverse");
+            Drag(window, new(390, 190), new(390, 190));
+            Drag(window, new(490, 190), new(480, 214));
+            check(content.Scene.Marks[1].Path[^1] == new SKPoint(480, 214), "the horizontal pen endpoint can pivot around its anchor");
+            content.DuplicateSelected();
+            check(content.Selected == 3 && content.Scene.Marks.Length == 4 && content.Scene.Marks[3].Path[0] != content.Scene.Marks[1].Path[0],
+                "duplicate makes an independently editable path");
+            content.DeleteSelected();
+            content.SetTool(Tool.Rectangle);
+            Drag(window, new(408, 368), new(685, 494));
+            content.SetTool(Tool.Select);
+            Drag(window, new(506, 442), new(506, 442));
+            var rectangle = content.Document.Current;
+            window.MouseDown(new(685, 494), MouseButton.Left);
+            window.MouseMove(new(761, 517), RawInputModifiers.LeftMouseButton);
+            check(content.Scene.Marks[^1].Area.Right == 761 && content.Document.Current == rectangle,
+                "live resize follows the pointer without committing intermediate samples");
+            content.AbortGesture();
+            window.MouseUp(new(761, 517), MouseButton.Left);
+            check(content.Scene == rectangle, "cancel discards the complete resize preview");
+            Drag(window, new(685, 494), new(761, 517));
+            content.Nudge(4, 0, true);
+            check(content.Scene.Marks[^1].Area == new Box(408, 368, 357, 149) && content.Scene.Crop == cropBefore,
+                "dragging a corner and keyboard resizing target the selected annotation");
+            Renders.Save(content, output, "selected-rectangle");
             content.SetTool(Tool.Cover);
             Drag(window, new(190, 150), new(295, 220));
             Renders.Save(content, output, "canvas");

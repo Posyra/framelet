@@ -118,7 +118,7 @@ internal sealed class PixelCanvas : Control, IDisposable
 
     public void DeleteSelected()
     {
-        if (Selected < 0 || Selected >= Scene.Marks.Length) return;
+        if (IsDragging || Selected < 0 || Selected >= Scene.Marks.Length) return;
         Document.Remove(Selected);
         Selected = -1;
         Notify();
@@ -142,21 +142,47 @@ internal sealed class PixelCanvas : Control, IDisposable
     public void Nudge(int dx, int dy, bool resize)
     {
         if (!Scene.Crop.HasArea || IsDragging) return;
-        if (Selected >= 0) Document.Replace(Selected, Move(Scene.Marks[Selected], dx, dy));
+        if (Selected >= 0)
+        {
+            var mark = Scene.Marks[Selected];
+            var grip = !resize ? Grip.Move : mark.IsLine || mark.IsStroke && !mark.Bounds.HasArea && mark.Path.Length > 1
+                ? Grip.End : Grip.Right | Grip.Bottom;
+            ApplyChange(MarkEditing.Change(mark, grip, new(dx, dy), Scene.Crop));
+        }
         else Document.Select(Scene.Crop.Change(resize ? Grip.Right | Grip.Bottom : Grip.Move, dx, dy, Document.Image));
         Notify();
     }
 
-    private Mark Move(Mark mark, float dx, float dy)
+    public void ReverseArrow()
     {
-        var bounds = mark.Bounds;
-        var limit = Document.Image;
-        var left = Math.Min(0, limit.X - bounds.X);
-        var right = Math.Max(0, limit.Right - bounds.Right);
-        var top = Math.Min(0, limit.Y - bounds.Y);
-        var bottom = Math.Max(0, limit.Bottom - bounds.Bottom);
-        return mark.Translate(Math.Clamp(dx, left, right), Math.Clamp(dy, top, bottom));
+        if (IsDragging || Selected < 0 || Scene.Marks[Selected] is not { Tool: Tool.Arrow } arrow) return;
+        ApplyChange(arrow with { A = arrow.B, B = arrow.A });
+        Notify();
     }
+
+    public void DuplicateSelected()
+    {
+        if (IsDragging || Selected < 0) return;
+        var mark = Scene.Marks[Selected];
+        var offset = Math.Max(4, MathF.Round(14 / View.Scale));
+        var dx = mark.Bounds.Right + offset <= Scene.Crop.Right ? offset : -offset;
+        var dy = mark.Bounds.Bottom + offset <= Scene.Crop.Bottom ? offset : -offset;
+        var copy = MarkEditing.Change(mark, Grip.Move, new(dx, dy), Scene.Crop);
+        if (copy.Tool == Tool.Step) copy = copy with { Text = Scene.NextStep(_settings.FirstStep).ToString() };
+        Document.Add(copy);
+        Selected = Scene.Marks.Length - 1;
+        Notify();
+    }
+
+    private void ApplyChange(Mark next)
+    {
+        if (!next.IsDrawable || Document.Current.Marks[Selected] == next) return;
+        Document.Replace(Selected, next);
+        Ink = next.Ink;
+    }
+
+    private Grip HandleAt(SKPoint point) => Tool == Tool.Select && Selected >= 0
+        ? MarkEditing.Hit(Scene.Marks[Selected], point, View) : Grip.None;
 
     public void DetachDisplay()
     {
@@ -258,6 +284,8 @@ internal sealed class PixelCanvas : Control, IDisposable
             ColorSampled?.Invoke(ColorAt(_anchor));
             return;
         }
+        else if (Tool == Tool.Select && !e.KeyModifiers.HasFlag(KeyModifiers.Control) && (_grip = HandleAt(_anchor)) != Grip.None)
+            _drag = Gesture.TransformMark;
         else if (!crop.HasArea || e.KeyModifiers.HasFlag(KeyModifiers.Control) || !crop.Contains(_anchor) && crop.Hit(_anchor, tolerance) == Grip.None)
         {
             _drag = Gesture.Select;
@@ -265,8 +293,8 @@ internal sealed class PixelCanvas : Control, IDisposable
         }
         else if (Tool == Tool.Select)
         {
-            Selected = Scene.Hit(_anchor, tolerance);
             _grip = crop.Hit(_anchor, tolerance);
+            Selected = e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? -1 : Scene.SelectAt(_anchor, tolerance);
             if (e.ClickCount == 2 && Selected >= 0 && Scene.Marks[Selected].Tool == Tool.Text)
             {
                 var mark = Scene.Marks[Selected];
@@ -279,10 +307,14 @@ internal sealed class PixelCanvas : Control, IDisposable
                 CopyRequested?.Invoke();
                 return;
             }
-            if (Selected >= 0 && _grip == Grip.Move)
+            if (Selected >= 0 && (_grip == Grip.Move || Scene.Marks[Selected].Hit(_anchor, tolerance)))
             {
-                _drag = Gesture.MoveMark;
-                Ink = Scene.Marks[Selected].Ink;
+                _drag = Gesture.TransformMark;
+                var hit = Scene.Marks[Selected];
+                Ink = hit.Ink;
+                // Line endpoints are directly draggable without an extra selection click.
+                _grip = hit.IsLine ? MarkEditing.Hit(hit, _anchor, View) : Grip.None;
+                if (_grip == Grip.None) _grip = Grip.Move;
             }
             else { _drag = Gesture.Adjust; Selected = -1; }
         }
@@ -321,7 +353,7 @@ internal sealed class PixelCanvas : Control, IDisposable
         _hover = Source(p);
         if (IsDragging && _pointer == e.Pointer) UpdateGesture(p, e.KeyModifiers);
         else UpdateCursor();
-        if (IsDragging || Tool == Tool.Picker || !Scene.Crop.HasArea) InvalidateVisual();
+        if (IsDragging || Selected >= 0 || Tool == Tool.Picker || !Scene.Crop.HasArea) InvalidateVisual();
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -351,8 +383,10 @@ internal sealed class PixelCanvas : Control, IDisposable
             case Gesture.Adjust:
                 _preview = start with { Crop = start.Crop.Change(_grip, (int)Math.Round(delta.X), (int)Math.Round(delta.Y), Document.Image) };
                 break;
-            case Gesture.MoveMark:
-                _preview = start with { Marks = start.Marks.SetItem(Selected, Move(start.Marks[Selected], delta.X, delta.Y)) };
+            case Gesture.TransformMark:
+                var current = start.Marks[Selected];
+                var next = MarkEditing.Change(current, _grip, delta, start.Crop, modifiers.HasFlag(KeyModifiers.Shift));
+                _preview = next == current || !next.IsDrawable ? start : start with { Marks = start.Marks.SetItem(Selected, next) };
                 break;
             case Gesture.Draw:
                 end = start.Crop.Clamp(end);
@@ -378,7 +412,11 @@ internal sealed class PixelCanvas : Control, IDisposable
             _preview = WindowHint is { } hint && hint.Contains(_anchor) ? Document.Current with { Crop = hint } : Document.Current;
             didSelect = _preview != Document.Current;
         }
-        if (_preview is { Crop.HasArea: true } next && next != Document.Current) Document.Commit(next);
+        if (_preview is { Crop.HasArea: true } next && next != Document.Current)
+        {
+            Document.Commit(next);
+            if (_drag == Gesture.TransformMark) Ink = next.Marks[Selected].Ink;
+        }
         AbortGesture();
         UpdateCursor();
         Notify();
@@ -419,13 +457,16 @@ internal sealed class PixelCanvas : Control, IDisposable
     {
         if (_drag == Gesture.Pan || IsPanning) { SetCursor(StandardCursorType.Hand); return; }
         if (Tool != Tool.Select) { SetCursor(Tool == Tool.Text ? StandardCursorType.Ibeam : StandardCursorType.Cross); return; }
-        SetCursor(Scene.Crop.Hit(_hover, 6 / View.Scale) switch
+        var grip = _drag == Gesture.TransformMark ? _grip : HandleAt(_hover);
+        if (grip == Grip.None) grip = Scene.Crop.Hit(_hover, 6 / View.Scale);
+        SetCursor(grip switch
         {
             Grip.Left or Grip.Right => StandardCursorType.SizeWestEast,
             Grip.Top or Grip.Bottom => StandardCursorType.SizeNorthSouth,
             Grip.Left | Grip.Top or Grip.Right | Grip.Bottom => StandardCursorType.TopLeftCorner,
             Grip.Right | Grip.Top or Grip.Left | Grip.Bottom => StandardCursorType.TopRightCorner,
             Grip.Move => StandardCursorType.SizeAll,
+            Grip.Start or Grip.End => StandardCursorType.Hand,
             _ => StandardCursorType.Cross
         });
     }
@@ -451,5 +492,5 @@ internal sealed class PixelCanvas : Control, IDisposable
         _source.Dispose();
     }
 
-    private enum Gesture { None, Select, Adjust, MoveMark, Draw, Pan }
+    private enum Gesture { None, Select, Adjust, TransformMark, Draw, Pan }
 }
