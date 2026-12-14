@@ -118,7 +118,7 @@ internal static class VisionChecks
             result.Cancel();
             await delivery.DrainAsync().WaitAsync(TimeSpan.FromSeconds(12));
             var stopped = result.Data.SelectedNodes[^1].Message as AssistantChatMessage;
-            check(!result.IsBusy && stopped is { IsCanceled: true, IsBusy: false }, "Stop in EveryWhere cancels image analysis and clears its busy state");
+            check(!result.IsBusy && stopped is { IsCanceled: true, IsBusy: false }, "Stop in Everywhere cancels image analysis and clears its busy state");
             clients.Hold = false;
             clients.Fail = true;
             await delivery.HandOffAsync(image, new("Handle a provider error", ChatTarget.Temporary, false, textOnly.Id, delivery.Vision), default);

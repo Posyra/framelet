@@ -49,7 +49,7 @@ class DocumentationTests(unittest.TestCase):
 
     def test_brand_resources(self):
         icon = ET.parse(ROOT / 'Assets/Icon.svg').getroot()
-        self.assertIn('EveryWhere', icon.get('aria-label'))
+        self.assertIn('Everywhere', icon.get('aria-label'))
         self.assertFalse(any(node.tag.rsplit('}', 1)[-1] in ('text', 'image', 'script', 'foreignObject') for node in icon.iter()))
         day, night = (self.png_size(ROOT / f'docs/images/intro{suffix}.png') for suffix in ('', '-dark'))
         self.assertEqual(day, night)

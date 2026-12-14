@@ -22,7 +22,7 @@
   <data name="Framelet_Completion_Copy" xml:space="preserve"><value>立即复制</value></data>
   <data name="Framelet_Completion_Pin" xml:space="preserve"><value>立即贴图</value></data>
   <data name="Framelet_Completion_Save" xml:space="preserve"><value>快速保存</value></data>
-  <data name="Framelet_ThemeChoice_System" xml:space="preserve"><value>跟随 EveryWhere</value></data>
+  <data name="Framelet_ThemeChoice_System" xml:space="preserve"><value>跟随 Everywhere</value></data>
   <data name="Framelet_ThemeChoice_Light" xml:space="preserve"><value>浅色</value></data>
   <data name="Framelet_ThemeChoice_Dark" xml:space="preserve"><value>深色</value></data>
   <data name="Framelet_PinDoubleClick_Thumbnail" xml:space="preserve"><value>缩略与还原</value></data>
@@ -112,7 +112,7 @@
   <data name="Framelet_ShouldPaste" xml:space="preserve"><value>选中后粘贴到之前的输入框</value></data>
   <data name="Framelet_ShouldPaste_Help" xml:space="preserve"><value>焦点变化、权限不足或桌面环境不支持时仅复制。</value></data>
   <data name="Framelet_IsCompactClipboard" xml:space="preserve"><value>精简剪贴板列表</value></data>
-  <data name="Framelet_Group_Ask" xml:space="preserve"><value>询问 EveryWhere</value></data>
+  <data name="Framelet_Group_Ask" xml:space="preserve"><value>询问 Everywhere</value></data>
   <data name="Framelet_Chat" xml:space="preserve"><value>对话目标</value></data>
   <data name="Framelet_Chat_Help" xml:space="preserve"><value>保留已有草稿。临时对话也可能将图片发给当前模型服务商。</value></data>
   <data name="Framelet_DefaultRecipe" xml:space="preserve"><value>默认提问操作</value></data>

@@ -112,7 +112,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         {
             if (TopLevel.GetTopLevel(this) is Window owner) _session.OpenFile(owner);
         }, Tone.Soft, 36).Named("Import");
-        var brand = _k.Text(Of("Framelet  ·  EveryWhere", "EveryWhere  ·  Workspace"), 11.5, _k.Muted, FontWeight.Medium);
+        var brand = _k.Text(Of("Framelet  ·  Everywhere", "Everywhere  ·  Workspace"), 11.5, _k.Muted, FontWeight.Medium);
         var title = Columns("Auto,*", 12, Brand.Mark(43), Col(3, _k.Text(Title, 23.5, _k.Ink, FontWeight.SemiBold), brand));
         open.CornerRadius = options.CornerRadius = new CornerRadius(11);
         open.BorderThickness = options.BorderThickness = new Thickness(1);
@@ -182,7 +182,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         {
             ThemeChoice.Dark => (Glyph.Moon, Of("深色 · 切换为跟随系统", "Dark · Follow system")),
             ThemeChoice.Light => (Glyph.Sun, Of("浅色 · 切换为深色", "Light · Use dark theme")),
-            _ => (Glyph.SunMoon, Of("跟随宿主 · 切换为浅色", "Follow EveryWhere · Use light theme"))
+            _ => (Glyph.SunMoon, Of("跟随宿主 · 切换为浅色", "Follow Everywhere · Use light theme"))
         };
         row.Children.Add(_k.Divider(true));
         row.Children.Add(_k.Button(icon, null, tip, () => options.Theme = options.Theme switch
@@ -268,7 +268,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
     private Control Commands()
     {
         var grab = Launch(Command.Capture, _k.Main, Of("截图标注", "Capture"), Of("框选、标注和保存", "Select and annotate"));
-        var ask = Launch(Command.Ask, _k.Iris, Of("截图提问", "Ask EveryWhere"), Of("读图、提取文字和翻译", "Explain or translate"));
+        var ask = Launch(Command.Ask, _k.Iris, Of("截图提问", "Ask Everywhere"), Of("读图、提取文字和翻译", "Explain or translate"));
         var pin = Launch(Command.Pin, _k.Sky, Of("快捷贴图", "Pin clipboard"), Of("贴出最新图片、文字或颜色", "Image, text or color"));
         var cards = _isStacked ? Rows("Auto,Auto,Auto", 7, grab, ask, pin) : Columns("*,*,*", 12, grab, ask, pin);
         var row = new WrapPanel();

@@ -41,7 +41,7 @@ internal static class PackageChecks
             var guide = reader?.ReadToEnd();
             check(guide?.StartsWith(heading, StringComparison.Ordinal) == true && guide.Contains(author, StringComparison.Ordinal) &&
                 !guide.Replace(author, string.Empty, StringComparison.Ordinal).Contains("](") &&
-                !guide.Contains("<img", StringComparison.OrdinalIgnoreCase) && guide.Contains("Shift+F3") && guide.Contains("Ctrl+Shift+V") && guide.Contains("EveryWhere"),
+                !guide.Contains("<img", StringComparison.OrdinalIgnoreCase) && guide.Contains("Shift+F3") && guide.Contains("Ctrl+Shift+V") && guide.Contains("Everywhere"),
                 $"{language} package guide credits Posyra and has no local links or HTML");
         }
         check(files.Where(f => f.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToHashSet().SetEquals(

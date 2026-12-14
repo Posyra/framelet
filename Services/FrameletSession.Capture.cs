@@ -40,7 +40,7 @@ internal sealed partial class FrameletSession
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             _logger.LogWarning("Desktop capture was unavailable ({FailureKind}).", e.GetType().Name);
-            throw new UserNotice(OperatingSystem.IsMacOS() ? Of("未能截屏，请在系统设置中为 EveryWhere 允许录屏，并检查辅助功能权限。",
+            throw new UserNotice(OperatingSystem.IsMacOS() ? Of("未能截屏，请在系统设置中为 Everywhere 允许录屏，并检查辅助功能权限。",
                 "Could not capture. Check Screen Recording and Accessibility for Everywhere in System Settings.") :
                 Of("桌面暂不支持此选取方式。可尝试宿主选区、导入图片或从剪贴板编辑。", "Capture unavailable. Try the host picker, import a file or edit from the clipboard."));
         }

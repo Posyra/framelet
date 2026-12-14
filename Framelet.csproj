@@ -4,7 +4,7 @@
     <EverywhereHostVersion>[1.0.0-canary.20261214.40,2.0.0)</EverywhereHostVersion>
     <RootNamespace>Posyra.Framelet</RootNamespace>
     <EverywhereModId>posyra.framelet</EverywhereModId>
-    <EverywhereModCategory>productivity</EverywhereModCategory>
+    <EverywhereModCategory>utilities</EverywhereModCategory>
     <EverywhereModEntryType>$(RootNamespace).FrameletMod</EverywhereModEntryType>
     <Authors>Posyra</Authors>
     <EverywhereModAuthor>$(Authors)</EverywhereModAuthor>
@@ -29,12 +29,12 @@
     <InternalsVisibleTo Include="Framelet.Proof" />
     <EverywhereModLocalization Include="en">
       <Name>Framelet</Name>
-      <Description>Capture a detail, mark it up, pin it above your work or ask your Everywhere assistant about it.</Description>
+      <Description>Capture a region or a scrolling page. Adjust annotations, pin a reference, browse clipboard history or send the marked image to an Everywhere assistant you choose.</Description>
       <Readme>README.md</Readme>
     </EverywhereModLocalization>
     <EverywhereModLocalization Include="zh-hans">
       <Name>帧贴</Name>
-      <Description>框选屏幕细节，随手标注、置顶参照，或直接带图询问你的 EveryWhere 助手。</Description>
+      <Description>为 Everywhere 框选截图或拼接长图。标注可以随时调整，参考图能贴在桌面，剪贴板历史随手可查。选一位助手，带着标注提问。</Description>
       <Readme>README.zh-Hans.md</Readme>
     </EverywhereModLocalization>
     <EmbeddedResource Update="I18N/Strings.resx" LogicalName="$(EverywhereI18NNamespace).Strings.resources" />

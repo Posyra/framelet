@@ -79,7 +79,7 @@ internal sealed class PinWindow : Window
         _mini = _k.Button(Glyph.ArrowsMinimize, null, Of("切换缩略图  M", "Thumbnail  M"), ToggleThumbnail, height: 29, iconSize: 16);
         _toolbar = _k.Card(Row(1, _pin, _mini,
             _k.Button(Glyph.PhotoEdit, null, Of("继续标注  Space", "Edit  Space"), () => Request(PinAction.Edit), height: 29, iconSize: 16).Named("PinEdit"),
-            _k.Button(Glyph.Sparkles, null, Of("询问 EveryWhere  A", "Ask EveryWhere  A"), () => Request(PinAction.Ask), Tone.Accent, 29, 17).Named("PinAsk"),
+            _k.Button(Glyph.Sparkles, null, Of("询问 Everywhere  A", "Ask Everywhere  A"), () => Request(PinAction.Ask), Tone.Accent, 29, 17).Named("PinAsk"),
             _k.Button(Glyph.Copy, null, Of("复制图片  ⌘ / Ctrl + C", "Copy image  ⌘ / Ctrl + C"), () => Request(PinAction.Copy), height: 29, iconSize: 16).Named("PinCopy"),
             _k.Button(Glyph.Dots, null, Of("更多操作", "More actions"), ToggleMenu, height: 29).Named("PinMore"),
             _k.Button(Glyph.X, null, Of("关闭贴图  Esc", "Close pin  Esc"), Dismiss, height: 29, iconSize: 16).Named("PinClose")), 14, 5, _k.Glass, shadow: true);

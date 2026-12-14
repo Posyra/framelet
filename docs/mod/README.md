@@ -1,14 +1,16 @@
 # Framelet
 
-An independent EveryWhere mod by [Posyra](https://github.com/Posyra). Open Framelet from the sidebar to manage captures, pins and clipboard entries or check which shortcuts are active.
+**From a small detail to a question.** An Everywhere mod by [Posyra](https://github.com/Posyra). Try drawing an arrow to the tram in the example above, then ask how to crop a portrait poster that keeps the coast in view.
 
-## From capture to answer
+## Capture, adjust and pin
 
-- **F1** freezes the display under the pointer. Drag to select an area. Press **C** to copy a color. Add arrows, numbered steps or labels and cover sensitive details. Press **Enter** to copy or **Esc** to step back or cancel.
-- **F2** selects an area to ask EveryWhere about. In the editor, F2 uses the current selection. Inspect the preview and choose an explanation, text extraction, translation, table or your own prompt. Send it or start a new draft. Direct sending uses the image and this question without including prior chat messages. Select a vision model or assign an Image Understanding assistant.
-- **F3** pins the current clipboard image, text or color. In the editor, it pins the selection. Scroll to zoom, right-click for more actions or double-click for a thumbnail. Restore a click-through pin from the Pins tab.
+- **F1** freezes the full display under your pointer. Drag a region. Press **C** to sample a color, **F4** to put away the tools or **F5** to show a thirds grid. Press **Enter** to copy or **Esc** to go back one step.
+- **V** selects a mark. Drag its body to move, pull a handle to resize or drag either end of an arrow to redirect it. **X** reverses an arrow. Double-click text to edit. Use **Delete** to remove, **Ctrl/⌘+D** to duplicate and **Ctrl/⌘+Z** to undo. Hold **Alt** to move the crop through a mark.
+- **F3** pins the current clipboard image, text or color. Inside the editor it pins the selection. Use the wheel to zoom, right-click for more options or press **M** for a thumbnail. Recover hidden and click-through references in Pins.
 
-Click a different monitor before drawing to switch displays. Drag the logo or toolbar grip to move controls and double-click to reset. **F4** hides controls and **F5** toggles guides. Click the image in an F2 question to enlarge it, then press **Esc** to return. Submit with **Ctrl/⌘+Enter** after choosing your input method candidate.
+## Ask Everywhere
+
+Press **F2** to make a selection or use an existing one. A new image opens with an empty Custom question. Choose a recipe or type your own. Click the assistant name to search for a different image-capable assistant for this send. Enlarge the preview to inspect it. Finish IME composition before pressing **Ctrl/⌘+Enter**. Direct send passes the marked image and question without chat history. Drafts use the assistant in the destination chat and wait for your review.
 
 ## Clipboard history
 
@@ -17,16 +19,16 @@ Click a different monitor before drawing to switch displays. Drag the logo or to
 - A small seven-row popup opens by default and closes when you click outside it. Press **Ctrl/⌘+E** to expand. Adjust default layout, width, row count, density and dismissal in Settings.
 - Recording keeps up to 50 items, 48 MiB or four hours in memory by default. Pause, delete, clear or disable history at any time. Sensitive-content filtering is imperfect. Pause recording before handling private information.
 
-## Longer images and export
+## Scroll a page
 
-Choose Scroll, select the scrolling area and slowly scroll down with overlap. Check the preview, finish and refine the result in the editor. You can also select recent captures in order to join them horizontally or vertically. Press **G** in the editor to preview a background, padding, rounded corners and a shadow. Save your style as a default or use it once. Export as PNG, JPEG or WebP.
+Choose Scroll in the workspace or press **J** in the editor. Select the scrolling area. Scroll slowly in one direction with some overlap. Framelet looks for a clear seam away from fixed and frosted edges. Use the adjustment button to review and refine the last seam, or undo a frame. Pause to step through individual captures. With a manual picker, select the same size each time. **F1** finishes and reopens the result with the first frame’s marks still editable.
 
-## Appearance and motion
+## Corners and appearance
 
-Choose fresh mint, morning sky, soft iris or peach blossom in the workspace. Settings also control light and dark themes, toolbar placement and motion. System motion honors reduced motion preferences on Mac and Windows.
+Fresh captures start with transparent 32 px corners and keep their original dimensions. Adjust the radius or turn rounding off in framing preferences. **G** previews the original, padding, backgrounds and shadows. PNG and WebP retain alpha. JPEG uses a solid background. Choose Mint, Sky, Iris or Peach in the workspace and full, reduced or no animation in settings.
 
-## Permissions and storage
+## Access and privacy
 
-Reassign conflicting shortcuts in Settings, or clear individual bindings. On macOS, you may need Fn for function keys, screen recording permission for EveryWhere and Accessibility for automatic paste. Wayland support depends on desktop portals. Paste manually on Wayland.
+Check Shortcuts in the workspace. Rebind conflicts or leave a shortcut blank to disable it. Macs may need Fn and Screen Recording permission for Everywhere. Automatic paste can also require Accessibility permission. Wayland capture and shortcuts depend on the desktop portal and can require manual paste.
 
-Recent captures stay in memory by default. Optional disk history stores finished PNGs locally. Use opaque covers for sensitive details. Blur and mosaic only reduce visibility. Only sending invokes your assistant. EveryWhere manages draft and chat attachments.
+Recent captures stay in memory by default. Optional disk history saves the finished PNG locally. Use a solid cover for confidential content before sharing. Blur and mosaic only soften detail.

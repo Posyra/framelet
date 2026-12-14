@@ -1,6 +1,6 @@
 # 帧贴协作规范
 
-本仓库维护 EveryWhere 模组 `posyra.framelet`，作者为 [Posyra](https://github.com/Posyra)。开始前运行 `git status --short --branch`，阅读当前宿主契约、实现和相关验证。保留其他协作者的工作，用户明确指定的范围、提交方式和交付要求优先。
+本仓库维护 Everywhere 模组 `posyra.framelet`，作者为 [Posyra](https://github.com/Posyra)。开始前运行 `git status --short --branch`，阅读当前宿主契约、实现和相关验证。保留其他协作者的工作，用户明确指定的范围、提交方式和交付要求优先。
 
 ## Git 提交
 
