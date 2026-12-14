@@ -68,3 +68,7 @@ git push origin main
 Inspect the [workflow run](https://github.com/Posyra/framelet/actions/workflows/release.yml) first. Retry transient failures on that run. If the candidate has expired, rerun all jobs. A matching draft can resume an interrupted upload. An already published tag with identical files is left untouched. Conflicting tags, changed drafts or unexpected assets require review.
 
 If a fix has landed on `main` and the version is still unpublished, use **Run workflow** on `main` and enable **Publish the tested version on main after a failed release**. The default is test only. The manual run still requires all three host checks. Use a new version to correct a public release.
+
+## Optional macOS shortcut check
+
+Run `./proof.sh --native-mac` from an interactive Mac session with F1, F2 and F3 available. This short test registers and releases the three real Carbon shortcuts, routes synthetic hotkey events only inside its own process, checks that a foreign ID is ignored and reacquires each key. It does not send keyboard input to other apps, sample the desktop or read the user’s clipboard. This check runs separately from the isolated suite so CI and routine test runs leave desktop shortcuts alone.

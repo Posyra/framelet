@@ -21,6 +21,12 @@ void Check(bool isOk, string name)
 
 try
 {
+    if (args.Contains("--native-mac"))
+    {
+        MacShortcutChecks.Run(Check);
+        Console.WriteLine($"{checks} macOS checks, {failures} failures");
+        return failures == 0 ? 0 : 1;
+    }
     var version = typeof(FrameletMod).Assembly.GetName().Version?.ToString(3);
     var zip = Path.GetFullPath(Environment.GetEnvironmentVariable("FRAMELET_PROOF_PACKAGE") ??
         $"bin/Release/net11.0/{HostChecks.Id}-{version}.zip");
