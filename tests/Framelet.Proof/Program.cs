@@ -21,6 +21,10 @@ void Check(bool isOk, string name)
 
 try
 {
+    var version = typeof(FrameletMod).Assembly.GetName().Version?.ToString(3);
+    var zip = Path.GetFullPath(Environment.GetEnvironmentVariable("FRAMELET_PROOF_PACKAGE") ??
+        $"bin/Release/net11.0/{HostChecks.Id}-{version}.zip");
+    if (args.Contains("--integration") || args.Contains("--bundle")) PackageChecks.Run(zip, version, Check);
     await ModTestHost.RunAsync(async host =>
     {
         Check(Dispatcher.UIThread.CheckAccess(), "isolated EveryWhere UI thread");
@@ -37,15 +41,13 @@ try
         await HandoffChecks.RunAsync(host, Check);
         await HubChecks.RunAsync(host, output, Check);
         await host.DrainUIAsync();
-        var version = typeof(FrameletMod).Assembly.GetName().Version?.ToString(3);
-        var zip = Path.GetFullPath(Environment.GetEnvironmentVariable("FRAMELET_PROOF_PACKAGE") ??
-            $"bin/Release/net11.0/{HostChecks.Id}-{version}.zip");
         if (args.Contains("--integration")) await HostChecks.RunAsync(host, zip, output, Check);
     }, new ModTestHostOptions
     {
         ShouldAutoLoadStagedMods = false, IsOnlyDevMods = true,
         ConfigureServices = services => services.AddSingleton<Everywhere.Interop.IScreenSelectionService, FixturePicker>()
     });
+    if (args.Contains("--bundle")) await BundleChecks.RunAsync(zip, Check);
 }
 finally
 {
