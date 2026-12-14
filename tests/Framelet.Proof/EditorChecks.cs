@@ -250,22 +250,44 @@ internal static class EditorChecks
             }
             await MonitorChecksAsync(host, source, assistant, check);
             EditorResult? pendingScroll = null;
+            var handoffs = 0;
+            var targetSize = new Size(1254, 706);
             var pending = new EditorWindow(Pixels.Decode(source), new FrameletSettings { Motion = MotionChoice.Full }, () => assistant,
-                (_, value, _) => Task.FromResult((pendingScroll = value) is not null), new PixelRect(0, 0, 1254, 706));
+                (_, value, _) => { handoffs++; pendingScroll = value; return Task.FromResult(true); }, new PixelRect(0, 0, 1254, 706));
             pending.Show();
             try
             {
                 await SettleAsync(host, pending);
+                var canvas = Find<PixelCanvas>(pending, "Canvas");
+                var surface = Find<Panel>(pending, "Editor");
+                var exitStarted = false;
+                var blocked = false;
+                var sizeAtExit = default(Size);
+                var uncovered = false;
+                // Sample the actual start of dismissal. A busy test runner can resume a
+                // Task continuation after the entire 99 ms visual transition has elapsed.
+                surface.PropertyChanged += (_, change) =>
+                {
+                    if (change.Property != InputElement.IsHitTestVisibleProperty || surface.IsHitTestVisible) return;
+                    exitStarted = pending.IsVisible;
+                    blocked = canvas.IsBlocked;
+                    sizeAtExit = pending.ClientSize;
+                    KeyPress(pending, Key.F2);
+                };
+                pending.SizeChanged += (_, change) =>
+                {
+                    if (pending.IsVisible && change.NewSize != targetSize) uncovered = true;
+                };
                 KeyPress(pending, Key.J);
                 check(pendingScroll is null, "J before selection waits for the user to define a region");
                 Drag(pending, new(160, 121), new(482, 496));
                 await pending.Pending;
-                var canvas = Find<PixelCanvas>(pending, "Canvas");
-                check(pendingScroll is { Action: EditorAction.Scroll, Scroll: not null } && pending.IsVisible && canvas.IsBlocked &&
-                    pending.ClientSize == new Size(1254, 706), "a preselected scroll command starts once and keeps full display bounds through exit");
-                KeyPress(pending, Key.F2);
                 await AppearanceChecks.UntilAsync(host, () => !pending.IsVisible);
-                check(pendingScroll?.Action == EditorAction.Scroll, "a second shortcut does not reopen a retiring editor");
+                check(pendingScroll is { Action: EditorAction.Scroll, Scroll: not null } && handoffs == 1,
+                    $"J issues one scroll handoff with an editable seed (deliveries: {handoffs}, action: {pendingScroll?.Action})");
+                check(exitStarted && blocked, $"the retiring overlay blocks input before closing (visible: {exitStarted}, blocked: {blocked})");
+                check(sizeAtExit == targetSize && !uncovered, $"the closing overlay covers the display at every step (entry: {sizeAtExit}, resized: {uncovered})");
+                check(pendingScroll?.Action == EditorAction.Scroll && handoffs == 1, "a second shortcut does not reopen a retiring editor");
             }
             finally { if (pending.IsVisible) pending.Close(); }
             var narrow = new EditorWindow(Pixels.Decode(source), new FrameletSettings(), () => assistant, (_, _, _) => Task.FromResult(false))
