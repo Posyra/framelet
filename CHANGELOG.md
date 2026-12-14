@@ -1,5 +1,30 @@
 # 更新日志 / Changelog
 
+## [1.2.0] - 2026-12-15
+
+### 帧贴 1.2 · 长截图实时预览，标注随时改
+
+- **标注可以回头改。** 按 `V` 点选标注，拖动主体和控制点来移动、缩放。拖动直线或箭头的两端调整指向，`X` 反向，双击文字改内容。支持复制、删除、键盘微调、撤销与重做。
+- **长截图边滚边看。** 按 `J` 开始，紧凑操作栏显示尺寸和实时缩略图。点缩略图切换大小，长页面还能看到刚接上的清晰局部。移除采集次数上限和计数显示，保留单张图片的像素与内存保护。按 `F1` 收尾，自动采集会检查最后一段。已有标注仍可编辑。
+- **滚动续接更稳。** 支持向上或向下滚动，过滤动画图标和滚动条，匹配相似行里的细小差异。自动填充静止侧栏，避开固定栏与渐变遮挡。滚动太快时稍微回滚，恢复重叠后继续拼接。缺少共同内容时可手动补拍、撤回和微调接缝。
+- **F2 从空白问题开始。** 新选区默认打开「自定义」，可以按名字或模型搜索并切换本次发送的助手。未发出的输入和所选助手随当前图片保留。草稿仍沿用聊天助手。
+- **透明外边距和柔和阴影。** 新截图默认按尺寸留白，配合 32 像素圆角和可调阴影。关闭外边距会同时关闭阴影，开启阴影会恢复外边距。按 `G` 切换自动或固定宽度，选择「原图」可临时去除效果。PNG 和 WebP 保留透明度。贴图会尽量让主体与原选区重合。
+- **浮窗与动效。** 修复在剪贴板历史内点击后快速移出导致误关的问题。外部点击仍默认收起。缩略图、旋转、缩放、提问、预览与工作台切换都能中途接续。支持减少或关闭动画。
+
+### 升级与验证
+
+安装前请先更新到 Everywhere `>=1.0.0-canary.20261214.40` 且 `<2.0.0`。直接导入同一模组 ID 的新版 ZIP。原有快捷键和使用偏好继续生效。旧版默认的「看图解释」会一次性迁移为空白自定义问题，仍可从预设中选回。附带全新中英指南、日夜插画和实际界面示例。构建流程校验 V2 仓库索引，在实际编译、打包的任务中签发 ZIP 构建溯源证明。
+
+### English
+
+Use `V` to edit annotations, including arrow endpoints. `F2` starts with a blank Custom question and a searchable assistant picker. Clipboard history now checks the original press location. Motion can be interrupted or reduced.
+
+Press `J` to scroll up or down. Watch the live overview and a sharp detail of the newest section. The toolbar no longer shows or enforces a sample count. Per-image safety limits still apply. Framelet distinguishes similar rows, filters small animations, fills static rails and avoids fixed or frosted edges. Roll back to restore overlap or refine the seam manually. Press `F1` to finish.
+
+New captures have automatic transparent margins, a soft shadow and adjustable 32 px corners. Press `G` to change margins or use Original. Shadows require margins. The pin keeps the subject aligned with the source where space allows.
+
+Update Everywhere before importing this ZIP. Existing settings carry over. The former Explain default migrates once to Custom. This release includes a new bilingual gallery, V2 index checks and build-job provenance for the downloadable ZIP.
+
 ## [1.1.0] - 2026-12-14
 
 ### 帧贴 1.1 · 全屏取景与轻量浮窗
