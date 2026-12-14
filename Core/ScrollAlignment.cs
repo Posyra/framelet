@@ -31,6 +31,7 @@ internal static class ScrollAlignment
         var minimum = Math.Clamp(height / 14, 12, 76);
         var radius = height - minimum;
         var votes = new double[2 * radius + 1];
+        var horizontalDetail = 0;
         // Each anchor can support more than one offset (tables, equal icons, line spacing).
         // Keep competing peaks until the independent verification pass.
         foreach (var p in patches)
@@ -39,6 +40,7 @@ internal static class ScrollAlignment
             var low = Math.Max(2, p.Y - radius);
             var high = Math.Min(height - 3, p.Y + radius);
             var j = p.Y * stride + p.X;
+            if (Difference(b[j], b[j - 2]) + Difference(b[j], b[j + 2]) >= 24) horizontalDetail++;
             for (var y = low; y <= high; y++)
             {
                 var shift = y - p.Y;
@@ -77,7 +79,7 @@ internal static class ScrollAlignment
         foreach (var shift in candidates[..count])
         {
             token.ThrowIfCancellationRequested();
-            var entry = Verify(a, b, width, height, stride, shift, token);
+            var entry = Verify(a, b, width, height, stride, shift, horizontalDetail < 4, token);
             if (entry.Good < 4 || entry.End - entry.Start < Math.Max(6, minimum / 2)) continue;
             if (entry.Score > best.Score)
             {
@@ -131,10 +133,12 @@ internal static class ScrollAlignment
     }
 
     private static Evidence Verify(ReadOnlySpan<uint> a, ReadOnlySpan<uint> b, int width, int height, int stride,
-        int shift, CancellationToken token)
+        int shift, bool verticalOnly, CancellationToken token)
     {
-        var start = Math.Max(0, -shift);
-        var limit = height - Math.Max(0, shift);
+        // A chart made of full-width horizontal bands may only have vertical edges.
+        var guard = verticalOnly ? 2 : 0;
+        var start = Math.Max(0, -shift) + guard;
+        var limit = height - Math.Max(0, shift) - guard;
         var step = Math.Max(1, (limit - start) / 3000);
         // Maximum-scoring contiguous span. Mismatched edges can be taller than
         // the moving content. Unchanged rows inside sparse text get no vote either way.
@@ -157,13 +161,24 @@ internal static class ScrollAlignment
                 var i = j + shift * stride;
                 var movement = Math.Max(Difference(a[j], b[j]), Difference(a[i], b[i]));
                 if (movement < 24) continue;
+                var left = verticalOnly ? -2 * stride : Math.Max(-x, -2);
+                var right = verticalOnly ? 2 * stride : Math.Min(width - 1 - x, 2);
+                // Aligned paper in the gaps between two lines is weak evidence. Compare
+                // the local ink pattern so an integral line pitch cannot win by matching
+                // the white space around completely different glyphs.
+                var contrast = Difference(a[i + left], a[i]) + Difference(a[i + right], a[i]) +
+                    Difference(b[j + left], b[j]) + Difference(b[j + right], b[j]);
+                if (contrast < 24) continue;
                 moved++;
-                var error = Difference(a[i], b[j]);
-                if (error > 62 || error * 3 > movement * 2) continue;
+                var error = Difference(a[i], b[j]) + Difference(a[i + left], b[j + left]) + Difference(a[i + right], b[j + right]);
+                if (error > 156 || error > movement * 2) continue;
                 aligned++;
-                accuracy += 1.0 / (1 + error * .065);
+                accuracy += 1.0 / (1 + error * .023);
             }
             if (moved == 0) continue;
+            // A solid fixed header has no moving texture. Start the seam search at
+            // the first supporting line, not at the top of a blank leading run.
+            if (sum == 0) top = y;
             var supported = aligned >= Math.Max(1, moved * .54);
             tested++;
             if (supported) good++;
@@ -172,7 +187,6 @@ internal static class ScrollAlignment
             if (sum <= 0)
             {
                 sum = 0;
-                top = y + step;
                 tested = good = 0;
             }
             else if (sum > best)

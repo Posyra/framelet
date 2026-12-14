@@ -17,6 +17,12 @@ internal static class ScrollingFixtures
         CheckSeries(new(52, 81, 15, 21), [0, 12, 30, 33], "small desktop selection", check);
         CheckSeries(new(680, 611, 51, 162, 37, 65, true), [0, 76, 215, 373, 410], "sparse text and whitespace inside a scrolling pane", check);
         CheckSeries(new(422, 510, 0, 0), [0, 392, 812, 1182], "fast scrolling with limited overlap", check);
+        // A 31px text pitch used to make a 101px movement look like an 8px scroll.
+        CheckSeries(new(549, 321, 104, 0, 39, 159, true), [0, 25, 31, 48, 145, 246], "short text pane with repeated baselines", check);
+        CheckSeries(new(464, 601, 181, 191, 74, 53, true), [307, 222, 161, 88, 76, 0], "upward text behind a frosted footer", check);
+        CheckSeries(new(706, 586, 183, 208, 0, 80, true), [313, 208, 106, 17, 13, 0], "a solid header taller than the overlap", check);
+        CheckSeries(new(542, 636, 73, 134, 0, 177, true), [0, 223, 272, 509, 686, 913], "a narrow text column and large steps", check);
+        CheckBands(check);
         var random = new Random(2793);
         for (var i = 0; i < 12; i++)
         {
@@ -80,6 +86,53 @@ internal static class ScrollingFixtures
         var alignment = ScrollAlignment.Measure(a, b, default);
         watch.Stop();
         check(alignment is { Shift: 369, Seam: > 98 and < 448 }, $"1080p seam is clear of the frosted dock ({watch.Elapsed.TotalMilliseconds:F1}ms)");
+    }
+
+    private static void CheckBands(Action<bool, string> check)
+    {
+        using var source = Pixels.New(256, 580);
+        using (var canvas = new SKCanvas(source))
+        using (var paint = new SKPaint())
+        {
+            var random = new Random(571);
+            for (var y = 0; y < source.Height; y += 4)
+            {
+                paint.Color = new SKColor((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256));
+                canvas.DrawRect(0, y, source.Width, 4, paint);
+            }
+        }
+        var page = new Page(256, 344, 41, 70);
+        using var scroll = new ScrollJoiner(View(source, page, 0), 4);
+        using var next = View(source, page, 121);
+        var result = scroll.Append(next);
+        using var combined = scroll.Finish();
+        using var expected = View(source, page with { Height = 465 }, 0);
+        check(result == JoinState.Added && combined.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()),
+            "horizontal chart bands can still align without any left-to-right contrast");
+    }
+
+    // Optional larger deterministic corpus. Compare complete output pixels as well as offsets.
+    public static void Stress(Action<bool, string> check)
+    {
+        foreach (var (seed, count) in new[] { (63853, 160), (96182, 512) })
+        {
+            var random = new Random(seed);
+            for (var i = 0; i < count; i++)
+            {
+                var h = random.Next(290, 800);
+                var w = random.Next(260, 890);
+                var top = random.Next(0, h * 2 / 5);
+                var bottom = random.Next(0, h * 2 / 5);
+                var fade = i % 3 == 0 ? 0 : random.Next(14, Math.Max(16, (h - top - bottom) / 3));
+                var page = new Page(w, h, top, bottom, fade, random.Next(0, w / 3), i % 2 != 0);
+                var visible = h - top - bottom - fade;
+                if (visible < 125 && page.Text) { i--; continue; }
+                var offsets = new int[6];
+                for (var j = 1; j < offsets.Length; j++) offsets[j] = offsets[j - 1] + random.Next(1, Math.Max(3, visible * 3 / 5));
+                if (i % 4 > 1) Array.Reverse(offsets);
+                CheckSeries(page, offsets, $"seed {seed} case {i} {page} steps {string.Join('-', offsets)}", check);
+            }
+        }
     }
 
     private static void CheckSeries(Page page, int[] positions, string name, Action<bool, string> check)

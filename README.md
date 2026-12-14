@@ -108,9 +108,12 @@ Copy `Everywhere.local.props.example` to `Everywhere.local.props` and set `Every
 ```sh
 dotnet build Framelet.csproj -c Release -t:EverywherePack -warnaserror -p:EverywhereHost="/path/to/Everywhere"
 ./proof.sh --integration --bundle
+./proof.sh --stitch-stress
 ./proof.sh --examples
 python3 -m unittest discover -s tests/automation -v
 ```
+
+`--stitch-stress` checks all pixels in 672 synthetic page sequences, covering 3,360 seams with variable steps, text, sidebars and blurred footers.
 
 The ZIP lands in `bin/Release/net11.0/`. Proof renders go to `proof-out/`. `--examples` refreshes only the bilingual examples. Isolated tests use synthetic inputs and a controlled chat handoff. They leave your personal clipboard, system shortcuts and model provider untouched. See the [release guide](docs/releasing.md) and [artwork and prompts](docs/artwork.md).
 

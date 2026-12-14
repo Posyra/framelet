@@ -108,9 +108,12 @@
 ```sh
 dotnet build Framelet.csproj -c Release -t:EverywherePack -warnaserror -p:EverywhereHost="/path/to/Everywhere"
 ./proof.sh --integration --bundle
+./proof.sh --stitch-stress
 ./proof.sh --examples
 python3 -m unittest discover -s tests/automation -v
 ```
+
+`--stitch-stress` 逐像素比对 672 组模拟长页面、3,360 道接缝，覆盖不同滚动步长、等行距文字、侧栏和模糊页脚。
 
 安装包位于 `bin/Release/net11.0/`，验证截图位于 `proof-out/`。`--examples` 仅更新双语示例。隔离测试使用合成素材与受控聊天入口，不操作个人剪贴板、注册系统快捷键或向真实模型发送请求。发布流程请看[发布说明](docs/releasing.md)，美术素材与生成提示词见[设计记录](docs/artwork.md)。
 
