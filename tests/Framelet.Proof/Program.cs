@@ -42,6 +42,7 @@ try
     await ModTestHost.RunAsync(async host =>
     {
         Check(Dispatcher.UIThread.CheckAccess(), "isolated EveryWhere UI thread");
+        if (args.Contains("--walkthrough")) { await Walkthrough.RecordAsync(host, output, Check); return; }
         if (args.Contains("--pin")) { await PinChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--hub")) { await HubChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--editor")) { await EditorChecks.RunAsync(host, output, Check); return; }

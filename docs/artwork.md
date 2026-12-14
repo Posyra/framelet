@@ -39,3 +39,17 @@ The draft dark banner uses the branded light banner, the dark draft and the rend
 ### Dusk
 
 > Use case: precise product artwork edit. Image 1 is the original dark mode desktop banner to be edited. Replace just the old lettered ew logo at the left by the exact new logo from image 2, in the same size and layout as image 3, which is the completed light edition. Keep the near-black petrol paper backdrop of image 1. The new logo consists of three open thick rounded arcs in blue, mint green and purple surrounding a pearl face with a LEFT black upright eye and a RIGHT winking eye and a single four-point gold star upper right. It has no letters, no speech balloon and no pin inside the new mark. Preserve the beautiful nighttime tram with lit windows, sunset, red pin, speech bubble, framing marks and dark paper of image 1. Do not change the three lines of text from image 1, they read exactly “Framelet” then “for EveryWhere” with E and W capitals in soft white, and “Capture. Pin. Ask.” in mint. No extra text. Maintain this premium panoramic 3:1 landscape layout at full width, without any letterboxing or crop. The result must be the dark theme companion to image 3.
+
+
+## Workspace icons and interaction recording
+
+The [capture frame](../Assets/Workspace/Capture.svg), [conversation bubbles](../Assets/Workspace/Ask.svg) and [pinned note](../Assets/Workspace/Pin.svg) are original paths and gradients embedded in the managed assembly. The workspace never downloads artwork.
+
+The [24-second walkthrough](examples/walkthrough.zh-Hans.mp4) renders the real controls in a headless EveryWhere session at 1280 × 720. The recording script supplies synthetic pointer and text events, cuts between views and adds a cursor, a dimmed workspace and a shadow for the floating windows. The image, typed question, timestamps and clipboard entries are fixtures. No personal desktop, clipboard, key bindings or AI account is accessed. The MP4 is separate from the mod ZIP.
+
+To record it locally, allow about 3 GB of temporary disk space. The optional encoder uses the macOS SDK and requires a new output path. Other platforms can encode the same raw BGRA frames at 30 fps.
+
+```sh
+./proof.sh --walkthrough
+swift build/encode-preview.swift proof-out/walkthrough.bgra proof-out/framelet.mp4
+```
