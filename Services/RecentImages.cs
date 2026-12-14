@@ -17,6 +17,8 @@ internal sealed class RecentImages(string dataDirectory, FrameletSettings settin
     private bool _isSaving;
     private bool _hasStarted;
     private bool _wasPersistent;
+    private bool _loading;
+    private int _revision;
     private bool _isDisposed;
 
     public async Task LoadAsync(CancellationToken token)
@@ -24,39 +26,54 @@ internal sealed class RecentImages(string dataDirectory, FrameletSettings settin
         if (_hasStarted) return;
         _hasStarted = true;
         Configure();
+        History.Changed += OnChanged;
+        var revision = _revision;
         var now = DateTimeOffset.Now;
         var count = settings.HistoryLimit;
         var age = TimeSpan.FromDays(settings.HistoryDays);
         var bytes = settings.HistoryMegabytes * 1024L * 1024L;
         if (_wasPersistent && count > 0)
         {
+            _loading = true;
             try
             {
                 var saved = await Task.Run(() => Load(now, age, count, bytes, token), token);
-                if (!settings.CanPersistHistory || _isDisposed) return;
-                foreach (var entry in saved.AsEnumerable().Reverse()) History.Remember(entry);
+                token.ThrowIfCancellationRequested();
+                if (_isDisposed) return;
+                if (_wasPersistent && revision == _revision) History.RestoreOlder(saved, DateTimeOffset.Now);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
+                // A read failure is not an empty archive. Do not reconcile away unread records.
                 SetError(true);
+                return;
             }
+            finally { _loading = false; }
         }
-        History.Changed += OnChanged;
-        if (_wasPersistent || Directory.Exists(_directory)) QueueSync();
+        if (!_isDisposed && (_wasPersistent || Directory.Exists(_directory))) QueueSync();
     }
 
     public void Configure()
     {
         var wasEnabled = _wasPersistent;
         _wasPersistent = settings.CanPersistHistory && settings.HistoryLimit != 0;
+        if (_wasPersistent != wasEnabled) _revision++;
         History.Configure(settings.HistoryLimit, settings.HistoryMegabytes * 1024L * 1024L, TimeSpan.FromDays(settings.HistoryDays), DateTimeOffset.Now);
         if (_hasStarted && wasEnabled && !_wasPersistent) QueueSync();
         else if (!wasEnabled && _wasPersistent && History.Items.Count > 0) QueueSync();
     }
 
+    public void Clear()
+    {
+        // Invalidate a pending read even if the on-screen list is still empty.
+        _revision++;
+        History.Clear();
+        if (_wasPersistent && _loading) QueueSync();
+    }
+
     private void OnChanged()
     {
-        if (_wasPersistent) QueueSync();
+        if (_wasPersistent && !_loading) QueueSync();
     }
 
     private void QueueSync()

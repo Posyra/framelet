@@ -170,6 +170,21 @@ internal sealed class ClipList
         return true;
     }
 
+    /// <summary>Merge a newest-first archive behind captures that arrived while disk I/O ran.</summary>
+    public void RestoreOlder(IEnumerable<Clip> saved, DateTimeOffset now)
+    {
+        var original = _items.Count;
+        var known = _items.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var clip in saved)
+        {
+            if (_items.Count >= _count) break;
+            if (clip.Bytes > _bytes - Bytes || _lifetime > TimeSpan.Zero && now - clip.Time >= _lifetime || !known.Add(clip.Id)) continue;
+            _items.Add(clip);
+            Bytes += clip.Bytes;
+        }
+        if (_items.Count != original) Changed?.Invoke();
+    }
+
     public void Prune(DateTimeOffset now)
     {
         var count = _items.Count;

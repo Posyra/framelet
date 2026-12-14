@@ -58,6 +58,40 @@ internal static class HandoffChecks
             reload.Configure();
         }
         check(!File.Exists(saved) && File.Exists(unrelated), "disabling disk history removes only mod-owned records");
+        settings.CanPersistHistory = true;
+        await using (var seed = new RecentImages(folder, settings))
+        {
+            await seed.LoadAsync(default);
+            seed.History.Remember(clip);
+        }
+        await using (var reopening = new RecentImages(folder, settings))
+        {
+            var read = reopening.LoadAsync(default);
+            reopening.History.Remember(sources[0]);
+            await read;
+            check(reopening.History.Items.Select(entry => entry.Id).SequenceEqual(new[] { sources[0].Id, clip.Id }),
+                "a new capture stays above older images restored asynchronously");
+        }
+        await using (var clearing = new RecentImages(folder, settings))
+        {
+            var read = clearing.LoadAsync(default);
+            clearing.Clear();
+            await read;
+            check(clearing.History.Items.Count == 0, "clearing during startup invalidates the in-flight archive");
+        }
+        check(!Directory.EnumerateFiles(store, "frame-*.png").Any() && File.Exists(unrelated), "a clear issued during startup reaches disk");
+        await using (var reenabled = new RecentImages(folder, settings))
+        {
+            var read = reenabled.LoadAsync(default);
+            settings.CanPersistHistory = false;
+            reenabled.Configure();
+            await read;
+            settings.CanPersistHistory = true;
+            reenabled.Configure();
+            reenabled.History.Remember(sources[2]);
+        }
+        check(Directory.GetFiles(store, "frame-*.png").Length == 1, "disabling during a read does not break later persistence");
+        settings.CanPersistHistory = false;
         var hostSettings = host.Services.GetRequiredService<Settings>();
         var contexts = host.Services.GetRequiredService<IChatContextManager>();
         var service = DispatchProxy.Create<IChatService, LocalAdmission>();

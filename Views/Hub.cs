@@ -298,7 +298,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         }
         var clear = _k.Button(Glyph.Trash, _confirmClear ? Of("确认清空", "Confirm clear") : Of("清空", "Clear"), Of("清空最近截图", "Clear recent images"), () =>
         {
-            if (_confirmClear) _session.Recent.History.Clear();
+            if (_confirmClear) _session.Recent.Clear();
             _confirmClear = !_confirmClear;
             Queue();
         }, _confirmClear ? Tone.Warning : Tone.Plain, 28, 15);
