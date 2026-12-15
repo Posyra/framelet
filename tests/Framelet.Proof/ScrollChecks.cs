@@ -45,6 +45,7 @@ internal static class ScrollChecks
         var narrow = ScrollDock.Choose(new(0, 0, 640, 960), new(0, 0, 640, 960), 2, true);
         check(narrow.Stacked && narrow.Width == 312 && narrow.Height == 94, "a narrow 2x display reserves two rows for the preview and actions");
         await SteadyPreviewAsync(host, check);
+        await IntermittentAsync(host, check);
         var canceled = false;
         var countdown = new Feedback(settings, host.Services.GetRequiredService<IWindowHelper>(), "3", false, () => canceled = true);
         countdown.Show();
@@ -173,6 +174,36 @@ internal static class ScrollChecks
         second.Show();
         cancel.Cancel();
         check(await second.Completion.WaitAsync(TimeSpan.FromSeconds(3)) is null && !second.IsVisible, "cancellation releases a scroll session without exporting pixels");
+    }
+
+    private static async Task IntermittentAsync(IModTestContext host, Action<bool, string> check)
+    {
+        var frame = 0;
+        int[] offsets = [740, 740, 740, 0, 740, 740, 740, 0, 0, 65, 20, 65, 33, 65, 41, 65, 131];
+        var area = new Region(new(0, 0, 1280, 720), new(0, 0, 1280, 720), new(10, 72, 320, 235));
+        var window = new ScrollWindow(PixelChecks.Pattern(320, 235), area,
+            new FrameletSettings { ScrollInterval = 160, Motion = MotionChoice.Full }, host.Services.GetRequiredService<IWindowHelper>(), _ =>
+            Task.FromResult(PixelChecks.Pattern(320, 235, offsets[Math.Min(frame++, offsets.Length - 1)])), 1, default);
+        window.Show();
+        try
+        {
+            var guide = Find<TextBlock>(window, "ScrollGuide");
+            var review = Find<Button>(window, "ReviewScroll");
+            var preview = Find<ScrollPreview>(window, "ScrollPreview");
+            var instructions = new List<string>();
+            var enabled = new List<bool>();
+            guide.PropertyChanged += (_, change) => { if (change.Property == TextBlock.TextProperty) instructions.Add(guide.Text ?? ""); };
+            review.PropertyChanged += (_, change) => { if (change.Property == InputElement.IsEnabledProperty) enabled.Add(review.IsEnabled); };
+            await AppearanceChecks.UntilAsync(host, () => preview.Pages == 3, 9000);
+            check(instructions.Count is >= 2 and <= 3 && enabled is [true, false, true],
+                $"a single quiet frame between lost overlaps and three momentary reversals do not blink the guide or review button ({instructions.Count} labels, {enabled.Count} availability changes)");
+            window.Stop(true);
+            using var joined = await window.Completion.WaitAsync(TimeSpan.FromSeconds(4));
+            using var reference = PixelChecks.Pattern(320, 366);
+            check(joined is not null && joined.GetPixelSpan().SequenceEqual(reference.GetPixelSpan()),
+                "stabilizing progress messages never delays a trusted append or admits an extra row");
+        }
+        finally { if (!window.Completion.IsCompleted) window.Stop(false); }
     }
 
     private static async Task SteadyPreviewAsync(IModTestContext host, Action<bool, string> check)

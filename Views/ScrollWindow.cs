@@ -57,6 +57,8 @@ internal sealed partial class ScrollWindow : Window
     private bool? _lastPause;
     private int? _adjustment;
     private int _misses, _quickSamples;
+    private JoinState? _candidate, _notice;
+    private int _observations;
     private Action? _afterSample;
     private SKBitmap? _pending;
     private ScrollReview? _review;
@@ -327,6 +329,8 @@ internal sealed partial class ScrollWindow : Window
     {
         if (_manual || _review is not null || _isFinishing) return;
         _isPaused = !_isPaused;
+        _candidate = _notice = null;
+        _misses = 0;
         _step = _pickOnce = false;
         if (_isPaused) State(Of("暂停 · 可单次采集", "Paused · Step or resume"), Of("已暂停", "Paused"));
         else Tracking();
@@ -490,6 +494,26 @@ internal sealed partial class ScrollWindow : Window
         _ => Of("开始滚动", "Start scrolling")
     });
 
+    // A touchpad bounce or an animated icon can alternate direction, missing
+    // overlap and idle samples. Confirm the message before replacing the seam
+    // candidate. A real append, a safety stop and explicit actions are immediate.
+    private bool Publish(JoinState status, bool explicitAction)
+    {
+        _misses = status == JoinState.Uncertain ? _misses + 1 : 0;
+        if (explicitAction || status is JoinState.Added or JoinState.Resized or JoinState.MovePanel)
+        {
+            _candidate = _notice = null;
+            return true;
+        }
+        if (_candidate != status) { _candidate = status; _observations = 0; }
+        _observations++;
+        var required = status == JoinState.Uncertain ? 3 : 2;
+        if (_observations < required) return false;
+        if (_notice == status && status != JoinState.Uncertain) return false;
+        _notice = status;
+        return true;
+    }
+
     private async Task SampleAsync()
     {
         var token = _sampling.Token;
@@ -549,6 +573,7 @@ internal sealed partial class ScrollWindow : Window
                     }, token);
                     using var preview = sample.preview;
                     if (_isClosed || token.IsCancellationRequested || finishing) continue;
+                    if (!Publish(sample.status, single || forced.HasValue || _isPaused)) continue;
                     _pending?.Dispose();
                     _pending = null;
                     switch (sample.status)
@@ -556,7 +581,6 @@ internal sealed partial class ScrollWindow : Window
                         case JoinState.Added:
                             if (preview is not null) DisplayPreview(preview);
                             lastProgress = Environment.TickCount64;
-                            _misses = 0;
                             if (_adaptive && next is not null && Math.Abs(_join.LastShift) * 5 >= next.Height)
                                 _quickSamples = 4;
                             if (!_isPaused) Tracking();
@@ -570,7 +594,6 @@ internal sealed partial class ScrollWindow : Window
                         case JoinState.Unchanged when single:
                             goto case JoinState.Uncertain;
                         case JoinState.Unchanged:
-                            _misses = 0;
                             if (!_isPaused) Tracking();
                             break;
                         case JoinState.MovePanel when forced is null && (_placed || _atBottom != (_obstruction.Center.Y < next!.Height * .5f)):
@@ -590,12 +613,11 @@ internal sealed partial class ScrollWindow : Window
                             State(Of("正在回滚 · 已保留原进度", "Scrolling back · Progress retained"), Of("正在回滚", "Reversing"));
                             break;
                         case JoinState.Uncertain:
-                            _misses++;
                             if (_manual || !_adaptive && _misses >= 3) _isPaused = true;
-                            // Isolated animation noise should not light up and dim the seam
-                            // control or copy the full display on every inconclusive poll.
-                            if (!_isPaused && _misses < 3) break;
-                            _pending = _join.MaskPanel(next!, _obstruction);
+                            // A clean immutable capture can share its pixel storage with
+                            // the seam inspector until a later sample replaces it.
+                            _pending = !_obstruction.HasArea && next!.IsImmutable
+                                ? CaptureSurface.Rows(next, 0, next.Height) : _join.MaskPanel(next!, _obstruction);
                             _pendingObstruction = _obstruction;
                             State(_isPaused ? Of("未对齐 · 点调节按钮手动拼接，或回滚后继续", "Paused · Adjust seam or scroll back and resume") :
                                 Of("请稍回滚或手动对齐", "Scroll back or align"), Of("请稍回滚", "Scroll back"));
