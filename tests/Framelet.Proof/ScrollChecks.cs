@@ -366,19 +366,30 @@ internal static class ScrollChecks
                     Renders.Save(chrome, output, "scroll" + suffix, 2);
                     Click(window, Find<Button>(window, "PauseScroll"));
                     await Task.Delay(220);
-                    Click(window, Find<Button>(window, "ToggleScrollPreview"));
-                    await AppearanceChecks.UntilAsync(host, () => window.Height == 56);
+                    await ResizePreviewAsync(host, window, 56, check);
                     await SettleAsync(host, window);
                     check(preview.IsEffectivelyVisible && preview.Bounds.Width > 31 && preview.Bounds.Height > 24 &&
                         chrome.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).All(b =>
                             b.TranslatePoint(default, chrome) is { } p && p.X >= 0 && p.X + b.Bounds.Width <= chrome.Bounds.Width + 1),
                         "the compact bar keeps every control and a real thumbnail within its edges");
                     Renders.Save(chrome, output, "scroll-small" + suffix, 2);
-                    Click(window, Find<Button>(window, "ToggleScrollPreview"));
-                    await AppearanceChecks.UntilAsync(host, () => window.Height == 248);
+                    await ResizePreviewAsync(host, window, 248, check);
                     await SettleAsync(host, window);
                     check(preview.Pages == 6 && preview.Bounds.Height > 110 && Find<Button>(window, "ScrollGlyph").IsEffectivelyVisible,
                         "expanding the thumbnail preserves all progress without reading another frame");
+                    var toggle = Find<Button>(window, "ToggleScrollPreview");
+                    var before = frames;
+                    var opacityChanges = 0;
+                    toggle.PropertyChanged += (_, e) => { if (e.Property == Visual.OpacityProperty && toggle.Opacity < .70) opacityChanges++; };
+                    Click(window, toggle);
+                    await Task.Delay(55);
+                    await host.DrainUIAsync();
+                    window.UpdateLayout();
+                    Click(window, toggle);
+                    await AppearanceChecks.UntilAsync(host, () => window.Height == 248, 4000);
+                    await SettleAsync(host, window);
+                    check(preview.Pages == 6 && before == frames && toggle.Opacity == 1 && opacityChanges == 0 && preview.Bounds.Height > 110,
+                        "a quick change of mind reverses the live resize without fading or replacing the thumbnail");
                     window.Stop(true);
                     using var result = await window.Completion.WaitAsync(TimeSpan.FromSeconds(3));
                     using var expected = Renderer.Flatten(image, new(new(498, 0, width, coast.Height), []));
@@ -390,6 +401,33 @@ internal static class ScrollChecks
             }
         }
         finally { LocaleManager.CurrentLocale = locale; }
+    }
+
+    private static async Task ResizePreviewAsync(IModTestContext host, ScrollWindow window, int to, Action<bool, string> check)
+    {
+        var chrome = Find<Border>(window, "ScrollStatus");
+        var controls = new[] { "PauseScroll", "CancelScroll", "FinishScroll" }.Select(id => Find<Button>(window, id)).ToArray();
+        var positions = new HashSet<Size>();
+        var missing = 0;
+        Click(window, Find<Button>(window, "ToggleScrollPreview"));
+        var until = Environment.TickCount64 + 3000;
+        do
+        {
+            await Task.Delay(12);
+            await host.DrainUIAsync();
+            window.UpdateLayout();
+            if (!positions.Add(chrome.Bounds.Size)) continue;
+            foreach (var button in controls)
+            {
+                var point = button.TranslatePoint(default, chrome);
+                if (button.IsEffectivelyVisible && point is { } p && p.X >= -1 && p.Y >= -1 &&
+                    button.Bounds.Width >= 25 && button.Bounds.Height >= 25 && p.X + button.Bounds.Width <= chrome.Bounds.Width + 1 &&
+                    p.Y + button.Bounds.Height <= chrome.Bounds.Height + 1) continue;
+                missing++;
+            }
+        } while (window.Height != to && Environment.TickCount64 < until);
+        check(window.Height == to && missing == 0,
+            $"the primary actions remain inside the panel through {positions.Count} intermediate sizes ending at {to} ({missing} clipped buttons)");
     }
 
     private static async Task RecoverAsync(IModTestContext host, string output, Action<bool, string> check)

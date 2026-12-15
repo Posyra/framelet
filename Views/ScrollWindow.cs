@@ -36,7 +36,7 @@ internal sealed partial class ScrollWindow : Window
     private CancellationTokenSource? _assembly;
     private bool _pickOnce, _correcting, _applying, _finishAfterAdjustment, _finalSample;
     private readonly Border _dot;
-    private readonly StackPanel _panel;
+    private readonly ScrollBarLayout _panel;
     private readonly PixelRect _work;
     private readonly double _density;
     private readonly int _interval;
@@ -47,7 +47,6 @@ internal sealed partial class ScrollWindow : Window
     private Box _obstruction, _pendingObstruction;
     private bool _excluded, _atBottom;
     private ScrollDock _dock;
-    private readonly Grid _compact;
     private readonly Button _previewButton, _toggle, _collapse;
     private readonly TextBlock _done;
     private readonly ScrollPreview _preview;
@@ -127,17 +126,22 @@ internal sealed partial class ScrollWindow : Window
         _toggle.CornerRadius = new CornerRadius(11);
         _collapse = _k.Button(Glyph.ArrowsDiagonalMinimize, null, Of("收起预览", "Collapse preview"), TogglePreview,
             Tone.Plain, 27, 15).Named("CollapseScroll");
-        var info = Col(2, _summary, Columns("Auto,*", 5, _dot, _guide)).Named("ScrollGrip");
+        var dimensions = new Viewbox
+        {
+            Child = _summary, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
+            HorizontalAlignment = HorizontalAlignment.Left, MaxHeight = 19
+        };
+        var info = Col(2, dimensions, Columns("Auto,*", 5, _dot, _guide)).Named("ScrollGrip");
         info.VerticalAlignment = VerticalAlignment.Center;
         var heading = Columns("Auto,*,Auto", 0, _toggle, info, _collapse);
         _toggle.Margin = new Thickness(0, 0, 9, 0);
         _actions = Row(4, _pause, _add, _select, _undo, _align, _k.Divider(true), _cancel, _finish);
         _actions.HorizontalAlignment = HorizontalAlignment.Center;
         _actions.VerticalAlignment = VerticalAlignment.Center;
-        _compact = new Grid { Children = { heading, _actions, _previewButton }, ColumnSpacing = 8, RowSpacing = 8 };
-        _panel = Col(7, _compact);
-        _panel.VerticalAlignment = VerticalAlignment.Top;
+        _panel = new ScrollBarLayout(heading, _actions, _previewButton);
         _bar = _k.Card(_panel, 17, 8, Kit.Wash(_k.Paper, _k.Glass)).Named("ScrollStatus");
+        _add.PropertyChanged += StepVisibilityChanged;
+        _select.PropertyChanged += StepVisibilityChanged;
         WireGrip(info);
         WireHints(info);
         LayoutDock(_dock);
@@ -173,14 +177,7 @@ internal sealed partial class ScrollWindow : Window
     {
         var expanded = size.Expanded;
         var tiny = _showPreview && !expanded;
-        _compact.ColumnDefinitions = new ColumnDefinitions(expanded ? "*" : size.Stacked ? tiny ? "46,*" : "*" : tiny ? "46,*,Auto" : "*,Auto");
-        _compact.RowDefinitions = new RowDefinitions(expanded ? "37,*,30" : size.Stacked ? "38,30" : "*");
-        _compact.Height = (expanded || size.Stacked ? size.Height : ScrollDock.BarHeight) - 18;
-        Grid.SetColumn(_compact.Children[0], tiny ? 1 : 0);
-        Grid.SetColumn(_actions, expanded || size.Stacked ? 0 : tiny ? 2 : 1);
-        Grid.SetColumnSpan(_actions, size.Stacked && tiny ? 2 : 1);
-        Grid.SetRow(_actions, expanded ? 2 : size.Stacked ? 1 : 0);
-        Grid.SetRow(_previewButton, expanded ? 1 : 0);
+        _panel.Review = _review is not null;
         _previewButton.IsVisible = _showPreview;
         _preview.Margin = new Thickness(tiny ? 2 : 4);
         _toggle.IsVisible = !tiny;
@@ -189,9 +186,15 @@ internal sealed partial class ScrollWindow : Window
         ShowGuide(size.Expanded);
     }
 
+    private void StepVisibilityChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (!_isClosed && e.Property == IsVisibleProperty) SizeActions(_dock);
+    }
+
     private void SizeActions(ScrollDock size)
     {
-        var tools = _isPaused && !_manual;
+        // An outgoing step button still occupies its slot until its exit completes.
+        var tools = !_manual && (_isPaused || _add.IsVisible || _select.IsVisible);
         _done.IsVisible = size.Expanded ? size.Width >= 220 && (!tools || _choose is null) : size.Width >= 380 && !tools;
         _finish.Width = _done.IsVisible ? 66 : 34;
         _actions.Spacing = size.Expanded && !tools ? 5 : 3;
@@ -207,8 +210,7 @@ internal sealed partial class ScrollWindow : Window
         if (!_showPreview) { _showPreview = true; RefreshPreview(); }
         _dock = next;
         LayoutDock(_dock);
-        _trajectory.To(next.Width, next.Height, next.Position, 202);
-        _k.Motion.Enter(_previewButton, y: 3, scale: .982, duration: 190);
+        _trajectory.To(next.Width, next.Height, next.Position, 216);
     }
 
     private void RefreshPreview()

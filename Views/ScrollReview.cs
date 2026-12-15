@@ -27,7 +27,7 @@ internal sealed class ScrollReview : Border, IDisposable
         _previous = correcting ? join.BeforeLast() : join.Reference();
         _next = frame is null ? join.Reference() : SKImage.FromBitmap(frame);
         _direction = join.Direction == 0 ? 1 : join.Direction;
-        _sample = new Sample(_previous, _next) { ClipToBounds = true, Height = 148 };
+        _sample = new Sample(_previous, _next) { ClipToBounds = true };
         var preview = new Border { Child = _sample, Background = kit.Ground, CornerRadius = new CornerRadius(10), ClipToBounds = true };
         _slider = new Slider { Minimum = 1, Maximum = _next.Height, Value = Math.Max(1, Math.Abs(join.LastShift) > 0 ?
             Math.Abs(join.LastShift) : _next.Height / 2), TickFrequency = 1, IsSnapToTickEnabled = true, Height = 24 }.Named("ScrollDistance");
@@ -44,7 +44,8 @@ internal sealed class ScrollReview : Border, IDisposable
         var actions = Columns("*,Auto,Auto", 6, kit.Text(Of("调整接缝，确认画面连续", "Align the two sides of the seam"), 12, kit.Muted),
             kit.Button(null, correcting ? Of("保持原样", "Keep original") : Of("放弃本帧", "Skip frame"), "Esc", cancel, Tone.Soft, 31).Named("SkipSeam"),
             kit.Button(Glyph.Check, correcting ? Of("更新接缝", "Update seam") : Of("接上", "Join"), Of("按此位移拼接", "Join at this offset"), () => apply(Shift), Tone.Solid, 31).Named("AcceptSeam"));
-        Child = Col(7, preview, steps, actions);
+        ClipToBounds = true;
+        Child = Rows("*,Auto,Auto", 7, preview, steps, actions);
         kit.Motion.Enter(preview, y: 4, scale: .982, duration: 192);
         kit.Motion.Enter(steps, y: 4, delay: 34, duration: 168);
         kit.Motion.Enter(actions, y: 3, delay: 48, duration: 153);
