@@ -1,5 +1,26 @@
 # 更新日志 / Changelog
 
+## [1.3.0] - 2026-12-16
+
+### 帧贴 1.3 · 看清整页，也看清每一段
+
+- **滚动时操作栏保持可见。** 取帧时不再反复隐藏和显示控制栏。新接上的画面会在缩略图旁放大。点缩略图可平滑展开或收起，拖动尺寸或状态文字移动面板，双击复位。拖动期间暂停取帧，松手后恢复。
+- **缩小后整张图居中显示。** 修复低倍率下遮罩越过图片、四周出现弧形灰边和闪烁的问题。整页视图会让开上下工具栏，只有裁剪时才显示选框。
+- **长图不设固定边长和总像素上限。** 超大图分段合成、按需显示，并按行写入原尺寸 PNG。合成或导出时可以取消，保留当前进度或编辑内容。特别长的截图建议保存为 PNG，可在帧贴里重新打开。可用磁盘、内存、图片格式和接收应用仍会影响实际容量。
+- **浏览细节更方便。** 按 `W` 适合宽度，使用滚轮、右侧滑块或 `Page Up` / `Page Down` 翻页。`Home` 和 `End` 直达首尾，`0` 看整页。缩放不会改变导出的像素尺寸。
+
+[48 秒操作演示](https://github.com/Posyra/framelet/blob/v1.3.0/docs/examples/walkthrough.zh-Hans.mp4) · [4% 整页预览](https://github.com/Posyra/framelet/blob/v1.3.0/docs/examples/scroll-overview.zh-Hans.png) · [按宽度阅读](https://github.com/Posyra/framelet/blob/v1.3.0/docs/examples/scroll-reader.zh-Hans.png)
+
+### 升级
+
+适配 Everywhere `1.0.0-canary.20261215.41` 的模组详情页。兼容范围为 `>=1.0.0-canary.20261214.40` 且 `<2.0.0`。在模组页导入新版 ZIP，保留现有快捷键和偏好。
+
+### Framelet 1.3 · From the full page to the finest detail
+
+The scrolling toolbar stays visible during capture. Click the thumbnail to expand the preview, drag the status line to move it or double-click to reset. The editor centers the full page between its toolbars without the stray mask or border at low zoom. Press `W` to fit the width, use the wheel or the slider to read, and press `0` for the whole page.
+
+Framelet no longer cuts off a page at a preset edge length or pixel count. Large captures use temporary storage, tiled viewing and full-size PNG streaming. Cancel assembly or export without losing your work. Actual capacity depends on storage, memory, file formats and receiving apps. Import the ZIP over your existing mod to keep your preferences. The gallery supports both the `.40` and `.41` Everywhere builds.
+
 ## [1.2.0] - 2026-12-15
 
 ### 帧贴 1.2 · 长截图实时预览，标注随时改
