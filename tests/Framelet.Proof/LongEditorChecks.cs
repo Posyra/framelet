@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using Avalonia.Media.Imaging;
 using Everywhere.Interop;
 using Everywhere.Modding.Testing;
@@ -62,9 +63,22 @@ internal static class LongEditorChecks
         var margin = (size.Width - width) / 2;
         Clip? copied = null;
         string? saved = null;
+        var canceled = false;
         var editor = new EditorWindow(pixels, settings, () => new(Guid.Empty, "Image test"), async (_, result, token) =>
         {
-            if (result.Action == EditorAction.Save && result.Export is { } page) saved = await Files.QuickSaveAsync(page, settings, token);
+            if (result.Action == EditorAction.Save && result.Export is { } page)
+            {
+                if (!canceled)
+                {
+                    try
+                    {
+                        await Task.Run(() => page.WritePng(Stream.Null, token), token);
+                        await Task.Delay(Timeout.Infinite, token);
+                    }
+                    finally { canceled = true; }
+                }
+                saved = await Files.QuickSaveAsync(page, settings, token);
+            }
             if (result.Action == EditorAction.Copy) copied = result.Image;
             return false;
         });
@@ -123,6 +137,15 @@ internal static class LongEditorChecks
             check(apply.IsEffectivelyEnabled, "frame controls accept a page taller than 32768 with margin and shadow");
             Click(editor, apply);
             await SettleAsync(host, editor);
+            Click(editor, Find<Button>(editor, "Save"));
+            await AppearanceChecks.UntilAsync(host, () => editor.GetVisualDescendants().OfType<TextBlock>()
+                .Any(t => Avalonia.Automation.AutomationProperties.GetAutomationId(t) == "Framelet.PageWorkLabel" && t.IsEffectivelyVisible), 6000);
+            await SettleAsync(host, editor);
+            Renders.Save(surface, output, "long-progress");
+            KeyPress(editor, Key.Escape);
+            await editor.Pending.WaitAsync(TimeSpan.FromSeconds(5));
+            check(canceled && saved is null && editor.IsVisible && !canvas.IsBlocked && canvas.Scene == scene &&
+                Find<Button>(editor, "Save").IsEffectivelyEnabled, "canceling a long export preserves every mark, the viewport and the ability to save again");
             Click(editor, Find<Button>(editor, "Save"));
             await editor.Pending.WaitAsync(TimeSpan.FromSeconds(10));
             check(saved is not null && Path.GetFileName(saved) == $"{size.Width}x{size.Height}.png", "quick save chooses full-size PNG when the configured codec cannot represent the page");

@@ -4,6 +4,7 @@ using Avalonia.Automation;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Everywhere.Interop;
 using Posyra.Framelet.Core;
 using Posyra.Framelet.Platform;
@@ -23,17 +24,16 @@ internal sealed class ScrollWindow : Window
     public int OriginalOffset { get; private set; }
     private readonly TaskCompletionSource<SKBitmap?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource _sampling;
-    private readonly CancellationToken _lifetime;
     private readonly ScrollJoiner _join;
     private readonly Func<CancellationToken, Task<SKBitmap>> _grab;
     private readonly Func<CancellationToken, Task<SKBitmap?>>? _choose;
     private readonly Kit _k;
     private readonly TextBlock _summary, _guide;
     private string _instruction = "", _shortGuide = "";
-    private readonly Button _pause, _undo, _align, _add, _finish, _select;
+    private readonly Button _pause, _undo, _align, _add, _finish, _select, _cancel;
     private readonly WindowMotion _trajectory;
     private readonly Border _bar;
-    private TaskCompletionSource? _retired;
+    private CancellationTokenSource? _assembly;
     private bool _pickOnce, _correcting, _applying, _finishAfterAdjustment, _finalSample;
     private readonly Border _dot;
     private readonly StackPanel _panel;
@@ -66,7 +66,6 @@ internal sealed class ScrollWindow : Window
         Func<CancellationToken, Task<SKBitmap>> grab, double scaling, CancellationToken token,
         Func<CancellationToken, Task<SKBitmap?>>? choose = null)
     {
-        _lifetime = token;
         _sampling = CancellationTokenSource.CreateLinkedTokenSource(token);
         _join = new ScrollJoiner(first, settings.FillScrollSides);
         _adaptive = settings.AdaptiveScroll;
@@ -114,7 +113,7 @@ internal sealed class ScrollWindow : Window
         _finish = _k.Surface(done, Of("编辑长截图  F1", "Edit stitched image  F1"), () => Stop(true), Tone.Solid).Named("FinishScroll");
         _finish.Height = 30;
         HintTip.Set(_finish, Of("编辑长截图  F1", "Edit stitched image  F1"));
-        var cancel = _k.Button(Glyph.X, null, Of("取消", "Discard"), () => Stop(false), height: 27, iconSize: 15).Named("CancelScroll");
+        _cancel = _k.Button(Glyph.X, null, Of("取消", "Discard"), () => Stop(false), height: 27, iconSize: 15).Named("CancelScroll");
         _dot = new Border { Background = _k.Solid, Width = 6, Height = 6, CornerRadius = new CornerRadius(3) }.Center().Named("ScrollIndicator");
         _preview = new ScrollPreview(_k) { IsHitTestVisible = false }.Named("ScrollPreview");
         var expand = Of("展开或收起实时预览", "Expand or collapse live preview");
@@ -131,7 +130,7 @@ internal sealed class ScrollWindow : Window
         info.VerticalAlignment = VerticalAlignment.Center;
         var heading = Columns("Auto,*,Auto", 0, _toggle, info, _collapse);
         _toggle.Margin = new Thickness(0, 0, 9, 0);
-        _actions = Row(4, _pause, _add, _select, _undo, _align, _k.Divider(true), cancel, _finish);
+        _actions = Row(4, _pause, _add, _select, _undo, _align, _k.Divider(true), _cancel, _finish);
         _actions.HorizontalAlignment = HorizontalAlignment.Center;
         _actions.VerticalAlignment = VerticalAlignment.Center;
         _compact = new Grid { Children = { heading, _actions, _previewButton }, ColumnSpacing = 8, RowSpacing = 8 };
@@ -196,7 +195,7 @@ internal sealed class ScrollWindow : Window
 
     private void TogglePreview()
     {
-        if (_review is not null || _sampling.IsCancellationRequested) return;
+        if (_review is not null || _isFinishing || _sampling.IsCancellationRequested) return;
         if (_busy) { _afterSample = TogglePreview; return; }
         _trajectory.Complete();
         var next = ScrollDock.Choose(_work, _selection, _density, !_dock.Expanded, forced: true, atBottom: _atBottom);
@@ -224,6 +223,12 @@ internal sealed class ScrollWindow : Window
     public void Stop(bool keep)
     {
         if (_isClosed || _sampling.IsCancellationRequested) return;
+        if (_assembly is not null)
+        {
+            if (!keep) _assembly.Cancel();
+            return;
+        }
+        if (keep && (_isFinishing || _review is not null)) return;
         if (keep && (_adjustment is not null || _applying)) { _finishAfterAdjustment = true; return; }
         if (keep && _started && !_isPaused && !_manual && _review is null)
         {
@@ -243,19 +248,81 @@ internal sealed class ScrollWindow : Window
     {
         if (_isClosed || _sampling.IsCancellationRequested) return;
         _isFinishing = keep;
-        if (IsVisible && Opacity > 0)
+        _afterSample = null;
+        if (!keep) _sampling.Cancel();
+    }
+
+    // Leave the dock mounted while the page is being assembled. A short operation
+    // needs no intermediate flash. Longer ones can be interrupted and retried,
+    // keeping the original strips, the selected area and the last adjustable seam.
+    private async Task<SKBitmap?> AssembleAsync(CancellationToken token)
+    {
+        _finalSample = _finishAfterAdjustment = _step = _pickOnce = false;
+        _bar.IsHitTestVisible = true;
+        _summary.Text = $"{_join.Width} × {_join.Height}";
+        _assembly = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var cancellation = _assembly.Token;
+        var progress = 0;
+        var shown = false;
+        var last = -1;
+        using var timer = DispatcherTimer.Run(() =>
         {
-            _retired = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            _k.Motion.Exit(_bar, () => _retired.TrySetResult(), scale: .985, y: 3, duration: 109);
+            if (_isClosed || cancellation.IsCancellationRequested) return false;
+            if (!shown)
+            {
+                shown = true;
+                _pause.IsEnabled = _add.IsEnabled = _select.IsEnabled = _undo.IsEnabled = _align.IsEnabled = _finish.IsEnabled = false;
+                var label = Of("中止合成，保留长图", "Stop assembly and keep the capture");
+                HintTip.Set(_cancel, label);
+                AutomationProperties.SetName(_cancel, label);
+            }
+            var value = Volatile.Read(ref progress);
+            if (last != value)
+            {
+                last = value;
+                _guide.Text = Of($"合成长图 · {value}%", $"Assembling · {value}%");
+            }
+            return true;
+        }, TimeSpan.FromMilliseconds(155));
+        try
+        {
+            var result = await Task.Run(() => _join.Finish(cancellation, value => Volatile.Write(ref progress, value)), cancellation);
+            if (!cancellation.IsCancellationRequested) return result;
+            result.Dispose();
+            cancellation.ThrowIfCancellationRequested();
         }
-        _sampling.Cancel();
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            if (!token.IsCancellationRequested) PauseForRetry(Of("合成已停止 · 进度已保留", "Assembly stopped · Progress retained"), Of("已保留", "Kept"));
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            if (!token.IsCancellationRequested) PauseForRetry(Of("请检查可用空间后重试", "Check storage and try again"), Of("检查磁盘空间", "Check storage"));
+        }
+        finally
+        {
+            _assembly.Dispose();
+            _assembly = null;
+            _isFinishing = false;
+        }
+        return null;
+
+        void PauseForRetry(string message, string brief)
+        {
+            _isPaused = true;
+            _isFinishing = false;
+            var discard = Of("取消", "Discard");
+            HintTip.Set(_cancel, discard);
+            AutomationProperties.SetName(_cancel, discard);
+            State(message, brief);
+        }
     }
 
     private static string NextFrame() => Of("滚动后点相机续接", "Scroll, then capture");
 
     private void TogglePause()
     {
-        if (_manual || _review is not null) return;
+        if (_manual || _review is not null || _isFinishing) return;
         _isPaused = !_isPaused;
         _step = _pickOnce = false;
         if (_isPaused) State(Of("暂停 · 可单次采集", "Paused · Step or resume"), Of("已暂停", "Paused"));
@@ -293,7 +360,7 @@ internal sealed class ScrollWindow : Window
 
     private void EnableActions()
     {
-        if (_isClosed || _sampling.IsCancellationRequested) return;
+        if (_isClosed || _sampling.IsCancellationRequested || _isFinishing) return;
         var idle = !_busy && _review is null && _adjustment is null;
         _pause.IsEnabled = _review is null && _adjustment is null;
         var step = _isPaused && _review is null;
@@ -314,6 +381,7 @@ internal sealed class ScrollWindow : Window
 
     private void Undo()
     {
+        if (_isFinishing) return;
         if (_busy) { _afterSample = Undo; return; }
         if (_review is not null || !_join.Undo()) return;
         _isPaused = true;
@@ -325,6 +393,7 @@ internal sealed class ScrollWindow : Window
 
     private void Review()
     {
+        if (_isFinishing) return;
         if (_busy) { _afterSample = Review; return; }
         if (_review is not null || _adjustment is not null || _pending is null && !_join.CanUndo) return;
         _isPaused = true;
@@ -421,12 +490,19 @@ internal sealed class ScrollWindow : Window
     private async Task SampleAsync()
     {
         var token = _sampling.Token;
+        SKBitmap? assembled = null;
         var lastProgress = Environment.TickCount64;
         var due = lastProgress + _interval;
         try
         {
             while (!token.IsCancellationRequested)
             {
+                if (_isFinishing)
+                {
+                    assembled = await AssembleAsync(token);
+                    if (assembled is not null) break;
+                    continue;
+                }
                 var now = Environment.TickCount64;
                 if (_review is not null || _adjustment is null && (_trajectory.Moving || !_step && (_isPaused || now < due)))
                 {
@@ -508,11 +584,14 @@ internal sealed class ScrollWindow : Window
                             State(Of("正在回滚 · 已保留原进度", "Scrolling back · Progress retained"), Of("正在回滚", "Reversing"));
                             break;
                         case JoinState.Uncertain:
-                            _pending = _join.MaskPanel(next!, _obstruction);
-                            _pendingObstruction = _obstruction;
                             _misses++;
                             if (_manual || !_adaptive && _misses >= 3) _isPaused = true;
-                            if (_isPaused || _misses >= 3) State(_isPaused ? Of("未对齐 · 点调节按钮手动拼接，或回滚后继续", "Paused · Adjust seam or scroll back and resume") :
+                            // Isolated animation noise should not light up and dim the seam
+                            // control or copy the full display on every inconclusive poll.
+                            if (!_isPaused && _misses < 3) break;
+                            _pending = _join.MaskPanel(next!, _obstruction);
+                            _pendingObstruction = _obstruction;
+                            State(_isPaused ? Of("未对齐 · 点调节按钮手动拼接，或回滚后继续", "Paused · Adjust seam or scroll back and resume") :
                                 Of("请稍回滚或手动对齐", "Scroll back or align"), Of("请稍回滚", "Scroll back"));
                             break;
                         case JoinState.Resized:
@@ -524,6 +603,7 @@ internal sealed class ScrollWindow : Window
                 }
                 catch (Exception error) when (!token.IsCancellationRequested && error is not OutOfMemoryException)
                 {
+                    if (finishing) continue;
                     _isPaused = true;
                     State(!_manual && _choose is not null
                         ? Of("取屏失败 · 重试或用裁剪按钮手选一帧", "Capture failed · Retry or pick a frame")
@@ -556,14 +636,23 @@ internal sealed class ScrollWindow : Window
         catch (Exception ex) when (ex is not OutOfMemoryException) { _result.TrySetException(ex); }
         try
         {
-            if (_retired is not null) await _retired.Task;
+            if (!_isClosed && IsVisible && Opacity > 0)
+            {
+                _bar.IsHitTestVisible = false;
+                var retired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                _k.Motion.Exit(_bar, () => retired.TrySetResult(), scale: .985, y: 3, duration: 109);
+                await retired.Task;
+            }
+            var discard = _isClosed || token.IsCancellationRequested;
             if (!_isClosed) Close();
             OriginalOffset = _join.OriginalOffset;
-            if (!_result.Task.IsCompleted) _result.TrySetResult(_isFinishing ? await Task.Run(() => _join.Finish(_lifetime), _lifetime) : null);
+            if (!discard && _result.TrySetResult(assembled)) assembled = null;
+            else _result.TrySetResult(null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _result.TrySetException(ex); }
         finally
         {
+            assembled?.Dispose();
             _review?.Dispose();
             _preview.Dispose();
             _pending?.Dispose();

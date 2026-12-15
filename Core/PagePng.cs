@@ -11,7 +11,7 @@ namespace Posyra.Framelet.Core;
 /// </summary>
 internal static partial class PagePng
 {
-    public static void Write(Stream output, SKSizeI size, Action<SKCanvas, int, int> paint, CancellationToken token, SKBitmap? preview = null)
+    public static void Write(Stream output, SKSizeI size, Action<SKCanvas, int, int> paint, CancellationToken token, SKBitmap? preview = null, Action<int>? progress = null)
     {
         token.ThrowIfCancellationRequested();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Width);
@@ -58,6 +58,7 @@ internal static partial class PagePng
                     compressed.Write(line);
                 }
                 top += count;
+                progress?.Invoke((int)(top * 100L / size.Height));
             }
         }
         blocks.Flush();

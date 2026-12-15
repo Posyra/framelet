@@ -9,7 +9,15 @@ internal sealed class PageRender(SKImage source, Scene scene, FrameStyle style)
     public bool UseBands => NeedsBands(Size.Width, Size.Height);
     public static bool NeedsBands(int width, int height) => CaptureSurface.PreferMapping(width, height) || Math.Max(width, height) > 16384;
 
-    public void WritePng(Stream stream, CancellationToken token, SKBitmap? preview = null) => PagePng.Write(stream, Size, PaintBand, token, preview);
+    private int _progress = -1;
+    public int Progress => Volatile.Read(ref _progress);
+    private void Report(int value) => Volatile.Write(ref _progress, value);
+
+    public void WritePng(Stream stream, CancellationToken token, SKBitmap? preview = null)
+    {
+        Report(0);
+        PagePng.Write(stream, Size, PaintBand, token, preview, Report);
+    }
 
     private void PaintBand(SKCanvas canvas, int top, int count)
     {
@@ -101,6 +109,7 @@ internal sealed class PageRender(SKImage source, Scene scene, FrameStyle style)
 
     private void ForEachBand(Action<int, int> action, CancellationToken token)
     {
+        Report(0);
         var rows = CaptureSurface.BandHeight(Size.Width);
         for (var y = 0; y < Size.Height;)
         {
@@ -108,6 +117,7 @@ internal sealed class PageRender(SKImage source, Scene scene, FrameStyle style)
             var count = Math.Min(rows, Size.Height - y);
             action(y, count);
             y += count;
+            Report((int)(y * 100L / Size.Height));
         }
     }
 }

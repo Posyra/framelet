@@ -51,7 +51,8 @@ internal sealed partial class EditorWindow : Window
     private TextBox? _textEntry;
     private SKPoint _textOrigin;
     private int _textIndex;
-    private bool _isBusy, _isClosed, _hasCompleted, _isCancelling, _isChromeHidden;
+    private bool _isBusy, _isClosed, _hasCompleted, _isChromeHidden;
+    private CancellationTokenSource? _action;
 
     public EditorWindow(SKBitmap source, FrameletSettings settings, Func<AssistantLabel> assistant,
         Func<EditorWindow, EditorResult, CancellationToken, Task<bool>> deliver, PixelRect? desktop = null,
@@ -261,7 +262,7 @@ internal sealed partial class EditorWindow : Window
         var primary = (e.KeyModifiers & (KeyModifiers.Meta | KeyModifiers.Control)) != 0;
         if (key == Key.Escape)
         {
-            if (_isBusy) { if (!_isCancelling) { _isCancelling = true; _lifetime.Cancel(); } }
+            if (_isBusy) _action?.Cancel();
             else if (_canvas.IsDragging) { _canvas.AbortGesture(); RefreshTools(); }
             else if (_ask is not null) { if (!_ask.Back()) EndAsk(); }
             else if (_framePanel is not null) EndFrame();
@@ -469,8 +470,16 @@ internal sealed partial class EditorWindow : Window
 
     private async Task ProcessAsync(EditorAction action, Clip? flattened, Question? question)
     {
-        var token = _lifetime.Token;
+        using var operation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _action = operation;
+        var token = operation.Token;
         var scene = _canvas.Scene;
+        PageRender? activePage = null;
+        Border? activity = null;
+        TextBlock? label = null;
+        var percent = -1;
+        using var progress = PageRender.NeedsBands(scene.Crop.Width, scene.Crop.Height) && flattened is null
+            ? DispatcherTimer.Run(Update, TimeSpan.FromMilliseconds(230)) : null;
         _isBusy = true;
         _canvas.IsBlocked = true;
         _bar.IsEnabled = _palette.IsEnabled = false;
@@ -486,9 +495,9 @@ internal sealed partial class EditorWindow : Window
             else if (action == EditorAction.Style)
             {
                 using var snapshot = _canvas.Snapshot();
+                var page = activePage = new PageRender(snapshot, scene, default);
                 var thumb = await Task.Run(() =>
                 {
-                    var page = new PageRender(snapshot, scene, default);
                     if (page.UseBands) return page.Preview(1280, token);
                     using var result = Renderer.Flatten(snapshot, scene);
                     return Pixels.Shrink(result, 1280);
@@ -503,7 +512,7 @@ internal sealed partial class EditorWindow : Window
                 var style = _style;
                 var source = action == EditorAction.Scroll ? scene with { Marks = [] } : scene;
                 using var snapshot = _canvas.Snapshot();
-                var page = new PageRender(snapshot, source, action == EditorAction.Scroll ? default : style);
+                var page = activePage = new PageRender(snapshot, source, action == EditorAction.Scroll ? default : style);
                 if (page.UseBands && action is EditorAction.Save or EditorAction.SaveAs)
                 {
                     if (await _deliver(this, new(action, null, source.Crop, Export: page), token) && !_isClosed) Dismiss();
@@ -528,24 +537,56 @@ internal sealed partial class EditorWindow : Window
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (UserNotice notice) { Notice(notice.Message); }
+        catch (IOException) when (activePage is { UseBands: true })
+        {
+            Notice(Of("请检查保存目录及可用磁盘空间，长图仍可编辑。", "Check the folder and free disk space. Your page is still editable."));
+        }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             Notice(Of("操作失败。请检查剪贴板、保存目录或助手设置，图片仍可编辑。", "Action failed. Check clipboard, output folder or assistant settings. Your edits are intact."));
         }
         finally
         {
+            _action = null;
             _isBusy = false;
+            if (activity is not null && !_isClosed)
+            {
+                var outgoing = activity;
+                _k.Motion.Exit(outgoing, () => _layers.Children.Remove(outgoing), scale: .992, y: -2, duration: 95);
+            }
             if (!_isClosed && !_dismissing)
             {
-                if (_isCancelling) Dismiss();
-                else
-                {
-                    _canvas.IsBlocked = _ask is not null || _framePanel is not null;
-                    _bar.IsEnabled = _palette.IsEnabled = true;
-                    if (_ask is not null) _ask.IsEnabled = true;
-                    RefreshTools();
-                }
+                _canvas.IsBlocked = _ask is not null || _framePanel is not null;
+                _bar.IsEnabled = _palette.IsEnabled = true;
+                if (_ask is not null) _ask.IsEnabled = true;
+                RefreshTools();
             }
+        }
+
+        // Poll a single atomic value, not one UI event per exported band. No HUD
+        // for quick actions or while the user is choosing a Save As destination.
+        bool Update()
+        {
+            if (_isClosed || token.IsCancellationRequested || _dismissing) return false;
+            if (activePage is null || activePage.Progress < 0) return true;
+            var done = activePage.Progress;
+            if (done == percent) return true;
+            if (activity is null)
+            {
+                label = _k.Text("", 12, _k.Ink, FontWeight.SemiBold).Named("PageWorkLabel");
+                label.MinWidth = 112;
+                var cancel = _k.Button(Glyph.X, null, Of("中止处理并保留长图  Esc", "Cancel and keep the page  Esc"),
+                    () => _action?.Cancel(), height: 25, iconSize: 14).Named("CancelPageWork");
+                activity = _k.Card(Row(8, _k.ScrollGlyph(19, _k.Accent), label, cancel), 14, 7, _k.Paper, true).Named("PageWork");
+                activity.HorizontalAlignment = HorizontalAlignment.Center;
+                activity.VerticalAlignment = VerticalAlignment.Top;
+                activity.Margin = new Thickness(0, 69, 0, 0);
+                _layers.Children.Insert(_layers.Children.Count - 1, activity);
+                _k.Motion.Enter(activity, y: -3, duration: 143);
+            }
+            percent = done;
+            label!.Text = done == 100 ? Of("正在收尾…", "Finishing…") : Of($"处理长图 · {done}%", $"Rendering · {done}%");
+            return true;
         }
     }
 

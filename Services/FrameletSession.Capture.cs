@@ -251,7 +251,9 @@ internal sealed partial class FrameletSession
             if (result.Action == EditorAction.Save) await SaveAsync(page, token);
             else if (result.Action == EditorAction.SaveAs)
             {
-                if (!await SaveAsAsync(editor, page, token)) return false;
+                if (region is not null) _windows.SetWindowProperties(editor, layer: WindowLayer.Normal);
+                try { if (!await SaveAsAsync(editor, page, token)) return false; }
+                finally { if (region is not null && editor.IsVisible) _windows.SetWindowProperties(editor, layer: WindowLayer.Overlay); }
             }
             else return false;
             if (region is not null) _last = region;

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using Everywhere.I18N;
 using Everywhere.Interop;
@@ -79,34 +80,45 @@ internal static class ScrollChecks
         var reads = 0;
         var changes = 0;
         var instructions = 0;
+        var disabled = 0;
+        var positions = new HashSet<PixelPoint>();
         ScrollWindow? overlay = null;
         overlay = new ScrollWindow(PixelChecks.Pattern(320, 235), full, new FrameletSettings { ScrollInterval = 160, Motion = MotionChoice.Full },
             host.Services.GetRequiredService<IWindowHelper>(), _ =>
             {
                 stable &= overlay is { Opacity: 1, IsVisible: true };
+                positions.Add(overlay!.Position);
                 reads++;
-                return Task.FromResult(PixelChecks.Pattern(320, 235, Math.Min((reads + 1) / 2, 4) * 25));
+                var at = reads switch { 1 or 3 => 700, 2 or 4 => 0, _ => Math.Min((reads - 3) / 2, 4) * 25 };
+                return Task.FromResult(PixelChecks.Pattern(320, 235, at));
             }, 1, default);
         overlay.Show();
         var summary = Find<TextBlock>(overlay, "ScrollSummary");
         var guide = Find<TextBlock>(overlay, "ScrollGuide");
+        var buttons = new[] { "PauseScroll", "FinishScroll", "CancelScroll", "UndoScroll", "ReviewScroll" }
+            .Select(id => Find<Button>(overlay, id)).ToArray();
         void OnVisibility(object? sender, AvaloniaPropertyChangedEventArgs args)
         {
-            if (args.Property == Visual.OpacityProperty || args.Property == Visual.IsVisibleProperty) changes++;
+            if (args.Property == Visual.IsVisibleProperty || args.Property == Visual.OpacityProperty && sender is not Button) changes++;
             if (sender == guide && args.Property == TextBlock.TextProperty) instructions++;
+            if (args.Property == InputElement.IsEnabledProperty && sender is Button { IsEnabled: false }) disabled++;
         }
+        foreach (var button in buttons) button.PropertyChanged += OnVisibility;
         overlay.PropertyChanged += OnVisibility;
         summary.PropertyChanged += OnVisibility;
         guide.PropertyChanged += OnVisibility;
         try
         {
             var preview = Find<ScrollPreview>(overlay, "ScrollPreview");
-            await AppearanceChecks.UntilAsync(host, () => reads >= 9 && preview.Pages == 5, 6000);
+            await AppearanceChecks.UntilAsync(host, () => reads >= 14 && preview.Pages == 5, 8000);
             check(stable && changes == 0 && instructions <= 1 && summary.Text == "320 × 335",
                 $"the full-screen panel and its labels stay visible across alternating movement and idle frames ({reads} reads, {changes} fades, {instructions} instruction changes)");
+            check(disabled == 0 && positions.Count == 1 && buttons.All(button => button.IsEnabled && button.IsEffectivelyVisible),
+                $"no button blinks off or moves after alternating unmatchable frames, idle samples and accepted joins ({disabled} disables, {positions.Count} dock positions)");
         }
         finally
         {
+            foreach (var button in buttons) button.PropertyChanged -= OnVisibility;
             overlay.PropertyChanged -= OnVisibility;
             summary.PropertyChanged -= OnVisibility;
             guide.PropertyChanged -= OnVisibility;

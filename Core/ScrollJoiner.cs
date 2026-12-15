@@ -232,7 +232,7 @@ internal sealed class ScrollJoiner : IDisposable
         return true;
     }
 
-    public SKBitmap Finish(CancellationToken token = default)
+    public SKBitmap Finish(CancellationToken token = default, Action<int>? onProgress = null)
     {
         token.ThrowIfCancellationRequested();
         var mapped = CaptureSurface.PreferMapping(Width, Height);
@@ -272,6 +272,7 @@ internal sealed class ScrollJoiner : IDisposable
             }
             backing?.Write(tile.GetPixelSpan());
             y += rows;
+            onProgress?.Invoke((int)(y * 100L / Height));
         }
     }
 

@@ -61,7 +61,25 @@ internal static class LongPageChecks
         stop.Cancel();
         try { using var canceled = join.Finish(stop.Token); check(false, "canceled assembly"); }
         catch (OperationCanceledException) { check(join.Height == height, "canceling final assembly does not destroy the page"); }
-        using var result = join.Finish();
+        if (!giant)
+        {
+            using var partial = new CancellationTokenSource();
+            try
+            {
+                using var half = join.Finish(partial.Token, p => { if (p >= 30) partial.Cancel(); });
+                check(false, "interrupted assembly");
+            }
+            catch (OperationCanceledException) { check(join.CanUndo && join.Height == height, "canceling mid-assembly keeps the strips and adjustable seam"); }
+            try
+            {
+                using var failed = join.Finish(default, p => { if (p >= 15) throw new IOException("Synthetic write failure"); });
+                check(false, "failed assembly");
+            }
+            catch (IOException) { check(join.Height == height, "a partial I/O failure leaves the captured page available for retry"); }
+        }
+        var progress = new List<int>();
+        using var result = join.Finish(default, progress.Add);
+        check(progress is [.., 100] && progress.SequenceEqual(progress.Order()), "assembly progress reaches 100 monotonically after retry");
         using var image = SKImage.FromBitmap(result);
         result.Dispose();
         join.Dispose();
