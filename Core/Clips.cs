@@ -54,12 +54,35 @@ internal sealed record Clip
 
     public static Clip FromPage(PageRender page, CancellationToken token, DateTimeOffset? timestamp = null)
     {
-        var size = page.Size;
-        var ratio = Math.Min(1, Math.Min(4096d / Math.Max(size.Width, size.Height), Math.Sqrt(4194304d / size.Width / size.Height)));
-        using var preview = Pixels.New(Math.Max(1, (int)Math.Round(size.Width * ratio)), Math.Max(1, (int)Math.Round(size.Height * ratio)));
-        using var encoded = new MemoryStream();
+        using var preview = PagePreviewBuffer(page.Size);
+        // The clipboard requires one byte array. For a large page use a private
+        // spool, avoiding the doubling and final full-size copy of a MemoryStream.
+        using Stream encoded = CaptureSurface.PreferMapping(page.Size.Width, page.Size.Height) ? CaptureSurface.Temporary() : new MemoryStream();
         page.WritePng(encoded, token, preview);
-        var png = encoded.ToArray();
+        if (encoded.Length > Array.MaxLength) throw new InvalidDataException("The PNG cannot fit in a single clipboard item.");
+        return EncodedPage(encoded, page.Size, preview, token, timestamp);
+    }
+
+    internal static SKBitmap PagePreviewBuffer(SKSizeI size)
+    {
+        var ratio = Math.Min(1, Math.Min(4096d / Math.Max(size.Width, size.Height), Math.Sqrt(4194304d / size.Width / size.Height)));
+        return Pixels.New(Math.Max(1, (int)Math.Round(size.Width * ratio)), Math.Max(1, (int)Math.Round(size.Height * ratio)));
+    }
+
+    // Only consume an exclusive handle to our own finished, flattened PNG. The
+    // snapshot cannot be replaced between encoding and remembering the image.
+    internal static Clip EncodedPage(Stream encoded, SKSizeI size, SKBitmap preview, CancellationToken token, DateTimeOffset? timestamp = null)
+    {
+        token.ThrowIfCancellationRequested();
+        var png = GC.AllocateUninitializedArray<byte>(checked((int)encoded.Length));
+        encoded.Position = 0;
+        for (var offset = 0; offset < png.Length;)
+        {
+            token.ThrowIfCancellationRequested();
+            var count = Math.Min(1024 * 1024, png.Length - offset);
+            encoded.ReadExactly(png.AsSpan(offset, count));
+            offset += count;
+        }
         using var thumb = Pixels.Shrink(preview, 360);
         return new Clip
         {

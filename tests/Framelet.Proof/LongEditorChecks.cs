@@ -61,7 +61,7 @@ internal static class LongEditorChecks
         var style = FrameStyle.ForCapture(settings);
         var size = style.Size(width, height);
         var margin = (size.Width - width) / 2;
-        Clip? copied = null;
+        Clip? copied = null, remembered = null;
         string? saved = null;
         var canceled = false;
         var editor = new EditorWindow(pixels, settings, () => new(Guid.Empty, "Image test"), async (_, result, token) =>
@@ -77,7 +77,9 @@ internal static class LongEditorChecks
                     }
                     finally { canceled = true; }
                 }
-                saved = await Files.QuickSaveAsync(page, settings, token);
+                var export = new SaveImage(page, settings.HistoryMegabytes * 1024L * 1024L);
+                saved = await Files.QuickSaveAsync(export, settings, token);
+                remembered = export.Recent;
             }
             if (result.Action == EditorAction.Copy) copied = result.Image;
             return false;
@@ -150,6 +152,8 @@ internal static class LongEditorChecks
             await editor.Pending.WaitAsync(TimeSpan.FromSeconds(10));
             check(saved is not null && Path.GetFileName(saved) == $"{size.Width}x{size.Height}.png", "quick save chooses full-size PNG when the configured codec cannot represent the page");
             var data = await File.ReadAllBytesAsync(saved ?? throw new InvalidOperationException("No output"));
+            check(remembered is { PagePreview: not null, Thumbnail: not null } && remembered.Png!.AsSpan().SequenceEqual(data),
+                "a full streamed save within the history budget keeps the exact finished PNG and its two previews");
             using var decoded = PagePng.Open(data, size);
             await using (var savedFile = File.OpenRead(saved))
             using (var fromDisk = await Files.OpenAsync(savedFile, default))
@@ -191,7 +195,7 @@ internal static class LongEditorChecks
                 check(rotated.Width == size.Height && rotated.Height == size.Width && upright.GetPixelSpan().SequenceEqual(decoded.GetPixelSpan()),
                     "a pinned page rotates, exports and reopens in landscape with the same redacted pixels from first to last");
             board.CloseAll();
-            await ArchiveAsync(folder, clip, check);
+            await ArchiveAsync(folder, remembered ?? throw new InvalidOperationException("Missing saved page"), check);
             using var reduced = Pixels.Decode(AskEverywhere.Prepare(clip, 1536));
             check(reduced.Height == 1536 && reduced.Width >= 1, "a long page reaches the configured assistant image size without a second full decode");
             Click(editor, Find<Button>(editor, "Ask"));

@@ -24,7 +24,9 @@ internal static class LongPageChecks
         }
         var page = new PageRender(source, scene, default);
         var settings = new FrameletSettings { SaveDirectory = folder, FilePattern = "noise-{width}x{height}" };
-        var path = await Files.QuickSaveAsync(page, settings, default);
+        var save = new SaveImage(page, settings.HistoryMegabytes * 1024L * 1024L);
+        var path = await Files.QuickSaveAsync(save, settings, default);
+        check(save.Recent is null, "an export larger than the configured history budget does not retain a second copy");
         try
         {
             await using var input = File.OpenRead(path);

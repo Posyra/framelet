@@ -43,6 +43,23 @@ internal static class PageRenderChecks
                 png.GetPixel(205 + pad, png.Height - pad - 1) == original.GetPixel(211, scene.Crop.Bottom - 1),
                 "a standard decoder reads every IDAT and the mark, pristine last row and cover survive PNG export");
         }
+        var page = new PageRender(image, scene, style);
+        using (var spool = CaptureSurface.Temporary())
+        {
+            var save = new SaveImage(page, 1);
+            save.Write(spool, SaveFormat.Png, 90, default);
+            check(save.Recent is null && spool.Position == spool.Length && spool.Length > 1,
+                "a tiny history budget leaves the whole saved PNG and no partial entry");
+            var length = spool.Length;
+            spool.SetLength(0);
+            save = new SaveImage(page, length);
+            save.Write(spool, SaveFormat.Png, 90, default);
+            check(save.Recent is null && spool.Length == length, "PNG history accounting also includes the preview bytes");
+            spool.SetLength(0);
+            save = new SaveImage(page);
+            save.Write(spool, SaveFormat.Png, 90, default);
+            check(save.Recent is null && spool.Length == length, "disabled history does not retain the exported page");
+        }
         using var cts = new CancellationTokenSource();
         using var partial = new MemoryStream();
         try

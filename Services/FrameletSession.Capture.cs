@@ -262,15 +262,19 @@ internal sealed partial class FrameletSession
         }
         if (result.Export is { } page)
         {
-            if (result.Action == EditorAction.Save) await SaveAsync(page, token);
+            var budget = Settings.HistoryLimit == 0 ? 0 : Settings.HistoryMegabytes * 1024L * 1024L;
+            var export = new SaveImage(page, budget);
+            if (result.Action == EditorAction.Save) await SaveAsync(export, token);
             else if (result.Action == EditorAction.SaveAs)
             {
                 if (region is not null) _windows.SetWindowProperties(editor, layer: WindowLayer.Normal);
-                try { if (!await SaveAsAsync(editor, page, token)) return false; }
+                try { if (!await SaveAsAsync(editor, export, token)) return false; }
                 finally { if (region is not null && editor.IsVisible) _windows.SetWindowProperties(editor, layer: WindowLayer.Overlay); }
             }
             else return false;
             if (region is not null) _last = region;
+            if (!_isStopping && Settings.HistoryLimit > 0 && export.Recent is { } saved) Recent.History.Remember(saved);
+            Notify();
             return true;
         }
         if (result.Image is not { } image) return false;

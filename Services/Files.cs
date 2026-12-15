@@ -76,7 +76,15 @@ internal static class Files
                 var basename = n == 0 ? name : $"{name} ({n})";
                 var path = Path.Combine(folder, $"{basename}.{Suffix(format)}");
                 FileStream stream;
-                try { stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.SequentialScan); }
+                try
+                {
+                    var access = clip.KeepPng(format) ? FileAccess.ReadWrite : FileAccess.Write;
+                    try { stream = new FileStream(path, FileMode.CreateNew, access, FileShare.None, 65536, FileOptions.SequentialScan); }
+                    catch (UnauthorizedAccessException) when (access == FileAccess.ReadWrite)
+                    {
+                        stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.SequentialScan);
+                    }
+                }
                 catch (IOException) when (File.Exists(path)) { continue; }
                 try
                 {
