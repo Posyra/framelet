@@ -45,7 +45,7 @@ class DocumentationTests(unittest.TestCase):
     def test_live_previews(self):
         for lang in ('', '.zh-Hans'):
             readme = (ROOT / f'README{lang}.md').read_text(encoding='utf-8')
-            for name, size in (('scroll', (496, 496)), ('scroll-small', (828, 120))):
+            for name, size in (('scroll', (496, 496)), ('scroll-small', (796, 112))):
                 file = f'docs/examples/{name}{lang}.png'
                 with self.subTest(file=file):
                     self.assertIn(file, readme)

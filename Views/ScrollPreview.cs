@@ -7,11 +7,11 @@ using Posyra.Framelet.Ui;
 
 namespace Posyra.Framelet.Views;
 
-/// <summary>Full page and a detail of the moving edge when the page becomes tall.</summary>
+/// <summary>One opaque page, with a sliding reading window that follows the newest content.</summary>
 internal sealed class ScrollPreview(Kit kit) : Control, IDisposable
 {
-    private readonly Pen _border = new(kit.Line, 1);
-    private readonly Pen _accent = new(kit.Solid, 1.5);
+    private readonly Pen _edge = new(Kit.Brush(kit.IsDark ? "#38FFFFFF" : "#18213349"), 1);
+    private readonly Pen _focus = new(kit.Solid, 1.65);
     private sealed class PreviewImage : IDisposable
     {
         public Bitmap Overview { get; }
@@ -26,10 +26,8 @@ internal sealed class ScrollPreview(Kit kit) : Control, IDisposable
     }
 
     private PreviewImage? _image;
-    private PreviewImage? _previous;
-    private double _step;
-    private int _direction;
-    private double _progress = 1;
+    private double _travel;
+    private int _height, _direction;
     private FrameClock? _clock;
     public PixelSize PixelSize => _image?.Overview.PixelSize ?? default;
     internal PixelSize DetailSize => _image?.Detail?.PixelSize ?? default;
@@ -39,77 +37,75 @@ internal sealed class ScrollPreview(Kit kit) : Control, IDisposable
     {
         var current = new PreviewImage(source);
         _clock?.Cancel();
-        _previous?.Dispose();
-        _previous = _image;
+        _image?.Dispose();
         _image = current;
-        Pages = count;
-        _step = Math.Abs(shift) / (double)height;
+        // Draw a single fully opaque sample at every point in the transition. Only
+        // the source rectangle moves. Rapid updates inherit unfinished travel.
+        var travel = height > _height && Pages > 0 && _direction == Math.Sign(shift) ? height - _height + _travel : 0;
+        _height = height;
         _direction = Math.Sign(shift);
-        _progress = 0;
-        if (_previous is null || !IsEffectivelyVisible || kit.Motion.Mode == Services.MotionChoice.Off) Tick(1);
-        else (_clock ??= new FrameClock(this)).Start(kit.Motion.Mode == Services.MotionChoice.Full ? 196 : 82, Tick);
-    }
-
-    private void Tick(double progress)
-    {
-        _progress = progress;
-        if (progress >= 1) { _previous?.Dispose(); _previous = null; }
-        InvalidateVisual();
+        Pages = count;
+        if (travel <= 0 || !IsEffectivelyVisible || kit.Motion.Mode != Services.MotionChoice.Full) Tick(1);
+        else
+        {
+            Tick(0);
+            (_clock ??= new FrameClock(this)).Start(142, Tick);
+        }
+        void Tick(double progress)
+        {
+            _travel = travel * (1 - progress);
+            InvalidateVisual();
+        }
     }
 
     public override void Render(DrawingContext context)
     {
-        if (_image is null || Bounds.Width <= 2 || Bounds.Height <= 2) return;
-        var area = new Rect(Bounds.Size);
-        using var clip = context.PushClip(area);
-        if (_previous is not null)
+        if (_image is null || Bounds.Width < 14 || Bounds.Height < 10) return;
+        var bounds = new Rect(Bounds.Size).Deflate(1);
+        var page = _image.Overview;
+        var fit = Math.Min(bounds.Width / page.Size.Width, bounds.Height / page.Size.Height);
+        var width = Math.Max(1, page.Size.Width * fit);
+        var height = Math.Max(1, page.Size.Height * fit);
+        var small = bounds.Width < 140;
+        var split = width <= bounds.Width * .5;
+        if (!split)
         {
-            using var old = context.PushOpacity(1 - _progress);
-            Paint(context, _previous, area, false);
+            var box = new Rect((Bounds.Width - width) / 2, (Bounds.Height - height) / 2, width, height);
+            Paint(context, page, new Rect(page.Size), box, small ? 4 : 7);
+            return;
         }
-        using var opacity = context.PushOpacity(_progress);
-        Paint(context, _image, area, true);
+        // The whole page remains visible beside a readable, full-resolution crop of
+        // its advancing edge. In mini mode even a very tall receipt keeps a locator.
+        width = Math.Clamp(width, small ? 4 : 9, bounds.Width * .42);
+        var map = new Rect(bounds.Left, bounds.Top, width, height);
+        var gap = small ? 3 : 7;
+        var detail = new Rect(map.Right + gap, bounds.Top, bounds.Width - width - gap, bounds.Height);
+        if (detail.Width < 1) return;
+        var edge = _image.Detail ?? page;
+        var rows = Math.Min(edge.Size.Height, edge.Size.Width * detail.Height / detail.Width);
+        var scale = edge.Size.Width / page.Size.Width;
+        var offset = Math.Min(Math.Min(rows * .45, edge.Size.Height - rows), _travel / _height * page.Size.Height * scale);
+        var y = _direction < 0 ? offset : edge.Size.Height - rows - offset;
+        Paint(context, edge, new Rect(0, y, edge.Size.Width, rows), detail, small ? 5 : 8);
+        Paint(context, page, new Rect(page.Size), map, Math.Min(5, width / 4));
+        var factor = map.Height / (page.Size.Height * scale);
+        var span = Math.Min(map.Height, Math.Max(small ? 3 : 6, rows * factor));
+        var start = _direction < 0 ? map.Top + offset * factor : map.Bottom - span - offset * factor;
+        var viewport = new Rect(map.X, Math.Clamp(start, map.Top, map.Bottom - span), width, span);
+        context.DrawRectangle(null, _focus, viewport, 2, 2);
     }
 
-    private void Paint(DrawingContext context, PreviewImage page, Rect bounds, bool latest)
+    private void Paint(DrawingContext context, Bitmap image, Rect source, Rect destination, double radius)
     {
-        var image = page.Overview;
-        var full = new Rect(image.Size);
-        var scale = Math.Min(bounds.Width / full.Width, bounds.Height / full.Height);
-        var w = Math.Max(1, full.Width * scale);
-        var h = Math.Max(1, full.Height * scale);
-        var detail = bounds.Width >= 170 && w < bounds.Width * .48;
-        var box = new Rect(detail ? 1 : (bounds.Width - w) / 2, (bounds.Height - h) / 2, w, h);
-        context.DrawImage(image, full, box);
-        context.DrawRectangle(null, _border, box);
-        if (detail)
-        {
-            var right = new Rect(box.Right + 10, 0, bounds.Width - box.Right - 11, bounds.Height);
-            var sourceHeight = Math.Min(full.Height, full.Width * right.Height / right.Width);
-            var edge = page.Detail ?? image;
-            var crop = Math.Min(edge.Size.Height, edge.Size.Width * right.Height / right.Width);
-            context.DrawImage(edge, new Rect(0, _direction < 0 ? 0 : edge.Size.Height - crop, edge.Size.Width, crop), right);
-            context.DrawRectangle(null, _border, right);
-            var lineHeight = Math.Min(box.Height, Math.Max(2, sourceHeight * scale));
-            var view = new Rect(box.X, _direction < 0 ? box.Top : box.Bottom - lineHeight, box.Width, lineHeight);
-            context.DrawRectangle(null, _accent, view);
-        }
-        if (!latest || _step <= 0 || _direction == 0) return;
-        var y = _direction < 0 ? box.Top + _step * h : box.Bottom - _step * h;
-        var marker = Math.Min(7, w * .27);
-        context.DrawLine(_accent, new(box.Left, y), new(box.Left + marker, y));
-        context.DrawLine(_accent, new(box.Right - marker, y), new(box.Right, y));
-        if (_progress < 1 && kit.Motion.Mode == Services.MotionChoice.Full)
-        {
-            using var shade = context.PushOpacity(.24 * (1 - _progress));
-            context.DrawRectangle(kit.Solid, null, new Rect(box.X, _direction < 0 ? box.Y : y, w, h * _step));
-        }
+        using var clip = context.PushClip(new RoundedRect(destination, radius));
+        context.DrawImage(image, source, destination);
+        context.DrawRectangle(null, _edge, destination, radius, radius);
     }
 
     public void Dispose()
     {
         _clock?.Cancel();
-        _image?.Dispose(); _image = null;
-        _previous?.Dispose(); _previous = null;
+        _image?.Dispose();
+        _image = null;
     }
 }

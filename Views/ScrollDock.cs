@@ -5,10 +5,13 @@ namespace Posyra.Framelet.Views;
 /// <summary>Reserve the full native footprint, including the preview, at the selection's edge.</summary>
 internal readonly record struct ScrollDock(PixelPoint Position, double Width, double Height, bool Expanded, bool Overlaps)
 {
+    public const int BarHeight = 56;
+    public bool Stacked => !Expanded && Width < 376 && Height <= 100;
+
     public static ScrollDock Choose(PixelRect work, PixelRect? region, double scale, bool expanded, bool forced = false, bool review = false, bool atBottom = false)
     {
-        var width = Math.Min(work.Width / scale - 8, review ? 472 : expanded ? 248 : 414);
-        var height = Math.Min(work.Height / scale - 8, review ? 322 : expanded ? 248 : 60);
+        var width = Math.Min(work.Width / scale - 8, review ? 472 : expanded ? 248 : 398);
+        var height = Math.Min(work.Height / scale - 8, review ? 296 : expanded ? 248 : width < 376 ? 94 : BarHeight);
         var w = (int)Math.Ceiling(width * scale);
         var h = (int)Math.Ceiling(height * scale);
         var gap = (int)Math.Ceiling(12 * scale);

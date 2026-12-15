@@ -28,6 +28,7 @@ internal sealed class ScrollWindow : Window
     private readonly Func<CancellationToken, Task<SKBitmap?>>? _choose;
     private readonly Kit _k;
     private readonly TextBlock _summary, _guide;
+    private string _instruction = "", _shortGuide = "";
     private readonly Button _pause, _undo, _align, _add, _finish, _select;
     private readonly WindowMotion _trajectory;
     private readonly Border _bar;
@@ -46,7 +47,8 @@ internal sealed class ScrollWindow : Window
     private bool _excluded, _atBottom;
     private ScrollDock _dock;
     private readonly Grid _compact;
-    private readonly Button _previewButton, _toggle;
+    private readonly Button _previewButton, _toggle, _collapse;
+    private readonly TextBlock _done;
     private readonly ScrollPreview _preview;
     private readonly StackPanel _actions;
     private bool _started;
@@ -93,9 +95,9 @@ internal sealed class ScrollWindow : Window
         Position = _dock.Position;
         Width = _dock.Width;
         Height = _dock.Height;
-        _summary = _k.Text("", 13, _k.Ink, FontWeight.SemiBold).Named("ScrollSummary");
+        _summary = _k.Text("", 13.5, _k.Ink, FontWeight.SemiBold).Named("ScrollSummary");
         _guide = _k.Text("", 11, _k.Muted).Named("ScrollGuide");
-        _pause = _k.Button(Glyph.PlayerPause, null, Of("暂停或继续", "Pause or resume"), TogglePause, Tone.Soft, 27, 15).Named("PauseScroll");
+        _pause = _k.Button(Glyph.PlayerPause, null, Of("暂停或继续", "Pause or resume"), TogglePause, Tone.Accent, 29, 16).Named("PauseScroll");
         _pause.IsVisible = !_manual;
         _add = _k.Button(Glyph.CameraPlus, null, Of("手动采集下一帧", "Capture the next frame"), () => _step = true, Tone.Accent, 27, 15).Named("ScrollNext");
         _select = _k.Button(Glyph.Crop, null, Of("使用系统选区接一帧", "Pick the next frame manually"),
@@ -104,27 +106,36 @@ internal sealed class ScrollWindow : Window
         _add.IsVisible = _manual;
         _undo = _k.Button(Glyph.ArrowBackUp, null, Of("撤回上次拼接", "Undo last join"), Undo, height: 27, iconSize: 15).Named("UndoScroll");
         _align = _k.Button(Glyph.AdjustmentsHorizontal, null, Of("手动调整接缝", "Align manually"), Review, height: 27, iconSize: 15).Named("ReviewScroll");
-        _finish = _k.Button(Glyph.Check, null, Of("编辑长截图  F1", "Edit stitched image  F1"),
-            () => Stop(true), Tone.Solid, 28, 17).Named("FinishScroll");
-        _finish.Width = 34;
+        _done = _k.Text(Of("完成", "Done"), 12, _k.OnSolid, FontWeight.SemiBold);
+        var done = Row(4, _k.Icon(Glyph.Check, 16, _k.OnSolid), _done);
+        done.HorizontalAlignment = HorizontalAlignment.Center;
+        _finish = _k.Surface(done, Of("编辑长截图  F1", "Edit stitched image  F1"), () => Stop(true), Tone.Solid).Named("FinishScroll");
+        _finish.Height = 30;
+        HintTip.Set(_finish, Of("编辑长截图  F1", "Edit stitched image  F1"));
         var cancel = _k.Button(Glyph.X, null, Of("取消", "Discard"), () => Stop(false), height: 27, iconSize: 15).Named("CancelScroll");
-        _dot = new Border { Background = _k.Solid, Width = 7, Height = 7, CornerRadius = new CornerRadius(5) }.Center().Named("ScrollIndicator");
-        _preview = new ScrollPreview(_k) { Margin = new Thickness(5), IsHitTestVisible = false }.Named("ScrollPreview");
+        _dot = new Border { Background = _k.Solid, Width = 6, Height = 6, CornerRadius = new CornerRadius(3) }.Center().Named("ScrollIndicator");
+        _preview = new ScrollPreview(_k) { IsHitTestVisible = false }.Named("ScrollPreview");
         var expand = Of("展开或收起实时预览", "Expand or collapse live preview");
         _previewButton = _k.Surface(_preview, expand, TogglePreview, Tone.Soft).Named("ToggleScrollPreview");
         _previewButton.CornerRadius = new CornerRadius(10);
         _previewButton.ClipToBounds = true;
         _previewButton.VerticalContentAlignment = VerticalAlignment.Stretch;
         _previewButton.VerticalAlignment = VerticalAlignment.Stretch;
-        _toggle = _k.Button(null, null, expand, TogglePreview, Tone.Accent, 32, symbol: _k.ScrollGlyph(21)).Named("ScrollGlyph");
-        var heading = Columns("Auto,*", 7, _toggle, Col(2, _summary, Columns("Auto,*", 6, _dot, _guide)).CenterLeft());
-        _actions = Row(4, _undo, _align, _pause, _add, _select, _k.Divider(true), cancel, _finish);
+        _toggle = _k.Button(null, null, expand, TogglePreview, Tone.Accent, 34, symbol: _k.ScrollGlyph(21, _k.Accent)).Named("ScrollGlyph");
+        _toggle.CornerRadius = new CornerRadius(11);
+        _collapse = _k.Button(Glyph.ArrowsDiagonalMinimize, null, Of("收起预览", "Collapse preview"), TogglePreview,
+            Tone.Plain, 27, 15).Named("CollapseScroll");
+        var info = Col(2, _summary, Columns("Auto,*", 5, _dot, _guide));
+        info.VerticalAlignment = VerticalAlignment.Center;
+        var heading = Columns("Auto,*,Auto", 0, _toggle, info, _collapse);
+        _toggle.Margin = new Thickness(0, 0, 9, 0);
+        _actions = Row(4, _pause, _add, _select, _undo, _align, _k.Divider(true), cancel, _finish);
         _actions.HorizontalAlignment = HorizontalAlignment.Center;
         _actions.VerticalAlignment = VerticalAlignment.Center;
-        _compact = new Grid { Children = { heading, _actions, _previewButton }, ColumnSpacing = 6, RowSpacing = 6 };
+        _compact = new Grid { Children = { heading, _actions, _previewButton }, ColumnSpacing = 8, RowSpacing = 8 };
         _panel = Col(7, _compact);
         _panel.VerticalAlignment = VerticalAlignment.Top;
-        _bar = _k.Card(_panel, 15, 8, _k.Glass).Named("ScrollStatus");
+        _bar = _k.Card(_panel, 17, 8, Kit.Wash(_k.Paper, _k.Glass)).Named("ScrollStatus");
         LayoutDock(_dock);
         if (_showPreview) RefreshPreview();
         _bar.ClipToBounds = true;
@@ -136,7 +147,7 @@ internal sealed class ScrollWindow : Window
             else Stop(false);
             args.Handled = true;
         };
-        State(_manual ? NextFrame() : Of("在选区内滚动", "Scroll in the selection"));
+        State(_manual ? NextFrame() : Progress(), _manual ? Of("手动采集", "Manual") : Of("开始滚动", "Start scrolling"));
         Opened += (_, _) =>
         {
             if (_started) return;
@@ -157,16 +168,28 @@ internal sealed class ScrollWindow : Window
     {
         var expanded = size.Expanded;
         var tiny = _showPreview && !expanded;
-        _compact.ColumnDefinitions = new ColumnDefinitions(expanded ? "*" : tiny ? "52,*,Auto" : "*,Auto");
-        _compact.RowDefinitions = new RowDefinitions(expanded ? "38,*,30" : "*");
-        _compact.Height = expanded ? size.Height - 18 : 42;
+        _compact.ColumnDefinitions = new ColumnDefinitions(expanded ? "*" : size.Stacked ? tiny ? "46,*" : "*" : tiny ? "46,*,Auto" : "*,Auto");
+        _compact.RowDefinitions = new RowDefinitions(expanded ? "37,*,30" : size.Stacked ? "38,30" : "*");
+        _compact.Height = (expanded || size.Stacked ? size.Height : ScrollDock.BarHeight) - 18;
         Grid.SetColumn(_compact.Children[0], tiny ? 1 : 0);
-        Grid.SetColumn(_actions, expanded ? 0 : tiny ? 2 : 1);
-        Grid.SetRow(_actions, expanded ? 2 : 0);
+        Grid.SetColumn(_actions, expanded || size.Stacked ? 0 : tiny ? 2 : 1);
+        Grid.SetColumnSpan(_actions, size.Stacked && tiny ? 2 : 1);
+        Grid.SetRow(_actions, expanded ? 2 : size.Stacked ? 1 : 0);
         Grid.SetRow(_previewButton, expanded ? 1 : 0);
         _previewButton.IsVisible = _showPreview;
+        _preview.Margin = new Thickness(tiny ? 2 : 4);
         _toggle.IsVisible = !tiny;
-        _actions.Spacing = expanded ? 4 : 2;
+        _collapse.IsVisible = expanded;
+        SizeActions(size);
+        ShowGuide(size.Expanded);
+    }
+
+    private void SizeActions(ScrollDock size)
+    {
+        var tools = _isPaused && !_manual;
+        _done.IsVisible = size.Expanded ? size.Width >= 220 && (!tools || _choose is null) : size.Width >= 380 && !tools;
+        _finish.Width = _done.IsVisible ? 66 : 34;
+        _actions.Spacing = size.Expanded && !tools ? 5 : 3;
     }
 
     private void TogglePreview()
@@ -233,22 +256,33 @@ internal sealed class ScrollWindow : Window
         if (_manual || _review is not null || _atImageLimit) return;
         _isPaused = !_isPaused;
         _step = _pickOnce = false;
-        State(_isPaused ? Of("暂停 · 可单次采集", "Paused · Step or resume") : Of("继续同向滚动", "Keep scrolling"));
+        if (_isPaused) State(Of("暂停 · 可单次采集", "Paused · Step or resume"), Of("已暂停", "Paused"));
+        else Tracking();
     }
 
-    private void State(string text)
+    private void ShowGuide(bool expanded)
+    {
+        var text = expanded || _review is not null ? _instruction : _shortGuide;
+        if (_guide.Text != text) _guide.Text = text;
+    }
+
+    private void State(string text, string? compact = null)
     {
         var summary = $"{_join.Width} × {_join.Height}";
         if (_summary.Text != summary) _summary.Text = summary;
-        _dot.Background = _isPaused ? _k.Peach.Solid : _k.Solid;
-        if (_guide.Text != text)
+        _dot.Background = _isPaused || _misses >= 3 ? _k.Peach.Solid : _k.Solid;
+        _shortGuide = compact ?? text;
+        if (_instruction != text)
         {
-            _guide.Text = text;
+            _instruction = text;
             HintTip.Set(_guide, text);
+            AutomationProperties.SetName(_guide, text);
         }
+        ShowGuide(_dock.Expanded);
         if (_lastPause != _isPaused)
         {
-            _pause.Content = _k.Icon(_isPaused ? Glyph.PlayerPlay : Glyph.PlayerPause, 16);
+            SizeActions(_dock);
+            _pause.Content = _k.Icon(_isPaused ? Glyph.PlayerPlay : Glyph.PlayerPause, 16, _k.Accent);
             if (IsVisible && _pause.Content is Control icon) _k.Motion.Enter(icon, y: 0, scale: .83, duration: 134);
             _lastPause = _isPaused;
         }
@@ -285,7 +319,7 @@ internal sealed class ScrollWindow : Window
         _pending?.Dispose();
         _pending = null;
         RefreshPreview();
-        State(Of("已撤回 · 返回上一位置后继续", "Undone · Return to the last position, then resume"));
+        State(Of("已撤回 · 返回上一位置后继续", "Undone · Go back and resume"), Of("已撤回", "Undone"));
     }
 
     private void Review()
@@ -326,7 +360,7 @@ internal sealed class ScrollWindow : Window
         _review = null;
         LayoutDock(_dock);
         _trajectory.To(_dock.Width, _dock.Height, _dock.Position, 176);
-        State(_manual ? NextFrame() : Of("已暂停 · 点击继续", "Paused · Click to resume"));
+        State(_manual ? NextFrame() : Of("已暂停 · 点击继续", "Paused · Click to resume"), Of("已暂停", "Paused"));
     }
 
     private async Task<SKBitmap?> ReadAsync(CancellationToken token)
@@ -371,10 +405,17 @@ internal sealed class ScrollWindow : Window
 
     private string Progress() => _join.Direction switch
     {
-        < 0 => Of("向上滚动 · F1 完成", "Scroll up · F1 to finish"),
-        > 0 => Of("向下滚动 · F1 完成", "Scroll down · F1 to finish"),
+        < 0 => Of("向上采集 · F1 完成", "Going up · F1 to finish"),
+        > 0 => Of("向下采集 · F1 完成", "Going down · F1 to finish"),
         _ => Of("在选区内滚动", "Scroll in the selection")
     };
+
+    private void Tracking() => State(Progress(), _join.Direction switch
+    {
+        < 0 => Of("向上采集", "Scrolling up"),
+        > 0 => Of("向下采集", "Scrolling down"),
+        _ => Of("开始滚动", "Start scrolling")
+    });
 
     private async Task SampleAsync()
     {
@@ -407,7 +448,7 @@ internal sealed class ScrollWindow : Window
                     {
                         _isPaused = true;
                         lastProgress = now;
-                        State(Of("长时间未滚动，已暂停。可继续或完成。", "Paused after inactivity. Resume or finish."));
+                        State(Of("长时间未滚动，已暂停。可继续或完成。", "Paused after inactivity. Resume or finish."), Of("已暂停", "Paused"));
                         continue;
                     }
                     using var timeout = finishing ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
@@ -437,16 +478,19 @@ internal sealed class ScrollWindow : Window
                             _atImageLimit = false;
                             if (_adaptive && next is not null && Math.Abs(_join.LastShift) * 5 >= next.Height)
                                 _quickSamples = 4;
-                            var delta = $"{(_join.Direction > 0 ? "↓" : "↑")} {Math.Abs(_join.LastShift)} px";
-                            State(revise ? Of($"接缝已更新 {delta}", $"Seam updated {delta}") :
-                                _manual ? NextFrame() : _isPaused ? Of($"已接上 {delta} · 暂停中", $"Joined {delta} · Paused") :
-                                Progress());
+                            if (!_isPaused) Tracking();
+                            else
+                            {
+                                var delta = $"{(_join.Direction > 0 ? "↓" : "↑")} {Math.Abs(_join.LastShift)} px";
+                                State(revise ? Of($"接缝已更新 {delta}", $"Seam updated {delta}") :
+                                    _manual ? NextFrame() : Of($"已接上 {delta} · 暂停中", $"Joined {delta} · Paused"), delta);
+                            }
                             break;
                         case JoinState.Unchanged when single:
                             goto case JoinState.Uncertain;
                         case JoinState.Unchanged:
                             _misses = 0;
-                            if (!_isPaused) State(Progress());
+                            if (!_isPaused) Tracking();
                             break;
                         case JoinState.MovePanel when forced is null && _atBottom != (_obstruction.Center.Y < next!.Height * .5f):
                             // An unfiltered compositor needs the panel on the trailing edge.
@@ -458,10 +502,10 @@ internal sealed class ScrollWindow : Window
                             break;
                         case JoinState.MovePanel:
                         case JoinState.Obstructed:
-                            State(Of("请稍回滚，或手选一帧", "Scroll back or pick a frame"));
+                            State(Of("请稍回滚，或手选一帧", "Scroll back or pick a frame"), Of("请稍回滚", "Scroll back"));
                             break;
                         case JoinState.Reversed:
-                            State(Of("正在回滚 · 已保留原进度", "Scrolling back · Progress retained"));
+                            State(Of("正在回滚 · 已保留原进度", "Scrolling back · Progress retained"), Of("正在回滚", "Reversing"));
                             break;
                         case JoinState.Uncertain:
                             _pending = _join.MaskPanel(next!, _obstruction);
@@ -469,12 +513,12 @@ internal sealed class ScrollWindow : Window
                             _misses++;
                             if (_manual || !_adaptive && _misses >= 3) _isPaused = true;
                             if (_isPaused || _misses >= 3) State(_isPaused ? Of("未对齐 · 点调节按钮手动拼接，或回滚后继续", "Paused · Adjust seam or scroll back and resume") :
-                                Of("请稍回滚或手动对齐", "Scroll back or align"));
+                                Of("请稍回滚或手动对齐", "Scroll back or align"), Of("请稍回滚", "Scroll back"));
                             break;
                         case JoinState.Resized:
                             _isPaused = true;
                             State(_manual ? Of("尺寸不同，请重新选取相同区域", "Different size · Select the same area again") :
-                                Of("选区已变化 · 重新采集或完成", "Area changed · Retry or finish"));
+                                Of("选区已变化 · 重新采集或完成", "Area changed · Retry or finish"), Of("选区已变", "Area changed"));
                             break;
                         case JoinState.Limit:
                             _isPaused = _atImageLimit = true;
@@ -487,7 +531,7 @@ internal sealed class ScrollWindow : Window
                     _isPaused = true;
                     State(!_manual && _choose is not null
                         ? Of("取屏失败 · 重试或用裁剪按钮手选一帧", "Capture failed · Retry or pick a frame")
-                        : Of("本帧采集失败，已保留进度。点相机重试。", "Capture failed. Progress retained. Tap the camera to retry."));
+                        : Of("本帧采集失败，已保留进度。点相机重试。", "Capture failed. Progress retained. Tap the camera to retry."), Of("请重试", "Retry capture"));
                 }
                 finally
                 {

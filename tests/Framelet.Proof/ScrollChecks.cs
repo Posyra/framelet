@@ -32,8 +32,11 @@ internal static class ScrollChecks
         var compact = ScrollDock.Choose(work, work, 1.5, true);
         check(safe.Expanded && !safe.Overlaps && safe.Position.X > -560 && safe.Width <= 250,
             "the preview fits beside a middle viewport on a negative-origin 150% display");
-        check(!compact.Expanded && compact.Overlaps && compact.Height == 60 && compact.Width < 420,
+        check(!compact.Expanded && compact.Overlaps && compact.Height == 56 && compact.Width < 420,
             "a full-display selection uses the compact toolbar and flags it for exclusion");
+        var narrow = ScrollDock.Choose(new(0, 0, 640, 960), new(0, 0, 640, 960), 2, true);
+        check(narrow.Stacked && narrow.Width == 312 && narrow.Height == 94, "a narrow 2x display reserves two rows for the preview and actions");
+        await SteadyPreviewAsync(host, check);
         var canceled = false;
         var countdown = new Feedback(settings, host.Services.GetRequiredService<IWindowHelper>(), "3", false, () => canceled = true);
         countdown.Show();
@@ -121,6 +124,35 @@ internal static class ScrollChecks
         second.Show();
         cancel.Cancel();
         check(await second.Completion.WaitAsync(TimeSpan.FromSeconds(3)) is null && !second.IsVisible, "cancellation releases a scroll session without exporting pixels");
+    }
+
+    private static async Task SteadyPreviewAsync(IModTestContext host, Action<bool, string> check)
+    {
+        using var preview = new ScrollPreview(Ui.Kit.For(new FrameletSettings { Motion = MotionChoice.Full }));
+        var window = new Window { Width = 220, Height = 140, Content = preview, WindowDecorations = WindowDecorations.None };
+        window.Show();
+        try
+        {
+            await SettleAsync(host, window);
+            var opaque = true;
+            for (var n = 0; n < 6; n++)
+            {
+                using var thumb = new ScrollSnapshot(Pixels.New(98 - n * 5, 512), Pixels.New(300, 480));
+                thumb.Detail!.Erase(SKColors.SkyBlue);
+                thumb.Overview.Erase(SKColors.SkyBlue);
+                preview.Update(thumb, n + 1, 91, 1900 + n * 91);
+                for (var phase = 0; phase < 3; phase++)
+                {
+                    await Task.Delay(19);
+                    using var frame = new RenderTargetBitmap(new(220, 140), new(96, 96));
+                    frame.Render(preview);
+                    using var rendered = Pixels.FromAvalonia(frame);
+                    opaque &= rendered.GetPixel(155, 70) == SKColors.SkyBlue;
+                }
+            }
+            check(opaque, "18 frames during interrupted preview updates retain exact color and opacity");
+        }
+        finally { window.Close(); }
     }
 
     private static void ObstructionChecks(Action<bool, string> check)
@@ -255,7 +287,7 @@ internal static class ScrollChecks
                     Click(window, Find<Button>(window, "PauseScroll"));
                     await Task.Delay(220);
                     Click(window, Find<Button>(window, "ToggleScrollPreview"));
-                    await AppearanceChecks.UntilAsync(host, () => window.Height == 60);
+                    await AppearanceChecks.UntilAsync(host, () => window.Height == 56);
                     await SettleAsync(host, window);
                     check(preview.IsEffectivelyVisible && preview.Bounds.Width > 31 && preview.Bounds.Height > 24 &&
                         chrome.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).All(b =>
@@ -320,10 +352,10 @@ internal static class ScrollChecks
                     var rest = window.Position;
                     var size = window.Height;
                     var intermediate = false;
-                    void Resized(object? sender, SizeChangedEventArgs args) => intermediate |= args.NewSize.Height > size && args.NewSize.Height < 322;
+                    void Resized(object? sender, SizeChangedEventArgs args) => intermediate |= args.NewSize.Height > size && args.NewSize.Height < 296;
                     window.SizeChanged += Resized;
                     Click(window, align);
-                    await AppearanceChecks.UntilAsync(host, () => window.Height == 322);
+                    await AppearanceChecks.UntilAsync(host, () => window.Height == 296);
                     window.SizeChanged -= Resized;
                     check(intermediate && !Find<Button>(window, "FinishScroll").IsEnabled, "opening a seam review passes through intermediate native heights and protects the unconfirmed seam");
                     await Task.Delay(235);
@@ -337,7 +369,7 @@ internal static class ScrollChecks
                     check(summary.Text?.Contains((coast.Height - 8).ToString()) == true && picked == 1 && automatic == 1,
                         "correcting a seam returns to the exact parked size without reading another frame");
                     Click(window, align);
-                    await AppearanceChecks.UntilAsync(host, () => window.Height == 322);
+                    await AppearanceChecks.UntilAsync(host, () => window.Height == 296);
                     await SettleAsync(host, window);
                     Find<Slider>(window, "ScrollDistance").Value = shift;
                     Click(window, Find<Button>(window, "AcceptSeam"));
