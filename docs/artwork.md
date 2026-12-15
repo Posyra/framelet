@@ -1,6 +1,6 @@
 # Framelet artwork
 
-The [day cover](images/intro.png) and [night cover](images/intro-dark.png) follow a kitten and a seaside tram. Its companion [Context Insight](https://github.com/Posyra/context-insight) follows the same kitten through a notebook. Both 2172 × 724 covers and the [1672 × 941 scene](../tests/fixtures/coast.png) are original illustrations made with the built-in OpenAI image generation tool. The prompts below document the direction for each image. The SVG [mod icon](../Assets/Icon.svg) uses the Everywhere face motif, a segmented capture frame and a gold glint. It remains readable at sidebar size.
+The [day cover](images/intro.png) and [night cover](images/intro-dark.png) follow a kitten and a seaside tram. Its companion [Context Insight](https://github.com/Posyra/context-insight) follows the same kitten through a notebook. Both 2172 × 724 covers and the [1672 × 941 scene](../tests/fixtures/coast.png) are original illustrations made with the built-in OpenAI image generation tool. The prompts below document the direction for each image. The SVG [mod icon](../Assets/Icon.svg) frames our winking ginger and cream kitten with a capture outline and a gold glint. It remains readable at sidebar size.
 
 ## Daylight
 
