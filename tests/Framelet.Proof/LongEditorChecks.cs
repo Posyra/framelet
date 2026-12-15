@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Everywhere.Interop;
@@ -15,6 +16,38 @@ namespace Posyra.Framelet.Proof;
 
 internal static class LongEditorChecks
 {
+    public static async Task ReaderAsync(IModTestContext host, string output, SKBitmap page, FrameletSettings settings, string suffix, Action<bool, string> check)
+    {
+        var editor = new EditorWindow(page.Copy(), settings, () => new(Guid.Empty, "Studio"), (_, _, _) => Task.FromResult(false))
+        {
+            Width = 912, Height = 678, WindowDecorations = WindowDecorations.None
+        };
+        var first = new Scene(new(0, 0, page.Width, 311), []);
+        editor.RestoreScroll(new(first, FrameStyle.ForCapture(settings)), 0);
+        editor.Show();
+        try
+        {
+            await SettleAsync(host, editor);
+            var canvas = Find<PixelCanvas>(editor, "Canvas");
+            var surface = Find<Panel>(editor, "Editor");
+            await Task.Delay(230);
+            var initial = canvas.View;
+            KeyPress(editor, Key.W);
+            await AppearanceChecks.UntilAsync(host, () => !canvas.IsZooming);
+            canvas.Seek(.52);
+            await Task.Delay(180);
+            await SettleAsync(host, editor);
+            var rail = Find<PageRail>(editor, "PageRail");
+            check(canvas.FitWidth && rail.IsEffectivelyVisible && Math.Abs(rail.Value - .52) < .001 && canvas.View.Scale > initial.Scale,
+                "a captured page opens the width navigator with W and reaches the requested reading position");
+            Renders.Save(surface, output, "scroll-reader" + suffix);
+            KeyPress(editor, Key.W);
+            await AppearanceChecks.UntilAsync(host, () => !canvas.IsZooming);
+            check(!canvas.FitWidth && canvas.View == initial, "W returns from width mode to the full page");
+        }
+        finally { editor.Close(); }
+    }
+
     public static async Task RunAsync(IModTestContext host, string output, Action<bool, string> check)
     {
         var folder = Path.Combine(host.DataDirectory, "long-page-save");
@@ -44,6 +77,45 @@ internal static class LongEditorChecks
             var canvas = Find<PixelCanvas>(editor, "Canvas");
             check(canvas.Document.Image == new Box(0, 0, width, height) && canvas.Scene.Marks.Length == 1,
                 "a 35121-row assembly keeps original dimensions and annotations in the editor");
+            check(canvas.FitWidth, "an exceptionally thin page opens in width mode instead of a four-pixel-wide overview");
+            KeyPress(editor, Key.D0);
+            await SettleAsync(host, editor);
+            var scene = canvas.Scene;
+            var fit = canvas.View;
+            var surface = Find<Panel>(editor, "Editor");
+            Click(editor, Find<Button>(editor, "FitWidth"));
+            await SettleAsync(host, editor);
+            var rail = Find<PageRail>(editor, "PageRail");
+            check(canvas.FitWidth && canvas.View.Y >= 66 && canvas.View.Scale > fit.Scale && rail.IsEffectivelyVisible &&
+                Math.Abs(canvas.View.ToView(canvas.Document.Image).Width - canvas.Bounds.Width + 64) < 1,
+                "fit-width reserves the reader rail and header without covering row zero");
+            var begin = canvas.View;
+            KeyPress(editor, Key.PageDown);
+            check(canvas.View.Y < begin.Y - 120 && rail.Value > 0, "page down scrolls the viewport, not the content");
+            KeyPress(editor, Key.End);
+            await SettleAsync(host, editor);
+            var imageBottom = canvas.View.ToView(canvas.Document.Image).Bottom;
+            check(Math.Abs(rail.Value - 1) < .001 && imageBottom < canvas.Bounds.Height - 80 && imageBottom > canvas.Bounds.Height - 200,
+                "End parks the very last source row above the editing controls");
+            using (var frame = new RenderTargetBitmap(PixelSize.FromSize(canvas.Bounds.Size, 1), new(96, 96)))
+            {
+                frame.Render(canvas);
+                using var visual = Pixels.FromAvalonia(frame);
+                check(visual.GetPixel(visual.Width / 2, (int)imageBottom - 4) == SKColors.Navy && visual.GetPixel(7, 90).Alpha == 0,
+                    "a source row beyond 32768 draws in the tiled viewport with a clear desk");
+            }
+            var start = rail.TranslatePoint(new Point(9, rail.Bounds.Height - 15), surface) ?? throw new InvalidOperationException();
+            CanvasChecks.Drag(editor, start, start - new Point(0, rail.Bounds.Height / 2));
+            check(rail.Value is > .3 and < .7 && Math.Abs(canvas.ReadingFraction - rail.Value) < .001,
+                $"the native thumb scrubs back through the full page ({rail.Value:0.000})");
+            KeyPress(editor, Key.Home);
+            editor.MouseWheel(new Point(213, 148), new Vector(0, -1));
+            check(Math.Abs(canvas.View.Y - (begin.Y - 72)) < .01 && canvas.View.Scale == begin.Scale,
+                "the wheel reads vertically in width mode and does not change drawing scale");
+            KeyPress(editor, Key.D0);
+            check(canvas.View == fit && !rail.IsVisible && canvas.Scene == scene,
+                "reset returns to the same overview and preserves editable marks");
+            Renders.Save(surface, output, "long-window");
             Click(editor, Find<Button>(editor, "Style"));
             await editor.Pending.WaitAsync(TimeSpan.FromSeconds(10));
             await SettleAsync(host, editor);

@@ -77,7 +77,7 @@ internal readonly record struct Viewport(float X, float Y, float Scale, float Sc
 
     public static Viewport Fit(float width, float height, Box image, float margin = 0)
     {
-        var scale = Math.Max(.0001f, Math.Min((width - 2 * margin) / image.Width, (height - 2 * margin) / image.Height));
+        var scale = Math.Min(Math.Max(1, width - 2 * margin) / image.Width, Math.Max(1, height - 2 * margin) / image.Height);
         return new((width - image.Width * scale) / 2 - image.X * scale, (height - image.Height * scale) / 2 - image.Y * scale, scale, scale);
     }
 }

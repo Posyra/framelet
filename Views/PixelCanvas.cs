@@ -18,6 +18,11 @@ internal sealed class PixelCanvas : Control, IDisposable
     public Viewport View => _viewport ?? Fit();
     public float DisplayZoom => IsFrozen ? View.Scale / Fit().Scale : View.Scale;
     public bool CanZoomOut => View.Scale > MinimumScale(Fit().Scale) * 1.001f;
+    public bool IsLongPage => !IsFrozen && Document.Image.Height > Math.Max(800, Document.Image.Width * 1.55f);
+    public bool FitWidth { get; private set; }
+    public double ReadingFraction => Math.Clamp((Header - View.Y) / Math.Max(1, _source.Height * View.Scale - ReadingHeight), 0, 1);
+    public double VisibleFraction => Math.Clamp(ReadingHeight / (_source.Height * View.Scale), 0, 1);
+    public Thickness ReadingMargin => new(0, Header, 7, Footer);
     public bool IsDragging => _drag != Gesture.None;
     public bool IsPanning { get; set; }
     public bool HasGrid { get; private set; }
@@ -43,6 +48,7 @@ internal sealed class PixelCanvas : Control, IDisposable
     public Ink Ink { get; set; }
     public Tool Tool { get; private set; }
     public event Action? Changed;
+    public event Action? ViewChanged;
     public event Action? SelectionCompleted;
     public event Action? CopyRequested;
     public event Action? CancelRequested;
@@ -51,9 +57,11 @@ internal sealed class PixelCanvas : Control, IDisposable
     public event Action<int>? SizeStep;
 
     private readonly SKBitmap _source;
+    private readonly PageTiles? _tiles;
     private readonly FrameletSettings _settings;
     private readonly List<SKPoint> _stroke = [];
     private Viewport? _viewport, _zoomTarget;
+    private double _readingPosition;
     private readonly FrameClock _zoom, _guideFade, _maskFade;
     private readonly MotionChoice _motion;
     private float _guides, _shade = 1;
@@ -77,6 +85,7 @@ internal sealed class PixelCanvas : Control, IDisposable
         _guideFade = new(this);
         _maskFade = new(this);
         _source = source;
+        if (PageRender.NeedsBands(source.Width, source.Height)) _tiles = new PageTiles();
         source.SetImmutable();
         IsFrozen = isFrozen;
         HasGrid = settings.HasThirds;
@@ -86,7 +95,7 @@ internal sealed class PixelCanvas : Control, IDisposable
         Ink = new(color, settings.StrokeWidth, settings.TextSize, settings.BlockSize, false, settings.HasTextOutline);
         Focusable = true;
         ClipToBounds = true;
-        SizeChanged += (_, _) => { StopZoom(); _viewport = null; Notify(); };
+        SizeChanged += (_, _) => { StopZoom(); _viewport = FitWidth ? ReadingView() : null; Notify(); };
         SetCursor(isFrozen ? StandardCursorType.Cross : StandardCursorType.Arrow);
     }
 
@@ -238,13 +247,62 @@ internal sealed class PixelCanvas : Control, IDisposable
         });
     }
 
-    public void ResetZoom() => Glide(null);
+    public void ResetZoom()
+    {
+        FitWidth = false;
+        Glide(null);
+    }
+
+    private float Footer => Bounds.Width < 565 ? 179 : Bounds.Width < 940 ? 149 : 114;
+    private const float Header = 85;
+    private float ReadingHeight => Math.Max(45, (float)Bounds.Height - Header - Footer);
+
+    public void ToggleWidth()
+    {
+        if (!IsLongPage || IsDragging) return;
+        if (FitWidth) { ResetZoom(); return; }
+        FitWidth = true;
+        Glide(ReadingView());
+    }
+
+    private Viewport ReadingView()
+    {
+        var width = (float)Bounds.Width;
+        var fit = Fit().Scale;
+        var scale = Math.Clamp((width - 64) / _source.Width, fit, Math.Max(18, fit));
+        var travel = Math.Max(0, scale * _source.Height - ReadingHeight);
+        return new((width - _source.Width * scale) / 2, Header - (float)(travel * _readingPosition), scale, scale);
+    }
+
+    public void Seek(double fraction)
+    {
+        if (!FitWidth || IsDragging || IsBlocked) return;
+        _readingPosition = Math.Clamp(fraction, 0, 1);
+        Glide(ReadingView(), 0);
+    }
+
+    public void Browse(Key key)
+    {
+        if (!IsLongPage || IsDragging) return;
+        FitWidth = true;
+        if (key is Key.Home or Key.End) _readingPosition = key == Key.Home ? 0 : 1;
+        else { ScrollPage((key == Key.PageDown ? 1 : -1) * ReadingHeight * .88); return; }
+        Glide(ReadingView());
+    }
+
+    private void ScrollPage(double distance)
+    {
+        var travel = Math.Max(1, ReadingView().Scale * _source.Height - ReadingHeight);
+        _readingPosition = Math.Clamp(_readingPosition + distance / travel, 0, 1);
+        Glide(ReadingView(), 99);
+    }
 
     private float MinimumScale(float fit) => IsFrozen ? fit : Math.Min(fit, 1) * .6f;
 
     public void Zoom(double factor, Point? pivot = null)
     {
         if (IsDragging) return;
+        FitWidth = false;
         var at = pivot ?? new Point(Bounds.Width / 2, Bounds.Height / 2);
         var fit = Fit();
         var scale = (float)Math.Clamp((_zoomTarget ?? View).Scale * factor, MinimumScale(fit.Scale), Math.Max(18, fit.Scale * 2));
@@ -265,19 +323,20 @@ internal sealed class PixelCanvas : Control, IDisposable
         _zoomTarget = null;
     }
 
-    private void Glide(Viewport? destination)
+    private void Glide(Viewport? destination, int duration = 148)
     {
         var from = View;
         var to = destination ?? Fit();
         _zoomTarget = to;
-        _zoom.Start(_motion == MotionChoice.Full && from != to ? 148 : 0, p =>
+        _zoom.Start(_motion == MotionChoice.Full && from != to ? duration : 0, p =>
         {
             float Between(float a, float b) => (float)(a + (b - a) * p);
             _viewport = p == 1 ? destination : new Viewport(Between(from.X, to.X), Between(from.Y, to.Y),
                 Between(from.Scale, to.Scale), Between(from.ScaleY, to.ScaleY));
             if (p == 1) _zoomTarget = null;
             // Hit tests, sampling and the toolbar share the exact transform painted on this frame.
-            Notify();
+            InvalidateVisual();
+            ViewChanged?.Invoke();
         });
     }
 
@@ -288,10 +347,8 @@ internal sealed class PixelCanvas : Control, IDisposable
         if (IsFrozen) return Viewport.Display(w, h, Document.Image);
         // Reserve space for both tool rows even before the first ink selection. Changing brushes must
         // not make the image jump or obstruct the bottom pixels of a small reference image.
-        const float header = 85;
-        var footer = w < 565 ? 179 : w < 940 ? 149 : 114;
-        var fit = Viewport.Fit(w, Math.Max(45, h - header - footer), Document.Image, 12);
-        return fit with { Y = fit.Y + header };
+        var fit = Viewport.Fit(w, ReadingHeight, Document.Image, 12);
+        return fit with { Y = fit.Y + Header };
     }
 
     private Viewport KeepVisible(Viewport viewport)
@@ -318,7 +375,7 @@ internal sealed class PixelCanvas : Control, IDisposable
             _drag == Gesture.Select || _drag == Gesture.Adjust && _grip != Grip.Move || !Scene.Crop.HasArea);
         var hint = Scene.Crop.HasArea || _drag != Gesture.None || !_hasHover || WindowHint is not { } area || !area.Contains(_hover) ? default : area;
         var editingCrop = IsFrozen || Scene.Crop != Document.Image || _drag is Gesture.Select or Gesture.Adjust;
-        context.Custom(new CanvasDraw(new Rect(Bounds.Size), Snapshot(), View, Scene, Selected, hint, _hover,
+        context.Custom(new CanvasDraw(new Rect(Bounds.Size), Snapshot(), _tiles, View, Scene, Selected, hint, _hover,
             hasLens ? ColorAt(_hover) : null, _settings.HasCrosshair && _hasHover && (!Scene.Crop.HasArea || _drag == Gesture.Select),
             _settings.DimPercent, _settings.ColorFormat, IsFrozen, editingCrop, _settings.Palette, _settings.LensZoom,
             !IsBlocked && (Tool == Tool.Select || _drag is Gesture.Select or Gesture.Adjust) ? _guides : 0, _shade,
@@ -331,6 +388,11 @@ internal sealed class PixelCanvas : Control, IDisposable
         if (IsBlocked || IsDragging || _isDisposed) return;
         // A press during a zoom freezes the view at the frame the user actually saw.
         StopZoom();
+        if (FitWidth)
+        {
+            _readingPosition = ReadingFraction;
+            FitWidth = Math.Abs(View.Scale - ReadingView().Scale) < .0001f;
+        }
         var point = e.GetCurrentPoint(this);
         var props = point.Properties;
         if (props.IsRightButtonPressed)
@@ -349,7 +411,10 @@ internal sealed class PixelCanvas : Control, IDisposable
         var crop = Scene.Crop;
         var tolerance = 6 / View.Scale;
         e.Handled = true;
-        if (IsPanning || props.IsMiddleButtonPressed) _drag = Gesture.Pan;
+        var page = View.ToView(Document.Image);
+        page.Inflate(6, 6);
+        if (IsPanning || props.IsMiddleButtonPressed || !IsFrozen && !page.Contains((float)point.Position.X, (float)point.Position.Y))
+            _drag = Gesture.Pan;
         else if (Tool == Tool.Picker)
         {
             ColorSampled?.Invoke(ColorAt(_anchor));
@@ -387,7 +452,11 @@ internal sealed class PixelCanvas : Control, IDisposable
                 _grip = hit.IsLine ? MarkEditing.Hit(hit, _anchor, View) : Grip.None;
                 if (_grip == Grip.None) _grip = Grip.Move;
             }
-            else { _drag = Gesture.Adjust; Selected = -1; }
+            else
+            {
+                _drag = !IsFrozen && crop == Document.Image && _grip == Grip.Move ? Gesture.Pan : Gesture.Adjust;
+                Selected = -1;
+            }
         }
         else if (Tool == Tool.Eraser)
         {
@@ -438,7 +507,17 @@ internal sealed class PixelCanvas : Control, IDisposable
     {
         if (_drag == Gesture.Pan)
         {
+            if (FitWidth)
+            {
+                var destination = _startView.Y + point.Y - _startPointer.Y;
+                _readingPosition = Math.Clamp((Header - destination) / Math.Max(1, _startView.Scale * _source.Height - ReadingHeight), 0, 1);
+                _viewport = ReadingView();
+                InvalidateVisual();
+                ViewChanged?.Invoke();
+                return;
+            }
             _viewport = KeepVisible(_startView with { X = _startView.X + (float)(point.X - _startPointer.X), Y = _startView.Y + (float)(point.Y - _startPointer.Y) });
+            InvalidateVisual();
             return;
         }
         var start = Document.Current;
@@ -520,6 +599,7 @@ internal sealed class PixelCanvas : Control, IDisposable
         base.OnPointerWheelChanged(e);
         if (IsBlocked || IsDragging) return;
         if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) SizeStep?.Invoke(Math.Sign(e.Delta.Y));
+        else if (FitWidth && e.KeyModifiers == KeyModifiers.None) ScrollPage(-e.Delta.Y * 72);
         else Zoom(Math.Pow(1.13, Math.Clamp(e.Delta.Y, -4, 4)), e.GetPosition(this));
         e.Handled = true;
     }
@@ -563,6 +643,7 @@ internal sealed class PixelCanvas : Control, IDisposable
         _guideFade.Cancel();
         _maskFade.Cancel();
         AbortGesture();
+        _tiles?.Dispose();
         _source.Dispose();
     }
 

@@ -14,6 +14,7 @@ namespace Posyra.Framelet.Views;
 internal sealed partial class EditorWindow
 {
     private readonly Button _guide, _smaller;
+    private Button? _fitWidth;
     private Point? _manualBar, _manualHeader;
 
     private Border Header(bool frozen)
@@ -27,6 +28,18 @@ internal sealed partial class EditorWindow
         percent.Padding = new Thickness(1, 4);
         var zoom = Row(0, _smaller, percent, _k.Button(Glyph.ZoomIn, null, Of("放大", "Zoom in"), () => _canvas.Zoom(1.25), height: 28, iconSize: 16));
         var top = Row(2, title, _k.Divider(true));
+        if (_canvas.IsLongPage)
+        {
+            var size = _canvas.Document.Image;
+            var dimensions = _k.Text($"{size.Width} × {size.Height}", 11.5, _k.Muted, FontWeight.Medium);
+            var metadata = Row(5, dimensions, _k.Divider(true));
+            SizeChanged += (_, e) => metadata.IsVisible = e.NewSize.Width >= 610;
+            _fitWidth = _k.Button(Glyph.ArrowsHorizontal, Of("适合宽度", "Fit width"),
+                Of("适合宽度  W · 滚轮浏览 · 0 返回整页", "Fit width  W · Scroll to read · 0 for the full page"), _canvas.ToggleWidth,
+                Tone.Soft, 28, 15).Named("FitWidth");
+            _fitWidth.Padding = new Thickness(8, 0);
+            top.Children.AddRange([metadata, _fitWidth]);
+        }
         if (frozen)
         {
             _screenTools.Children.AddRange([

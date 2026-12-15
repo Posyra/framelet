@@ -100,10 +100,21 @@ internal sealed partial class EditorWindow : Window
         _top = Header(frozen);
         _hints = Hints();
         _floating.Children.AddRange([_top, _bar, _palette]);
-        _layers = new Panel { ClipToBounds = true, Children = { _canvas, _hints, _floating, _status } };
+        _layers = new Panel { Background = Background, ClipToBounds = true, Children = { _canvas, _hints, _floating, _status } };
+        if (_canvas.IsLongPage)
+        {
+            _pageRail = new PageRail(_canvas, _k);
+            _layers.Children.Insert(1, _pageRail);
+        }
         Content = _layers.Named("Editor");
         _statusTimer.Tick += (_, _) => { _statusTimer.Stop(); _k.Motion.Present(_status, false, y: -4); };
         _canvas.Changed += RefreshTools;
+        _canvas.ViewChanged += () =>
+        {
+            if (_isClosed || _dismissing) return;
+            RefreshZoom();
+            if (_canvas.IsFrozen) Reposition();
+        };
         _canvas.ColorSampled += color => { InkChange(_canvas.Ink with { Color = color }); Choose(Tool.Pen); };
         _canvas.SelectionCompleted += Selected;
         _canvas.SizeStep += Adjust;
@@ -319,6 +330,8 @@ internal sealed partial class EditorWindow : Window
                 case Key.F4: _isChromeHidden = !_isChromeHidden; RefreshTools(); break;
                 case Key.C: Submit(EditorAction.Color); break;
                 case Key.W when _desktop is not null: Switch(CaptureMode.Window); break;
+                case Key.W when _canvas.IsLongPage: _canvas.ToggleWidth(); break;
+                case Key.Home or Key.End or Key.PageUp or Key.PageDown when _canvas.IsLongPage: _canvas.Browse(key); break;
                 case Key.D when _desktop is not null: Switch(CaptureMode.Element); break;
                 case Key.Delete or Key.Back: _canvas.DeleteSelected(); break;
                 case Key.D0 or Key.NumPad0: _canvas.ResetZoom(); break;
@@ -387,6 +400,7 @@ internal sealed partial class EditorWindow : Window
         _canvas.Document.Commit(new Scene(_canvas.Document.Image, [.. marks]));
         _canvas.Style = _style = seed.Style;
         _canvas.SetTool(Tool.Select);
+        if (SourceSize.Height > SourceSize.Width * 6L && !_canvas.FitWidth) _canvas.ToggleWidth();
         _hasCompleted = true;
     }
 

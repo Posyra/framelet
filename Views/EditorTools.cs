@@ -29,6 +29,7 @@ internal sealed partial class EditorWindow
     private readonly StackPanel _actions;
     private readonly StackPanel _screenTools = Row(3);
     private Button? _scrollButton;
+    private readonly PageRail? _pageRail;
     private readonly Border _top;
     private readonly Border _hints;
     private bool _hasStacked;
@@ -160,6 +161,15 @@ internal sealed partial class EditorWindow
         InkChange(ActiveTool == Tool.Text ? ink with { HasOutline = !ink.HasOutline } : ink with { IsFilled = !ink.IsFilled });
     }
 
+    private void RefreshZoom()
+    {
+        _smaller.IsEnabled = _canvas.CanZoomOut;
+        if (_fitWidth is not null) _k.SetTone(_fitWidth, _canvas.FitWidth ? Tone.Accent : Tone.Soft);
+        _pageRail?.Sync(!_isChromeHidden && !_canvas.IsBlocked && _canvas.FitWidth);
+        var percent = _canvas.DisplayZoom * 100;
+        _zoom.Text = percent switch { < .1f => "<0.1%", < 1 => $"{percent:0.0}%", _ => $"{Math.Round(percent)}%" };
+    }
+
     private void RefreshTools()
     {
         if (_isClosed || _dismissing) return;
@@ -177,10 +187,8 @@ internal sealed partial class EditorWindow
         _inkOptions.Children[3].IsVisible = tool != Tool.Cover;
         _k.Motion.Present(_top, idle, y: -5);
         _k.Motion.Present(_hints, idle && !crop.HasArea && _settings.HasHints, y: 5);
-        _smaller.IsEnabled = _canvas.CanZoomOut;
+        RefreshZoom();
         _k.SetTone(_guide, _canvas.HasGrid ? Tone.Accent : Tone.Plain);
-        var percent = _canvas.DisplayZoom * 100;
-        _zoom.Text = percent switch { < .1f => "<0.1%", < 1 => $"{percent:0.0}%", _ => $"{Math.Round(percent)}%" };
         if (!crop.HasArea) _manualBar = null;
         _undo.IsEnabled = _canvas.Document.CanUndo;
         _redo.IsEnabled = _canvas.Document.CanRedo;

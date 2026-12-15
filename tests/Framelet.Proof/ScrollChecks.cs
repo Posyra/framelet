@@ -304,6 +304,7 @@ internal static class ScrollChecks
                     using var expected = Renderer.Flatten(image, new(new(498, 0, width, coast.Height), []));
                     check(result is not null && result.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()) && preview.PixelSize == default && preview.DetailSize == default,
                         "a live preview leaves no overlay pixels in the full result and releases its bitmap after finish");
+                    if (result is not null) await LongEditorChecks.ReaderAsync(host, output, result, settings, suffix, check);
                 }
                 finally { if (!window.Completion.IsCompleted) window.Stop(false); }
             }

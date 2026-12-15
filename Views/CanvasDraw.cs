@@ -9,7 +9,7 @@ using SkiaSharp;
 namespace Posyra.Framelet.Views;
 
 /// <summary>One immutable frame for Avalonia's compositor. Its SKImage holds the source pixels across window closure.</summary>
-internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scene scene, int selected, Box hint,
+internal sealed class CanvasDraw(Rect bounds, SKImage image, PageTiles? tiles, Viewport view, Scene scene, int selected, Box hint,
     SKPoint hover, SKColor? sample, bool hasCrosshair, int dim, CopyColor format, bool isFrozen, bool editingCrop, PaletteChoice palette,
     int magnification, float guidesOpacity, float shade, float cornerRadius) : ICustomDrawOperation
 {
@@ -48,7 +48,9 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scen
             }
             canvas.Translate(view.X, view.Y);
             canvas.Scale(view.Scale, view.ScaleY);
-            canvas.DrawImage(image, 0, 0, view.Scale >= 2 ? Pixels.Sharp : Pixels.Smooth);
+            var sampling = view.Scale >= 2 ? Pixels.Sharp : Pixels.Smooth;
+            if (tiles is not null) tiles.Paint(canvas, image, sampling);
+            else canvas.DrawImage(image, 0, 0, sampling);
             Renderer.Paint(canvas, image, scene);
         }
         using var p = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill };
@@ -200,8 +202,12 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scen
             using var round = new SKRoundRect(SKRect.Create(x + 5, y + 5, w - 10, 91), 10);
             canvas.ClipRoundRect(round, SKClipOperation.Intersect, true);
             var center = new SKPoint(x + w / 2f, y + 50.5f);
-            canvas.DrawImage(image, SKRect.Create(center.X - (px + .5f) * unit, center.Y - (py + .5f) * unit,
-                image.Width * unit, image.Height * unit), Pixels.Sharp);
+            var reach = w / (2 * unit) + 2;
+            var area = new SKRectI(Math.Max(0, px - reach), Math.Max(0, py - reach),
+                Math.Min(image.Width, px + reach + 1), Math.Min(image.Height, py + reach + 1));
+            using var tile = image.Subset(area);
+            if (tile is not null) canvas.DrawImage(tile, SKRect.Create(center.X - (px - area.Left + .5f) * unit,
+                center.Y - (py - area.Top + .5f) * unit, area.Width * unit, area.Height * unit), Pixels.Sharp);
             p.Color = SKColors.Black.WithAlpha(58);
             p.StrokeWidth = .8f;
             for (var i = -w / (2 * unit); i <= w / (2 * unit); i++)
