@@ -58,7 +58,7 @@ internal static class ScrollingFixtures
             "a local animation does not control the displacement estimate");
         using var manual = new ScrollJoiner(View(source, page, 120));
         check(manual.Append(next, manualShift: 94) == JoinState.Added && manual.Confidence == 0 && manual.Height == 479,
-            "a manual correction uses the same seam and memory budget");
+            "a manual correction uses the same seam placement as live matching");
         using var actual = manual.Finish();
         using var expected = View(source, page with { Height = 479 }, 120);
         check(actual.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()), "manual displacement preserves ordinary sticky bars");

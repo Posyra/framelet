@@ -63,7 +63,7 @@ internal sealed class ScrollStrip : IDisposable
     public void Paint(SKCanvas canvas, int top, bool overview)
     {
         var stored = overview ? _proxy ?? _resident : _resident;
-        using var read = stored is null ? Pixels.New(_width, Height) : null;
+        using var read = stored is null ? CaptureSurface.Create(_width, Height) : null;
         if (read is not null) { CopyTo(read.GetPixelSpan()); stored = read; }
         if (stored is not null) canvas.DrawBitmap(stored, SKRect.Create(0, top, _width, Height), Pixels.Smooth);
     }

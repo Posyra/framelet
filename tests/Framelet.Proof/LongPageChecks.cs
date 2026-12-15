@@ -17,6 +17,11 @@ internal static class LongPageChecks
         original.SetImmutable();
         using var source = SKImage.FromBitmap(original);
         var scene = new Scene(new(0, 0, width, height), []);
+        using (var capture = new ScrollJoiner(CaptureSurface.Sample(source, scene.Crop, default), false))
+        {
+            using var copy = capture.Finish();
+            check(copy.GetPixelSpan().SequenceEqual(original.GetPixelSpan()), "a first viewport over 48 megapixels reaches the long editor without a PNG round trip");
+        }
         var page = new PageRender(source, scene, default);
         var settings = new FrameletSettings { SaveDirectory = folder, FilePattern = "noise-{width}x{height}" };
         var path = await Files.QuickSaveAsync(page, settings, default);

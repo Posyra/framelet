@@ -16,7 +16,7 @@ using Glyph = Tabler.Avalonia.TablerIconKind;
 namespace Posyra.Framelet.Views;
 
 internal enum EditorAction { Copy, Pin, Save, SaveAs, Ask, Color, Scroll, Style }
-internal sealed record EditorResult(EditorAction Action, Clip? Image, Box Selection, Question? Question = null, string? Color = null, ScrollSeed? Scroll = null, PageRender? Export = null);
+internal sealed record EditorResult(EditorAction Action, Clip? Image, Box Selection, Question? Question = null, string? Color = null, ScrollSeed? Scroll = null, PageRender? Export = null, SKBitmap? Sample = null);
 internal sealed record ScrollSeed(Scene Source, FrameStyle Style);
 
 internal sealed partial class EditorWindow : Window
@@ -507,15 +507,24 @@ internal sealed partial class EditorWindow : Window
                 catch { thumb.Dispose(); throw; }
                 return;
             }
+            else if (action == EditorAction.Scroll)
+            {
+                using var snapshot = _canvas.Snapshot();
+                // Only unmarked pixels enter registration. The receiving session
+                // borrows this surface until the handoff returns and retains a view.
+                using var initial = await Task.Run(() => CaptureSurface.Sample(snapshot, scene.Crop, token), token);
+                var start = new EditorResult(action, null, scene.Crop, Scroll: new(scene, _style), Sample: initial);
+                if (await _deliver(this, start, token) && !_isClosed) Dismiss();
+                return;
+            }
             else if (flattened is null)
             {
                 var style = _style;
-                var source = action == EditorAction.Scroll ? scene with { Marks = [] } : scene;
                 using var snapshot = _canvas.Snapshot();
-                var page = activePage = new PageRender(snapshot, source, action == EditorAction.Scroll ? default : style);
+                var page = activePage = new PageRender(snapshot, scene, style);
                 if (page.UseBands && action is EditorAction.Save or EditorAction.SaveAs)
                 {
-                    if (await _deliver(this, new(action, null, source.Crop, Export: page), token) && !_isClosed) Dismiss();
+                    if (await _deliver(this, new(action, null, scene.Crop, Export: page), token) && !_isClosed) Dismiss();
                     return;
                 }
                 flattened = await Task.Run(() =>
@@ -523,17 +532,16 @@ internal sealed partial class EditorWindow : Window
                     if (page.UseBands) return Core.Clip.FromPage(page, token);
                     var plain = style.Enabled && style.Backdrop == Backdrop.Transparent &&
                         style.EffectivePadding(scene.Crop.Width, scene.Crop.Height) == 0;
-                    var radius = plain && action != EditorAction.Scroll ? style.EffectiveRadius(scene.Crop.Width, scene.Crop.Height) : 0;
-                    using var result = Renderer.Flatten(snapshot, source, radius);
-                    if (plain || !style.Enabled || action == EditorAction.Scroll) return Core.Clip.Picture(result);
+                    var radius = plain ? style.EffectiveRadius(scene.Crop.Width, scene.Crop.Height) : 0;
+                    using var result = Renderer.Flatten(snapshot, scene, radius);
+                    if (plain || !style.Enabled) return Core.Clip.Picture(result);
                     using var card = style.Render(result);
                     return Core.Clip.Picture(card);
                 }, token);
             }
             token.ThrowIfCancellationRequested();
             if (action == EditorAction.Ask && question is null && flattened is not null) await ShowAskAsync(flattened, token);
-            else if (await _deliver(this, new EditorResult(action, flattened, scene.Crop, question, color,
-                action == EditorAction.Scroll ? new ScrollSeed(scene, _style) : null), token) && !_isClosed) Dismiss();
+            else if (await _deliver(this, new EditorResult(action, flattened, scene.Crop, question, color), token) && !_isClosed) Dismiss();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (UserNotice notice) { Notice(notice.Message); }

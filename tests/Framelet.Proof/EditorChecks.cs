@@ -300,7 +300,7 @@ internal static class EditorChecks
                 Drag(pending, new(160, 121), new(482, 496));
                 await pending.Pending;
                 await AppearanceChecks.UntilAsync(host, () => !pending.IsVisible);
-                check(pendingScroll is { Action: EditorAction.Scroll, Scroll: not null } && handoffs == 1,
+                check(pendingScroll is { Action: EditorAction.Scroll, Scroll: not null, Image: null, Sample: not null } && handoffs == 1,
                     $"J issues one scroll handoff with an editable seed (deliveries: {handoffs}, action: {pendingScroll?.Action})");
                 check(exitStarted && blocked, $"the retiring overlay blocks input before closing (visible: {exitStarted}, blocked: {blocked})");
                 check(sizeAtExit == targetSize && !uncovered, $"the closing overlay covers the display at every step (entry: {sizeAtExit}, resized: {uncovered})");

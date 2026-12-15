@@ -52,10 +52,20 @@ internal static class StitchChecks
         using var correctReverse = Page(0, 347);
         check(fixedReverse.GetPixelSpan().SequenceEqual(correctReverse.GetPixelSpan()), "an upward correction preserves first-frame placement and both edges");
         var clips = new[] { Clip.Picture(second), Clip.Picture(resized) };
-        var side = Combine.Join(clips, true, 9, SKColors.White, default);
-        var stack = Combine.Join(clips, false, 15, SKColors.Transparent, default);
+        using var side = Combine.Join(clips, true, 9, SKColors.White, default);
+        using var stack = Combine.Join(clips, false, 15, SKColors.Transparent, default);
         check(side.Width == 310 + 207 + 9 && side.Height == 260 && stack.Width == 310 && stack.Height == 386,
             "manual horizontal and vertical joins preserve pixels and requested spacing");
+        var pages = Enumerable.Range(0, 21).Select(i =>
+        {
+            using var p = PixelChecks.Pattern(19 + i % 4, 1787, i);
+            return Clip.Picture(p);
+        }).ToArray();
+        using var tall = Combine.Join(pages, false, 3, SKColors.Aquamarine, default);
+        using var last = pages[^1].Open(22);
+        check(tall.Height == 21 * 1787 + 60 && tall.GetPixel(9, 1787) == SKColors.Aquamarine &&
+            tall.GetPixel(1, tall.Height - 1) == last.GetPixel(0, last.Height - 1),
+            "a native-resolution manual stack of 21 pictures crosses the former limit with the final row and spacing intact");
     }
 
     private static void ContinuousCapture(Action<bool, string> check)

@@ -308,7 +308,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     public void Join(Clip[] clips, bool horizontal, int gap) => Run(async token =>
     {
         var result = await Task.Run(() => Combine.Join(clips, horizontal, gap, SKColors.White, token), token);
-        await EditAsync(result, false, token);
+        Open(new(result));
     });
 
     private async Task EditAsync(Clip clip, bool ask, CancellationToken token)

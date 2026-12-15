@@ -5,12 +5,37 @@ namespace Posyra.Framelet.Core;
 
 /// <summary>
 /// Trusted capture pixels. The working-set threshold chooses storage, not which
-/// images may be captured. External files still pass through Pixels.Validate.
+/// images may be captured. External clipboard images still pass through Pixels.Validate.
 /// </summary>
 internal static class CaptureSurface
 {
     private const long ResidentBytes = 64L * 1024 * 1024;
     public static bool PreferMapping(int width, int height) => (long)width * height > ResidentBytes / 4;
+
+    // The matcher inspects one real viewport at a time in a Span<byte>. This
+    // representability check never applies to the assembled page or its export.
+    public static void ValidateSample(int width, int height)
+    {
+        if (width < 1 || height < 1 || (long)width * height > int.MaxValue / 4)
+            throw new InvalidDataException("Invalid desktop sample layout.");
+    }
+
+    public static SKBitmap Sample(SKImage image, Box area, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (area != area.Intersect(new(0, 0, image.Width, image.Height))) throw new InvalidDataException("Invalid screen area.");
+        ValidateSample(area.Width, area.Height);
+        var result = Create(area.Width, area.Height);
+        try
+        {
+            if (!image.ReadPixels(result.Info, result.GetPixels(), result.RowBytes, area.X, area.Y))
+                throw new IOException("Failed to read the screen area.");
+            token.ThrowIfCancellationRequested();
+            result.SetImmutable();
+            return result;
+        }
+        catch { result.Dispose(); throw; }
+    }
 
     public static SKBitmap Create(int width, int height)
     {

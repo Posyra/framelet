@@ -64,13 +64,14 @@ internal static class Pixels
         }
     }
 
-    public static SKBitmap FromAvalonia(Bitmap bitmap)
+    public static SKBitmap FromAvalonia(Bitmap bitmap, bool desktop = false)
     {
         var size = bitmap.PixelSize;
-        Validate(size.Width, size.Height);
+        if (desktop) CaptureSurface.ValidateSample(size.Width, size.Height);
+        else Validate(size.Width, size.Height);
         if (bitmap.Format == PixelFormat.Bgra8888 && bitmap.AlphaFormat == AlphaFormat.Premul)
         {
-            var copy = New(size.Width, size.Height);
+            var copy = CaptureSurface.Create(size.Width, size.Height);
             try
             {
                 bitmap.CopyPixels(new PixelRect(size), copy.GetPixels(), copy.ByteCount, copy.RowBytes);

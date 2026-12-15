@@ -246,6 +246,20 @@ internal sealed partial class FrameletSession
             return true;
         }
         var region = editor.DesktopBounds is { } screen ? new Region(screen, editor.SourceSize, result.Selection) : (Region?)null;
+        if (result is { Action: EditorAction.Scroll, Scroll: { } seed, Sample: { } first })
+        {
+            if (IsCapturing || !editor.IsVisible) return false;
+            if (region is { } crop) _last = crop;
+            var retained = CaptureSurface.Rows(first, 0, first.Height);
+            // The capture belongs to the pending transition until the frozen
+            // overlay and every secondary shade have retired.
+            editor.Closed += (_, _) => Dispatcher.UIThread.Post(() =>
+            {
+                if (IsCapturing || _isStopping || _lifetime.IsCancellationRequested) retained.Dispose();
+                else Run(ct => ScrollAsync(retained, region, seed, ct));
+            });
+            return true;
+        }
         if (result.Export is { } page)
         {
             if (result.Action == EditorAction.Save) await SaveAsync(page, token);
@@ -281,13 +295,6 @@ internal sealed partial class FrameletSession
                 try { if (!await SaveAsAsync(editor, image, token)) return false; }
                 finally { if (region is not null && editor.IsVisible) _windows.SetWindowProperties(editor, layer: WindowLayer.Overlay); }
                 break;
-            case EditorAction.Scroll when result.Scroll is { } seed:
-                if (IsCapturing) return false;
-                if (region is { } crop) _last = crop;
-                // Wait for all overlay and shade windows to retire, including any exit motion.
-                // Raw samples never enter the clipboard, recents, or an assistant.
-                editor.Closed += (_, _) => Dispatcher.UIThread.Post(() => Run(ct => ScrollAsync(image, region, seed, ct)));
-                return true;
             default: return false;
         }
         if (region is not null) _last = region;
@@ -296,17 +303,14 @@ internal sealed partial class FrameletSession
         return true;
     }
 
-    private async Task ScrollAsync(Clip first, Region? region, ScrollSeed seed, CancellationToken token)
+    private async Task ScrollAsync(SKBitmap initial, Region? region, ScrollSeed seed, CancellationToken token)
     {
-        if (IsCapturing) return;
         SKBitmap? assembled;
         var offset = 0;
         _isPicking = true;
         try
         {
             using var hidden = Conceal(true);
-            var initial = await Task.Run(() => first.Open(22, token), token);
-            if (token.IsCancellationRequested) { initial.Dispose(); return; }
             try
             {
                 _scroll = new ScrollWindow(initial, region, Settings, _windows,

@@ -40,7 +40,10 @@ internal sealed class ScrollJoiner : IDisposable
 
     public ScrollJoiner(SKBitmap first, bool fillSides = true)
     {
-        Pixels.Validate(first.Width, first.Height);
+        CaptureSurface.ValidateSample(first.Width, first.Height);
+        if (first.ColorType != SKColorType.Bgra8888 || first.RowBytes != first.Width * 4)
+            throw new InvalidDataException("Expected a tightly packed screen sample.");
+        first.SetImmutable();
         _original = _previous = first;
         _fillSides = fillSides;
         Height = first.Height;
@@ -99,7 +102,9 @@ internal sealed class ScrollJoiner : IDisposable
         if (obstruction.HasArea && (direction < 0) == (obstruction.Center.Y < h * .5f)) return JoinState.MovePanel;
         if (CoveredRows(obstruction, match.Shift) > h - advance) return JoinState.Obstructed;
         token.ThrowIfCancellationRequested();
-        var copy = next.Copy();
+        // A native sample has one immutable, tightly packed owner. Retain its
+        // pixel reference rather than duplicating the entire display per tick.
+        var copy = next.IsImmutable ? CaptureSurface.Rows(next, 0, next.Height) : next.Copy();
         try
         {
             copy.SetImmutable();
@@ -145,7 +150,7 @@ internal sealed class ScrollJoiner : IDisposable
             rows += _strips[i].Height;
         }
         if ((long)rows * Width > 2_000_000) return;
-        var merged = Pixels.New(Width, rows);
+        var merged = CaptureSurface.Create(Width, rows);
         ScrollStrip compacted;
         try
         {
@@ -186,7 +191,7 @@ internal sealed class ScrollJoiner : IDisposable
         {
             var top = direction > 0 ? before.Cut : h - end;
             var rows = end - before.Cut;
-            var pixels = Pixels.New(Width, rows);
+            var pixels = CaptureSurface.Create(Width, rows);
             try
             {
                 using var selected = CaptureSurface.Rows(before.Previous, top, rows);
@@ -261,7 +266,7 @@ internal sealed class ScrollJoiner : IDisposable
         void Write(int rows, ScrollStrip? part, SKBitmap? tail)
         {
             token.ThrowIfCancellationRequested();
-            using var tile = result is null ? Pixels.New(Width, rows) : CaptureSurface.Rows(result, y, rows);
+            using var tile = result is null ? CaptureSurface.Create(Width, rows) : CaptureSurface.Rows(result, y, rows);
             if (part is not null) part.CopyTo(tile.GetPixelSpan());
             else tail!.GetPixelSpan().CopyTo(tile.GetPixelSpan());
             if (_sides.Active)

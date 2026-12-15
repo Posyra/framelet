@@ -51,7 +51,7 @@ internal static class ScrollCapture
     {
         token.ThrowIfCancellationRequested();
         var crop = region.Selection;
-        var result = Pixels.New(crop.Width, crop.Height);
+        var result = CaptureSurface.Create(crop.Width, crop.Height);
         try
         {
             var colors = CGColorSpaceCreateDeviceRGB();

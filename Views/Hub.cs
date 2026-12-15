@@ -434,7 +434,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
             var order = _selected.IndexOf(entry.Id);
             var tick = _k.Button(order >= 0 ? Glyph.CircleCheck : Glyph.Circle, order >= 0 ? (order + 1).ToString() : null, Of("按选择顺序拼图", "Select in join order"), () =>
             {
-                if (!_selected.Remove(entry.Id) && _selected.Count < 20) _selected.Add(entry.Id);
+                if (!_selected.Remove(entry.Id)) _selected.Add(entry.Id);
                 Refresh();
             }, order >= 0 ? Tone.Accent : Tone.Soft, 26, 15).Named("Choose." + tiles.Children.Count);
             tick.HorizontalAlignment = HorizontalAlignment.Left;

@@ -98,7 +98,7 @@ internal sealed class DesktopCapture(ChatVisualService visual, IScreenSelectionS
         try
         {
             using var bitmap = await selector.TakeScreenshotAsync(visual.AcquisitionContext, picker, token);
-            return bitmap is null ? null : new Grab(await Task.Run(() => Pixels.FromAvalonia(bitmap), token));
+            return bitmap is null ? null : new Grab(await Task.Run(() => Pixels.FromAvalonia(bitmap, desktop: true), token));
         }
         catch (Exception ex) when (DesktopPortal.IsWayland && ex is not (OperationCanceledException or OutOfMemoryException))
         {
@@ -122,7 +122,7 @@ internal sealed class DesktopCapture(ChatVisualService visual, IScreenSelectionS
         using var source = await visual.AcquisitionContext.CaptureAnchorAsync(anchor, timeout.Token).ConfigureAwait(false);
         var desktop = source.Bounds;
         var size = new Box(0, 0, source.Size.Width, source.Size.Height);
-        Pixels.Validate(size.Width, size.Height);
+        CaptureSurface.ValidateSample(size.Width, size.Height);
         if (desktop.Width <= 0 || desktop.Height <= 0) throw new InvalidDataException("Empty desktop bounds.");
         if (region is { } previous && (desktop != previous.Desktop || previous.Source != size ||
             previous.Selection != previous.Selection.Intersect(size) || !previous.Selection.HasArea))
@@ -130,7 +130,7 @@ internal sealed class DesktopCapture(ChatVisualService visual, IScreenSelectionS
         var captured = await Task.Run(() =>
         {
             using var image = source.ToSKImage() ?? throw new InvalidDataException("Empty screen capture.");
-            return Renderer.Flatten(image, new(region?.Selection ?? size, []));
+            return CaptureSurface.Sample(image, region?.Selection ?? size, timeout.Token);
         }, timeout.Token).ConfigureAwait(false);
         return new(captured, desktop);
     }

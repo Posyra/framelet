@@ -9,7 +9,7 @@ internal static class Files
     // Older releases encoded regular screenshots with the host codec. Even when
     // their dimensions now call for tiling, those archives can use any PNG filter.
     public static bool IsStreamedPage(ReadOnlySpan<byte> header, long length, out SKSizeI size) =>
-        PagePng.ReadHeader(header, out size) && Math.Min(size.Width, size.Height) <= Pixels.MaxEdge + 480 &&
+        PagePng.ReadHeader(header, out size) &&
         (length > Pixels.MaxBytes || Math.Max(size.Width, size.Height) > Pixels.MaxEdge || (long)size.Width * size.Height > Pixels.MaxPixels);
 
     // Only explicit file picks or the mod's own validated history may use this path.
