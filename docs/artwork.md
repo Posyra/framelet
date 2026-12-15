@@ -32,3 +32,7 @@ The [recorder](../tests/Framelet.Proof/Walkthrough.cs) drives the controls with 
 ./proof.sh --walkthrough
 swift build/encode-preview.swift proof-out/walkthrough.bgra proof-out/framelet.mp4
 ```
+
+## Companion view
+
+The [English](examples/chatlet.png) and [Simplified Chinese](examples/chatlet.zh-Hans.png) captures come from [Chatlet’s isolated host gallery](https://github.com/Posyra/chatlet/tree/main/tests/Chatlet.Proof). Run `./proof.sh --examples` there and copy the `images/vision` language pair. The scene uses the Chatlet lighthouse artwork, offline fixtures and real mod controls. It contains no personal desktop, clipboard or conversation data.

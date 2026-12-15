@@ -12,6 +12,10 @@
 
 Press **F2** to make a selection or use an existing one. A new image opens with an empty Custom question. Choose a recipe or type your own. Click the assistant name to search for a different image-capable assistant for this send. Enlarge the preview to inspect it. Finish IME composition before pressing **Ctrl/⌘+Enter**. Direct send passes the marked image and question without chat history. Drafts use the assistant in the destination chat and wait for your review.
 
+## Continue in Chatlet
+
+With Chatlet 1.1 or later, **Show questions and drafts in** follows Chatlet’s scene rules or opens a bubble, capsule or full chat. Capture hides Chatlet by default. The bubble also offers annotation, scroll capture and clipboard editing. With text and companion pins enabled, click the pin to keep an answer or a usage snapshot from Context Insight 1.3 or later on your desktop without changing the clipboard.
+
 ## Clipboard history
 
 - While typing, press **Ctrl+Shift+V** or **⌘⇧V** on Mac. Search, use the arrow keys and press **Enter** to paste into the original field. If the target cannot be confirmed or the OS prevents automatic paste, the selected item stays on the clipboard for manual paste.
@@ -40,3 +44,5 @@ PNG and WebP retain alpha. JPEG uses white. Choose Mint, Sky, Iris or Peach in t
 Check Shortcuts in the workspace. Rebind conflicts or leave a shortcut blank to disable it. Macs may need Fn and Screen Recording permission for Everywhere. Automatic paste can also require Accessibility permission. Wayland capture and shortcuts depend on the desktop portal and can require manual paste.
 
 Recent captures stay in memory by default. Optional disk history saves the finished PNG locally. Use a solid cover for confidential content before sharing. Blur and mosaic only soften detail.
+
+This independent community mod has no telemetry. It registers global shortcuts, reads screen pixels and pointer position during captures, and checks the foreground target before simulating paste. Clipboard history starts enabled and can be paused or disabled. Image import and export use the files you choose. Large images can use temporary storage. Clicking a reply pin reads the selected final answer from the active conversation. Sending a question lets Everywhere share the image and question with the selected model provider.

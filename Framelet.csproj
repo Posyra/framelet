@@ -29,12 +29,12 @@
     <InternalsVisibleTo Include="Framelet.Proof" />
     <EverywhereModLocalization Include="en">
       <Name>Framelet</Name>
-      <Description>Capture a region or a scrolling page. Adjust annotations, pin a reference, browse clipboard history or send the marked image to an Everywhere assistant you choose.</Description>
+      <Description>Capture, annotate and stitch images. Pin references and answers on your desktop, search clipboard history or ask an assistant in Chatlet or full chat.</Description>
       <Readme>README.md</Readme>
     </EverywhereModLocalization>
     <EverywhereModLocalization Include="zh-hans">
       <Name>帧贴</Name>
-      <Description>为 Everywhere 框选截图或拼接长图。标注可以随时调整，参考图能贴在桌面，剪贴板历史随手可查。选一位助手，带着标注提问。</Description>
+      <Description>框选、标注、拼接长图，搜索剪贴板，贴出图片和回答。带图提问时，可在浮语气泡或完整聊天里继续。</Description>
       <Readme>README.zh-Hans.md</Readme>
     </EverywhereModLocalization>
     <EmbeddedResource Update="I18N/Strings.resx" LogicalName="$(EverywhereI18NNamespace).Strings.resources" />

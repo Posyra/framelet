@@ -56,6 +56,16 @@ Open any image for details. These are real controls in the isolated Everywhere h
 | [![Floating pin menu and opacity slider](docs/images/pin.png)](docs/images/pin.png) | [![Choose a past image in the clipboard popup](docs/images/clipboard.png)](docs/images/clipboard.png) |
 | **Pin** · Rotate, shrink or click through a reference. | **Clipboard** · Search, preview, favorite, paste or pin. |
 
+## Keep the answer beside the image
+
+Enable [Chatlet 1.1 or later](https://github.com/Posyra/chatlet), press `F2` and ask about a selection. Follow up in the bubble or send the image to a draft first. **Show questions and drafts in** can follow separate Chatlet rules or always open a bubble, a capsule or full chat. Full chat remains available without Chatlet.
+
+[![A screenshot question, an answer ready to pin and a follow-up draft in Chatlet](docs/examples/chatlet.png)](docs/examples/chatlet.png)
+
+- Start a question, annotate a capture, stitch a page, edit the clipboard or repeat an available region from Chatlet’s attachment menu. Capture hides the bubble and capsule by default. Cancelling brings them back.
+- Click the pin under a reply to keep the final text on your desktop. With [Context Insight 1.3 or later](https://github.com/Posyra/context-insight), pin a usage snapshot from the inspector. Neither action changes the clipboard.
+- Configure Chatlet actions, companion pins and capture visibility separately. Pinning a reading or reply also requires text pins.
+
 ## Install
 
 1. Requires [Everywhere desktop](https://github.com/Sylinko/Everywhere) `>=1.0.0-canary.20261214.40` and `<2.0.0`.
@@ -119,6 +129,8 @@ A new image opens with an empty Custom question. Start from scratch or choose a 
 **Send** uses Everywhere’s image analysis service to supply the actual pixels and this question without requiring a file tool or including other chat messages. Stop the request in chat. The answer appears in the chosen conversation. Start in a temporary chat by default, or choose a new or current conversation. Opening the preview sends nothing. Prepare a draft for further editing, or disable direct sending entirely. Copy, pin, export and preview share the same cropped, annotated image. The assistant can receive a smaller copy.
 
 ## Permissions and privacy
+
+This independent community mod has no telemetry. It registers global shortcuts, reads screen pixels and pointer position during captures, and checks the foreground target before simulating paste. Clipboard history starts enabled and can be paused or disabled. Image import and export use the files you choose. Large images can use temporary storage. Clicking a reply pin reads the selected final answer from the active conversation. Sending a question lets Everywhere share the image and question with the selected model provider.
 
 - **macOS** · Allow screen recording for Everywhere. Window or element selection and automatic paste may require Accessibility. If the top row adjusts brightness or opens Mission Control, hold `Fn` or enable standard function keys in keyboard settings.
 - **Windows** · Another app may already own a shortcut. Different privilege levels may prevent automatic paste. Check registration status and rebind keys from the workspace.
