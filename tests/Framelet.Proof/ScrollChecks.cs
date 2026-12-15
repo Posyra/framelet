@@ -72,38 +72,45 @@ internal static class ScrollChecks
         }
         finally { if (controls.IsVisible) controls.Close(); }
         var full = new Region(new(0, 0, 8192, 8192), new(0, 0, 320, 235), new(0, 0, 320, 235));
-        // Observe both phases for multiple real reads. Polling opacity after a match
-        // races the next capture, when a hidden toolbar is the expected state.
-        var allHidden = true;
+        var stable = true;
         var reads = 0;
-        var restores = 0;
+        var changes = 0;
+        var instructions = 0;
         ScrollWindow? overlay = null;
-        overlay = new ScrollWindow(PixelChecks.Pattern(320, 235), full, new FrameletSettings { ScrollInterval = 160 },
+        overlay = new ScrollWindow(PixelChecks.Pattern(320, 235), full, new FrameletSettings { ScrollInterval = 160, Motion = MotionChoice.Full },
             host.Services.GetRequiredService<IWindowHelper>(), _ =>
             {
-                allHidden &= overlay is { Opacity: 0 } && restores == reads;
+                stable &= overlay is { Opacity: 1, IsVisible: true };
                 reads++;
-                return Task.FromResult(PixelChecks.Pattern(320, 235, 25));
+                return Task.FromResult(PixelChecks.Pattern(320, 235, Math.Min((reads + 1) / 2, 4) * 25));
             }, 1, default);
+        overlay.Show();
+        var summary = Find<TextBlock>(overlay, "ScrollSummary");
+        var guide = Find<TextBlock>(overlay, "ScrollGuide");
         void OnVisibility(object? sender, AvaloniaPropertyChangedEventArgs args)
         {
-            if (args.Property == Visual.OpacityProperty && overlay.Opacity == 1 && reads > 0) restores++;
+            if (args.Property == Visual.OpacityProperty || args.Property == Visual.IsVisibleProperty) changes++;
+            if (sender == guide && args.Property == TextBlock.TextProperty) instructions++;
         }
         overlay.PropertyChanged += OnVisibility;
-        overlay.Show();
+        summary.PropertyChanged += OnVisibility;
+        guide.PropertyChanged += OnVisibility;
         try
         {
             var preview = Find<ScrollPreview>(overlay, "ScrollPreview");
-            await AppearanceChecks.UntilAsync(host, () => restores >= 2 && preview.Pages == 2, 5000);
-            check(allHidden && overlay.Height == 60 && restores >= 2 && reads - restores is 0 or 1,
-                $"each full-screen read hides the toolbar and thumbnail, then restores both ({reads} reads, {restores} restores)");
+            await AppearanceChecks.UntilAsync(host, () => reads >= 9 && preview.Pages == 5, 6000);
+            check(stable && changes == 0 && instructions <= 1 && summary.Text == "320 × 335",
+                $"the full-screen panel and its labels stay visible across alternating movement and idle frames ({reads} reads, {changes} fades, {instructions} instruction changes)");
         }
         finally
         {
             overlay.PropertyChanged -= OnVisibility;
+            summary.PropertyChanged -= OnVisibility;
+            guide.PropertyChanged -= OnVisibility;
             overlay.Stop(false);
             await overlay.Completion.WaitAsync(TimeSpan.FromSeconds(3));
         }
+        ObstructionChecks(check);
         await FinalSampleAsync(host, region, check);
         await AnimatedAsync(host, output, check);
         await ManualAsync(host, settings, check);
@@ -114,6 +121,40 @@ internal static class ScrollChecks
         second.Show();
         cancel.Cancel();
         check(await second.Completion.WaitAsync(TimeSpan.FromSeconds(3)) is null && !second.IsVisible, "cancellation releases a scroll session without exporting pixels");
+    }
+
+    private static void ObstructionChecks(Action<bool, string> check)
+    {
+        const int width = 780, height = 510;
+        var top = new Box(width - 420, 8, 408, 75);
+        foreach (var direction in new[] { 1, -1 })
+        {
+            var offsets = new[] { 0, 1, 76, 455, 553, 654 };
+            var y = direction > 0 ? 0 : offsets[^1];
+            using var join = new ScrollJoiner(PixelChecks.Pattern(width, height, y));
+            var panel = direction > 0 ? top : top with { Y = height - top.Bottom };
+            var ok = true;
+            foreach (var delta in offsets)
+            {
+                using var frame = PixelChecks.Pattern(width, height, y + delta * direction);
+                using var noisy = frame.Copy();
+                noisy.Erase(new SKColor(255, (byte)delta, 20), panel.Pixels);
+                var status = join.Append(noisy, obstruction: panel);
+                ok &= status == (delta == 0 ? JoinState.Unchanged : JoinState.Added);
+            }
+            check(ok && join.Height == height + offsets[^1], $"ignore a changing control panel through small and large scrolls ({direction})");
+            check(join.CorrectLast(direction * (height - 1)) == JoinState.Obstructed &&
+                join.CorrectLast(direction * (offsets[^1] - offsets[^2])) == JoinState.Added,
+                "manual correction cannot admit any covered rows");
+            using var result = join.Finish();
+            using var reference = PixelChecks.Pattern(width, height + offsets[^1]);
+            check(result.GetPixelSpan().SequenceEqual(reference.GetPixelSpan()), $"no toolbar, duplicate or missing row in the final output ({direction})");
+            check(join.Undo() && join.Height == height + offsets[^2], "undo restores the obstruction and last safe seam");
+        }
+        using var reverse = new ScrollJoiner(PixelChecks.Pattern(width, height, 70));
+        using var incoming = PixelChecks.Pattern(width, height);
+        check(reverse.Append(incoming, obstruction: top) == JoinState.MovePanel && reverse.Height == height,
+            "upward capture parks an overlapping panel at the opposite edge before admitting a new frame");
     }
 
     private static async Task FinalSampleAsync(IModTestContext host, Region region, Action<bool, string> check)

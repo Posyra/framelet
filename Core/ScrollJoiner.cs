@@ -2,7 +2,7 @@ using SkiaSharp;
 
 namespace Posyra.Framelet.Core;
 
-internal enum JoinState { Added, Unchanged, Uncertain, Limit, Resized, Reversed }
+internal enum JoinState { Added, Unchanged, Uncertain, Limit, Resized, Reversed, Obstructed, MovePanel }
 
 internal sealed record ScrollSnapshot(SKBitmap Overview, SKBitmap? Detail) : IDisposable
 {
@@ -32,8 +32,9 @@ internal sealed class ScrollJoiner : IDisposable
     private ScrollSides _sides;
     private SKBitmap _previous;
     private int _cut;
+    private Box _obstruction;
     private UndoState? _undo;
-    private sealed record UndoState(SKBitmap Previous, int Cut, int Strips, int Direction, int Height, int LastShift, int Confidence, ScrollField Field, ScrollSides Sides);
+    private sealed record UndoState(SKBitmap Previous, int Cut, int Strips, int Direction, int Height, int LastShift, int Confidence, ScrollField Field, ScrollSides Sides, Box Obstruction);
 
     public ScrollJoiner(SKBitmap first, bool fillSides = true)
     {
@@ -56,20 +57,39 @@ internal sealed class ScrollJoiner : IDisposable
         if (_undo is not { } before || shift < -h || shift > h || shift == 0) return JoinState.Uncertain;
         if (before.Direction != 0 && Math.Sign(shift) != before.Direction) return JoinState.Reversed;
         var advance = Math.Abs(shift);
+        if (CoveredRows(_obstruction, shift) > h - advance) return JoinState.Obstructed;
         if (!Fits(before.Height, advance)) return JoinState.Limit;
-        Commit(before, new(shift, (h - shift) / 2, 0), _previous, token);
+        Commit(before, new(shift, (h - shift) / 2, 0), _previous, token, _obstruction);
         return JoinState.Added;
     }
 
     private bool Fits(int height, int extra) => height + extra <= Pixels.MaxEdge && (long)Width * (height + extra) <= Pixels.MaxPixels;
 
-    public JoinState Append(SKBitmap next, CancellationToken token = default, int? manualShift = null)
+    // A compositor without native exclusion can still record a full-screen page.
+    // Ignore the panel while voting, and keep its entire band on the OLD side of
+    // the seam. Placeholder pixels are never allowed to become output pixels.
+    public SKBitmap MaskPanel(SKBitmap next, Box panel)
+    {
+        var result = next.Copy();
+        var box = panel.Intersect(new(0, 0, next.Width, next.Height)).Intersect(new(0, 0, Width, _previous.Height));
+        if (box.HasArea)
+            for (var y = box.Y; y < box.Bottom; y++)
+                _previous.GetPixelSpan(box.X, y)[..(box.Width * 4)].CopyTo(result.GetPixelSpan(box.X, y));
+        result.SetImmutable();
+        return result;
+    }
+
+    private int CoveredRows(Box panel, int shift) => !panel.HasArea ? 0 : shift > 0 ? panel.Bottom : _previous.Height - panel.Y;
+
+    public JoinState Append(SKBitmap next, CancellationToken token = default, int? manualShift = null, Box obstruction = default)
     {
         token.ThrowIfCancellationRequested();
         if (next.Width != Width || next.Height != _previous.Height || next.ColorType != SKColorType.Bgra8888 ||
             next.ColorType != _previous.ColorType || _previous.RowBytes != next.RowBytes) return JoinState.Resized;
         var h = next.Height;
         if (manualShift is { } forced && (forced < -h || forced > h || forced == 0)) return JoinState.Uncertain;
+        using var masked = obstruction.HasArea ? MaskPanel(next, obstruction) : null;
+        next = masked ?? next;
         var measured = manualShift is { } amount ? new ScrollMatch(amount, (h - amount) / 2, 0) :
             ScrollAlignment.Measure(_previous, next, token);
         if (measured is not { } match) return JoinState.Uncertain;
@@ -77,6 +97,8 @@ internal sealed class ScrollJoiner : IDisposable
         var advance = Math.Abs(match.Shift);
         if (advance == 0) return JoinState.Unchanged;
         if (Direction != 0 && Direction != direction) return JoinState.Reversed;
+        if (obstruction.HasArea && (direction < 0) == (obstruction.Center.Y < h * .5f)) return JoinState.MovePanel;
+        if (CoveredRows(obstruction, match.Shift) > h - advance) return JoinState.Obstructed;
         if (!Fits(Height, advance)) return JoinState.Limit;
         token.ThrowIfCancellationRequested();
         var copy = next.Copy();
@@ -84,8 +106,8 @@ internal sealed class ScrollJoiner : IDisposable
         {
             copy.SetImmutable();
             CompactFrozenStrips(token);
-            var state = new UndoState(_previous, _cut, _strips.Count, Direction, Height, LastShift, Confidence, _field, _sides);
-            Commit(state, match, copy, token);
+            var state = new UndoState(_previous, _cut, _strips.Count, Direction, Height, LastShift, Confidence, _field, _sides, _obstruction);
+            Commit(state, match, copy, token, obstruction);
             if (_undo?.Previous != _original) _undo?.Previous.Dispose();
             _undo = state;
             Count++;
@@ -128,7 +150,7 @@ internal sealed class ScrollJoiner : IDisposable
         _strips.RemoveRange(start + 1, batch - 1);
     }
 
-    private void Commit(UndoState before, ScrollMatch match, SKBitmap next, CancellationToken token)
+    private void Commit(UndoState before, ScrollMatch match, SKBitmap next, CancellationToken token, Box obstruction)
     {
         var h = before.Previous.Height;
         var field = match.Field;
@@ -140,7 +162,7 @@ internal sealed class ScrollJoiner : IDisposable
         var sides = !_fillSides ? default : field == before.Field ? before.Sides : ScrollSides.Detect(_original, field, Math.Abs(match.Shift), token);
         var direction = Math.Sign(match.Shift);
         var advance = Math.Abs(match.Shift);
-        var nextCut = direction > 0 ? match.Seam : h - match.Seam;
+        var nextCut = Math.Max(CoveredRows(obstruction, match.Shift), direction > 0 ? match.Seam : h - match.Seam);
         var end = Math.Clamp(nextCut + advance, Math.Max(before.Cut, advance), h);
         SKBitmap? replacement = null;
         if (end > before.Cut)
@@ -154,6 +176,7 @@ internal sealed class ScrollJoiner : IDisposable
         DropAfter(before);
         if (replacement is not null) _strips.Add(replacement);
         _previous = next;
+        _obstruction = obstruction;
         _field = field;
         _sides = sides;
         Direction = direction;
@@ -179,6 +202,7 @@ internal sealed class ScrollJoiner : IDisposable
             (previous.Previous, previous.Cut, previous.Direction, previous.Height, previous.LastShift, previous.Confidence);
         _field = previous.Field;
         _sides = previous.Sides;
+        _obstruction = previous.Obstruction;
         Count--;
         _undo = null;
         return true;

@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Everywhere.Interop;
 using Posyra.Framelet.Core;
+using Posyra.Framelet.Platform;
 using Posyra.Framelet.Services;
 using Posyra.Framelet.Ui;
 using SkiaSharp;
@@ -40,6 +41,9 @@ internal sealed class ScrollWindow : Window
     private readonly bool _manual, _adaptive;
     private bool _showPreview;
     private readonly PixelRect? _selection;
+    private readonly Region? _region;
+    private Box _obstruction, _pendingObstruction;
+    private bool _excluded, _atBottom;
     private ScrollDock _dock;
     private readonly Grid _compact;
     private readonly Button _previewButton, _toggle;
@@ -80,6 +84,7 @@ internal sealed class ScrollWindow : Window
         ShowActivated = false;
         Topmost = true;
         WindowStartupLocation = WindowStartupLocation.Manual;
+        _region = region;
         _selection = region?.ScreenSelection;
         var placement = FloatingPlacement.Choose(Screens, FloatingPosition.Display, null, region?.ScreenSelection);
         _work = placement.Work;
@@ -137,6 +142,7 @@ internal sealed class ScrollWindow : Window
             if (_started) return;
             _started = true;
             helper.SetWindowProperties(this, WindowInputMode.NonActivating, layer: WindowLayer.Overlay);
+            _excluded = ScrollCapture.Exclude(this);
             _k.Motion.Enter(_bar, y: 5, scale: .985, duration: 155);
             _worker = SampleAsync();
         };
@@ -168,7 +174,7 @@ internal sealed class ScrollWindow : Window
         if (_review is not null || _sampling.IsCancellationRequested) return;
         if (_busy) { _afterSample = TogglePreview; return; }
         _trajectory.Complete();
-        var next = ScrollDock.Choose(_work, _selection, _density, !_dock.Expanded, forced: true);
+        var next = ScrollDock.Choose(_work, _selection, _density, !_dock.Expanded, forced: true, atBottom: _atBottom);
         if (!_showPreview) { _showPreview = true; RefreshPreview(); }
         _dock = next;
         LayoutDock(_dock);
@@ -233,12 +239,10 @@ internal sealed class ScrollWindow : Window
     private void State(string text)
     {
         var summary = $"{_join.Width} × {_join.Height}";
-        if (_summary.Text != summary && IsVisible) _k.Motion.Enter(_summary, y: 2, duration: 123);
-        _summary.Text = summary;
+        if (_summary.Text != summary) _summary.Text = summary;
         _dot.Background = _isPaused ? _k.Peach.Solid : _k.Solid;
         if (_guide.Text != text)
         {
-            if (IsVisible) _k.Motion.Enter(_guide, y: 2, duration: 135);
             _guide.Text = text;
             HintTip.Set(_guide, text);
         }
@@ -328,27 +332,49 @@ internal sealed class ScrollWindow : Window
     private async Task<SKBitmap?> ReadAsync(CancellationToken token)
     {
         var pick = _manual || _pickOnce;
-        var conceal = pick || _dock.Overlaps || _selection is { } target && new PixelRect(Position, PixelSize.FromSize(ClientSize, _density)).Intersects(target);
         _pickOnce = false;
-        try
+        _obstruction = default;
+        if (pick)
         {
-            if (conceal)
+            // Only an explicitly requested system selection needs a clear interactive desktop.
+            Hide();
+            try
             {
-                if (pick) Hide(); else Opacity = 0;
                 await Task.Delay(65, token);
+                return _choose is null ? null : await _choose(token);
             }
-            if (pick) return _choose is null ? null : await _choose(token);
-            return await _grab(token);
-        }
-        finally
-        {
-            if (!_isClosed && conceal && !token.IsCancellationRequested)
+            finally
             {
-                if (pick) { Show(); _k.Motion.Enter(_bar, y: 3, scale: .99, duration: 142); }
-                else Opacity = 1;
+                if (!_isClosed && !_sampling.IsCancellationRequested)
+                {
+                    Show();
+                    _excluded = ScrollCapture.Exclude(this);
+                    _k.Motion.Enter(_bar, y: 3, scale: .99, duration: 142);
+                }
             }
         }
+        if (!_excluded && _region is { } region)
+        {
+            var footprint = new PixelRect(Position, PixelSize.FromSize(ClientSize, _density));
+            var bleed = (int)Math.Ceiling(8 * _density);
+            var panel = new PixelRect(footprint.X - bleed, footprint.Y - bleed, footprint.Width + 2 * bleed, footprint.Height + 2 * bleed);
+            if (panel.Intersects(region.ScreenSelection))
+            {
+                var number = ScrollCapture.WindowNumber(this);
+                if (number != 0 && await Task.Run(() => ScrollCapture.Below(region, number, token), token) is { } clean) return clean;
+                var overlap = Region.ToSource(region.Desktop, region.Source, panel).Intersect(region.Selection);
+                _obstruction = overlap with { X = overlap.X - region.Selection.X, Y = overlap.Y - region.Selection.Y };
+            }
+        }
+        return await _grab(token);
     }
+
+    private string Progress() => _join.Direction switch
+    {
+        < 0 => Of("向上滚动 · F1 完成", "Scroll up · F1 to finish"),
+        > 0 => Of("向下滚动 · F1 完成", "Scroll down · F1 to finish"),
+        _ => Of("在选区内滚动", "Scroll in the selection")
+    };
 
     private async Task SampleAsync()
     {
@@ -387,14 +413,14 @@ internal sealed class ScrollWindow : Window
                     using var timeout = finishing ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
                     timeout?.CancelAfter(800);
                     var received = forced.HasValue ? _pending : await ReadAsync(timeout?.Token ?? token);
-                    if (forced.HasValue) _pending = null;
+                    if (forced.HasValue) { _pending = null; _obstruction = _pendingObstruction; }
                     using var next = received;
                     if (!revise && (next is null || _isPaused && !single && forced is null)) continue;
                     token.ThrowIfCancellationRequested();
                     var show = _showPreview && !finishing;
                     var sample = await Task.Run(() =>
                     {
-                        var status = revise ? _join.CorrectLast(forced!.Value, token) : _join.Append(next!, token, forced);
+                        var status = revise ? _join.CorrectLast(forced!.Value, token) : _join.Append(next!, token, forced, _obstruction);
                         var preview = show && status == JoinState.Added && !token.IsCancellationRequested ? _join.Preview() : null;
                         return (status, preview);
                     }, token);
@@ -414,23 +440,35 @@ internal sealed class ScrollWindow : Window
                             var delta = $"{(_join.Direction > 0 ? "↓" : "↑")} {Math.Abs(_join.LastShift)} px";
                             State(revise ? Of($"接缝已更新 {delta}", $"Seam updated {delta}") :
                                 _manual ? NextFrame() : _isPaused ? Of($"已接上 {delta} · 暂停中", $"Joined {delta} · Paused") :
-                                Of($"已接上 {delta}", $"Joined {delta}"));
+                                Progress());
                             break;
                         case JoinState.Unchanged when single:
                             goto case JoinState.Uncertain;
                         case JoinState.Unchanged:
                             _misses = 0;
-                            State(_manual ? NextFrame() : Of("继续滚动或完成", "Scroll or finish"));
+                            if (!_isPaused) State(Progress());
+                            break;
+                        case JoinState.MovePanel when forced is null && _atBottom != (_obstruction.Center.Y < next!.Height * .5f):
+                            // An unfiltered compositor needs the panel on the trailing edge.
+                            // Move it once, then resample against the same clean reference.
+                            _atBottom = _obstruction.Center.Y < next!.Height * .5f;
+                            _dock = ScrollDock.Choose(_work, _selection, _density, _dock.Expanded, forced: true, atBottom: _atBottom);
+                            _trajectory.To(_dock.Width, _dock.Height, _dock.Position, 195);
+                            _step = single;
+                            break;
+                        case JoinState.MovePanel:
+                        case JoinState.Obstructed:
+                            State(Of("请稍回滚，或手选一帧", "Scroll back or pick a frame"));
                             break;
                         case JoinState.Reversed:
                             State(Of("正在回滚 · 已保留原进度", "Scrolling back · Progress retained"));
                             break;
                         case JoinState.Uncertain:
-                            _pending = next!.Copy();
-                            _pending.SetImmutable();
+                            _pending = _join.MaskPanel(next!, _obstruction);
+                            _pendingObstruction = _obstruction;
                             _misses++;
                             if (_manual || !_adaptive && _misses >= 3) _isPaused = true;
-                            State(_isPaused ? Of("未对齐 · 点调节按钮手动拼接，或回滚后继续", "Paused · Adjust seam or scroll back and resume") :
+                            if (_isPaused || _misses >= 3) State(_isPaused ? Of("未对齐 · 点调节按钮手动拼接，或回滚后继续", "Paused · Adjust seam or scroll back and resume") :
                                 Of("请稍回滚或手动对齐", "Scroll back or align"));
                             break;
                         case JoinState.Resized:

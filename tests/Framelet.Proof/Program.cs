@@ -26,9 +26,10 @@ void Check(bool isOk, string name)
 
 try
 {
-    if (args.Contains("--native-mac") || args.Contains("--native-desktop") || args.Contains("--native-overlay"))
+    if (args.Contains("--native-mac") || args.Contains("--native-desktop") || args.Contains("--native-overlay") || args.Contains("--native-layers"))
     {
-        if (args.Contains("--native-overlay")) OverlayChecks.Run(Check);
+        if (args.Contains("--native-layers")) LayerChecks.Run(Check);
+        else if (args.Contains("--native-overlay")) OverlayChecks.Run(Check);
         else if (args.Contains("--native-mac")) MacShortcutChecks.Run(Check);
         else DesktopChecks.Run(Check);
         Console.WriteLine($"{checks} desktop checks, {failures} failures");
