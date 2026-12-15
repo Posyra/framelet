@@ -91,6 +91,7 @@ internal sealed class PixelCanvas : Control, IDisposable
         HasGrid = settings.HasThirds;
         _guides = HasGrid ? 1 : 0;
         Document = new(source.Width, source.Height, !isFrozen, settings.UndoLimit);
+        FitWidth = IsLongPage && source.Height > source.Width * 6L;
         var color = Core.Clip.TryColor(settings.PenColor, out var ink) ? ink : new SKColor(244, 84, 65);
         Ink = new(color, settings.StrokeWidth, settings.TextSize, settings.BlockSize, false, settings.HasTextOutline);
         Focusable = true;

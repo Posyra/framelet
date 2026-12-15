@@ -176,9 +176,9 @@ internal sealed class PinWindow : Window
         if (turns == 0 && !x && !y) return Task.FromResult(source);
         return Task.Run(() =>
         {
-            using var pixels = source.Open(22);
-            using var rotated = Pixels.Transform(pixels, turns, x, y);
-            return Core.Clip.Picture(rotated);
+            using var pixels = source.Open(22, token);
+            using var rotated = Pixels.Transform(pixels, turns, x, y, token);
+            return Core.Clip.Picture(rotated, token: token);
         }, token);
     }
 

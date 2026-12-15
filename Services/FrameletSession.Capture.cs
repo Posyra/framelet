@@ -303,7 +303,7 @@ internal sealed partial class FrameletSession
         try
         {
             using var hidden = Conceal(true);
-            var initial = await Task.Run(() => first.Open(22), token);
+            var initial = await Task.Run(() => first.Open(22, token), token);
             if (token.IsCancellationRequested) { initial.Dispose(); return; }
             try
             {

@@ -34,12 +34,13 @@ internal sealed record Clip
         };
     }
 
-    public static Clip Picture(SKBitmap bitmap, DateTimeOffset? timestamp = null)
+    public static Clip Picture(SKBitmap bitmap, DateTimeOffset? timestamp = null, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         if (PageRender.NeedsBands(bitmap.Width, bitmap.Height))
         {
             using var image = SKImage.FromBitmap(bitmap);
-            return FromPage(new(image, new(new(0, 0, image.Width, image.Height), []), default), default, timestamp);
+            return FromPage(new(image, new(new(0, 0, image.Width, image.Height), []), default), token, timestamp);
         }
         var png = Pixels.Encode(bitmap);
         if (png.Length > Pixels.MaxBytes) throw new InvalidDataException("Image exceeds the encoded image budget.");
@@ -91,9 +92,10 @@ internal sealed record Clip
         return true;
     }
 
-    public SKBitmap Open(int size)
+    public SKBitmap Open(int size, CancellationToken token = default)
     {
-        if (Png is { } image) return PagePreview is null ? Pixels.Decode(image) : PagePng.Open(image, new(Width, Height));
+        token.ThrowIfCancellationRequested();
+        if (Png is { } image) return PagePreview is null ? Pixels.Decode(image) : PagePng.Open(image, new(Width, Height), token);
         if (Kind == ClipKind.Color) return ColorCard(Color, size);
         return Note(Text ?? string.Empty, size);
     }

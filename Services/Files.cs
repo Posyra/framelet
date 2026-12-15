@@ -1,10 +1,35 @@
 using System.Globalization;
 using Posyra.Framelet.Core;
+using SkiaSharp;
 
 namespace Posyra.Framelet.Services;
 
 internal static class Files
 {
+    // Older releases encoded regular screenshots with the host codec. Even when
+    // their dimensions now call for tiling, those archives can use any PNG filter.
+    public static bool IsStreamedPage(ReadOnlySpan<byte> header, long length, out SKSizeI size) =>
+        PagePng.ReadHeader(header, out size) && Math.Min(size.Width, size.Height) <= Pixels.MaxEdge + 480 &&
+        (length > Pixels.MaxBytes || Math.Max(size.Width, size.Height) > Pixels.MaxEdge || (long)size.Width * size.Height > Pixels.MaxPixels);
+
+    // Only explicit file picks or the mod's own validated history may use this path.
+    public static async Task<SKBitmap> OpenAsync(Stream input, CancellationToken token)
+    {
+        if (!input.CanSeek || input.Length <= 0) throw new InvalidDataException("Image size unavailable.");
+        if (input.Length >= 33)
+        {
+            var header = new byte[33];
+            await input.ReadExactlyAsync(header, token);
+            input.Position = 0;
+            if (IsStreamedPage(header, input.Length, out var size))
+                return await Task.Run(() => PagePng.Open(input, size, token), token);
+        }
+        if (input.Length > Pixels.MaxBytes) throw new InvalidDataException("Oversized external image.");
+        var data = new byte[(int)input.Length];
+        await input.ReadExactlyAsync(data, token);
+        return await Task.Run(() => Pixels.Decode(data), token);
+    }
+
     public static string Suffix(SaveFormat format) => format switch { SaveFormat.Jpeg => "jpg", SaveFormat.Webp => "webp", _ => "png" };
 
     public static string Folder(string configured)

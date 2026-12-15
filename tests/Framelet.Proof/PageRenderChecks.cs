@@ -52,6 +52,7 @@ internal static class PageRenderChecks
         }
         catch (OperationCanceledException) { check(partial.Length < 12 || !partial.ToArray().AsSpan((int)partial.Length - 8, 4).SequenceEqual("IEND"u8), "stream cancellation exits within the current band"); }
         Tall(check);
+        Wide(check);
     }
 
     private static void Tall(Action<bool, string> check)
@@ -81,5 +82,24 @@ internal static class PageRenderChecks
             data.AsSpan(0, 5).SequenceEqual(new byte[] { 1, 127, 255, 212, 255 }) &&
             data.AsSpan(data.Length - 13, 5).SequenceEqual(new byte[] { 1, 0, 0, 255, 255 }),
             "a 1100019-row PNG above libpng's default limit contains every scanline and the final blue stripe");
+    }
+
+    private static void Wide(Action<bool, string> check)
+    {
+        const int height = 131075;
+        using var strip = CaptureSurface.Create(13, height);
+        strip.Erase(SKColors.Aquamarine);
+        foreach (var row in new[] { 0, 1, 2, 3, 1023, 1024, 65538, 65539, height - 1 })
+            strip.Erase(new SKColor((byte)row, (byte)(row / 256), 191), new(3, row, 13, row + 1));
+        strip.SetImmutable();
+        foreach (var turns in new[] { 1, 3 })
+        {
+            using var sideways = Pixels.Transform(strip, turns, false, true);
+            var clip = Clip.Picture(sideways);
+            using var reopened = clip.Open(22);
+            using var restored = Pixels.Transform(reopened, turns, false, true);
+            check(reopened.Width == height && reopened.Height == 13 && strip.GetPixelSpan().SequenceEqual(restored.GetPixelSpan()),
+                $"rotated and mirrored ultra-wide PNG spans multiple horizontal decode strips ({turns} turns)");
+        }
     }
 }

@@ -184,14 +184,8 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
     public static async Task<Clip> ImageFileAsync(string path, CancellationToken token)
     {
         await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        if (file.Length is <= 0 or > Pixels.MaxBytes) throw new InvalidDataException("Invalid image file size.");
-        var bytes = new byte[(int)file.Length];
-        await file.ReadExactlyAsync(bytes, token);
-        return await Task.Run(() =>
-        {
-            using var bitmap = Pixels.Decode(bytes);
-            return Clip.Picture(bitmap);
-        }, token);
+        using var bitmap = await Files.OpenAsync(file, token);
+        return await Task.Run(() => Clip.Picture(bitmap, token: token), token);
     }
 
     public async Task<ClipboardWrite> WriteAsync(Clip clip, CancellationToken token)

@@ -118,19 +118,20 @@ internal sealed class RecentImages(string dataDirectory, FrameletSettings settin
         foreach (var (file, time) in Enumerate().OrderByDescending(item => item.Time))
         {
             token.ThrowIfCancellationRequested();
-            if (list.Count >= count || now - time >= age || time > now.AddMinutes(5) || file.Length > budget || file.Length > Pixels.MaxBytes) continue;
+            if (list.Count >= count || now - time >= age || time > now.AddMinutes(5) || file.Length > budget || file.Length > Array.MaxLength) continue;
             try
             {
                 var bytes = File.ReadAllBytes(file.FullName);
                 var hash = Convert.ToHexString(SHA256.HashData(bytes));
                 if (!file.Name.EndsWith($"-{hash}.png", StringComparison.Ordinal)) continue;
-                using var pixels = Pixels.Decode(bytes);
-                var entry = Clip.Picture(pixels, time);
+                using var pixels = Files.IsStreamedPage(bytes, bytes.Length, out var size) ?
+                    PagePng.Open(bytes, size, token) : Pixels.Decode(bytes);
+                var entry = Clip.Picture(pixels, time, token);
                 if (entry.Bytes > budget) continue;
                 budget -= entry.Bytes;
                 list.Add(entry);
             }
-            catch (Exception ex) when (ex is InvalidDataException or FileNotFoundException) { }
+            catch (Exception ex) when (ex is InvalidDataException or FileNotFoundException or EndOfStreamException) { }
         }
         return list;
     }

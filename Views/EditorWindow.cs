@@ -400,7 +400,6 @@ internal sealed partial class EditorWindow : Window
         _canvas.Document.Commit(new Scene(_canvas.Document.Image, [.. marks]));
         _canvas.Style = _style = seed.Style;
         _canvas.SetTool(Tool.Select);
-        if (SourceSize.Height > SourceSize.Width * 6L && !_canvas.FitWidth) _canvas.ToggleWidth();
         _hasCompleted = true;
     }
 

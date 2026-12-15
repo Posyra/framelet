@@ -1,10 +1,35 @@
 using Posyra.Framelet.Core;
+using Posyra.Framelet.Services;
 using SkiaSharp;
 
 namespace Posyra.Framelet.Proof;
 
 internal static class LongPageChecks
 {
+    public static async Task LargeFileAsync(string folder, Action<bool, string> check)
+    {
+        const int width = 3840, height = 15008;
+        var rng = new Random(4526);
+        using var original = CaptureSurface.Create(width, height);
+        var bytes = original.GetPixelSpan();
+        rng.NextBytes(bytes);
+        for (var i = 3; i < bytes.Length; i += 4) bytes[i] = 255;
+        original.SetImmutable();
+        using var source = SKImage.FromBitmap(original);
+        var scene = new Scene(new(0, 0, width, height), []);
+        var page = new PageRender(source, scene, default);
+        var settings = new FrameletSettings { SaveDirectory = folder, FilePattern = "noise-{width}x{height}" };
+        var path = await Files.QuickSaveAsync(page, settings, default);
+        try
+        {
+            await using var input = File.OpenRead(path);
+            using var read = await Files.OpenAsync(input, default);
+            check(input.Length > Pixels.MaxBytes && original.GetPixelSpan().SequenceEqual(read.GetPixelSpan()),
+                $"a {width} × {height} full-color page saved as {input.Length:N0} bytes reopens pixel-exactly above both former budgets");
+        }
+        finally { File.Delete(path); }
+    }
+
     public static void Storage(Action<bool, string> check, bool giant = false)
     {
         const int width = 1536, rows = 1024;

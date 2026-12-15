@@ -215,10 +215,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         if (files.Count == 0) return;
         using var file = files[0];
         await using var stream = await file.OpenReadAsync();
-        if (!stream.CanSeek || stream.Length is <= 0 or > Pixels.MaxBytes) throw new InvalidDataException("Image size is unavailable or excessive.");
-        var data = new byte[(int)stream.Length];
-        await stream.ReadExactlyAsync(data, token);
-        var bitmap = await Task.Run(() => Pixels.Decode(data), token);
+        var bitmap = await Files.OpenAsync(stream, token);
         Open(new(bitmap));
     });
 
@@ -317,7 +314,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     private async Task EditAsync(Clip clip, bool ask, CancellationToken token)
     {
         var size = Settings.NoteSize;
-        var bitmap = await Task.Run(() => clip.Open(size), token);
+        var bitmap = await Task.Run(() => clip.Open(size, token), token);
         Open(new(bitmap), ask);
     }
 

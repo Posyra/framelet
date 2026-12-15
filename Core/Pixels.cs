@@ -101,19 +101,53 @@ internal static class Pixels
             new PixelSize(bitmap.Width, bitmap.Height), new Vector(96, 96), bitmap.RowBytes);
     }
 
-    public static SKBitmap Transform(SKBitmap source, int turns, bool flipX, bool flipY)
+    public static SKBitmap Transform(SKBitmap source, int turns, bool flipX, bool flipY, CancellationToken token = default)
     {
-        var isPortrait = (turns & 1) == 1;
-        var target = New(isPortrait ? source.Height : source.Width, isPortrait ? source.Width : source.Height);
-        using (var canvas = new SKCanvas(target))
+        token.ThrowIfCancellationRequested();
+        turns &= 3;
+        var odd = (turns & 1) == 1;
+        var target = CaptureSurface.Create(odd ? source.Height : source.Width, odd ? source.Width : source.Height);
+        try
         {
-            canvas.Translate(target.Width / 2f, target.Height / 2f);
-            canvas.Scale(flipX ? -1 : 1, flipY ? -1 : 1);
-            canvas.RotateDegrees(90 * (turns % 4));
-            canvas.DrawBitmap(source, -source.Width / 2f, -source.Height / 2f, Sharp);
+            // Keep rotation local to each tile. This preserves single-pixel details
+            // even when a rotated strip spans more than a texture or a .NET span.
+            const int edge = 1024;
+            for (var top = 0; top < source.Height;)
+            {
+                var height = Math.Min(edge, source.Height - top);
+                for (var left = 0; left < source.Width;)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var width = Math.Min(edge, source.Width - left);
+                    var (x, y) = turns switch
+                    {
+                        1 => (source.Height - top - height, left),
+                        2 => (source.Width - left - width, source.Height - top - height),
+                        3 => (top, source.Width - left - width),
+                        _ => (left, top)
+                    };
+                    var w = odd ? height : width;
+                    var h = odd ? width : height;
+                    if (flipX) x = target.Width - x - w;
+                    if (flipY) y = target.Height - y - h;
+                    using var region = new SKBitmap();
+                    using var output = new SKBitmap();
+                    if (!source.ExtractSubset(region, SKRectI.Create(left, top, width, height)) ||
+                        !target.ExtractSubset(output, SKRectI.Create(x, y, w, h))) throw new InvalidDataException("Invalid rotation tile.");
+                    using var canvas = new SKCanvas(output);
+                    canvas.Clear(SKColors.Transparent);
+                    canvas.Translate(w / 2f, h / 2f);
+                    canvas.Scale(flipX ? -1 : 1, flipY ? -1 : 1);
+                    canvas.RotateDegrees(90 * turns);
+                    canvas.DrawBitmap(region, -width / 2f, -height / 2f, Sharp);
+                    left += width;
+                }
+                top += height;
+            }
+            target.SetImmutable();
+            return target;
         }
-        target.SetImmutable();
-        return target;
+        catch { target.Dispose(); throw; }
     }
 
     public static SKBitmap Shrink(SKBitmap source, int maxSide)

@@ -36,7 +36,7 @@ internal readonly struct SaveImage
             else output.Write(_item?.Png ?? throw new InvalidDataException("Expected PNG data."));
             return;
         }
-        using var bitmap = _page is not null ? _page.Rasterize(token) : _item!.Open(22);
+        using var bitmap = _page is not null ? _page.Rasterize(token) : _item!.Open(22, token);
         var encoded = Pixels.Encode(bitmap, format == SaveFormat.Jpeg ? OutputFormat.Jpeg : OutputFormat.Webp, quality);
         token.ThrowIfCancellationRequested();
         output.Write(encoded);

@@ -128,6 +128,15 @@ internal static class LongEditorChecks
             check(saved is not null && Path.GetFileName(saved) == $"{size.Width}x{size.Height}.png", "quick save chooses full-size PNG when the configured codec cannot represent the page");
             var data = await File.ReadAllBytesAsync(saved ?? throw new InvalidOperationException("No output"));
             using var decoded = PagePng.Open(data, size);
+            await using (var savedFile = File.OpenRead(saved))
+            using (var fromDisk = await Files.OpenAsync(savedFile, default))
+                check(fromDisk.GetPixelSpan().SequenceEqual(decoded.GetPixelSpan()), "explicit file-open restores a full long PNG without the external clipboard limit");
+            var damaged = (byte[])data.Clone();
+            damaged[50] ^= 4;
+            try { using var invalid = PagePng.Open(damaged, size); check(false, "corrupt PNG block"); }
+            catch (InvalidDataException) { check(true, "reopening a corrupted data chunk fails before publishing any pixels"); }
+            try { using var shortFile = PagePng.Open(data[..^4], size); check(false, "truncated PNG end"); }
+            catch (EndOfStreamException) { check(true, "a truncated PNG trailer cannot become a complete page"); }
             check(decoded.GetPixel(0, 0).Alpha == 0 && decoded.GetPixel(margin + 103, margin + 107) == new SKColor(19, 27, 36) &&
                 decoded.GetPixel(size.Width / 2, height + margin - 1) == SKColors.Navy && decoded.GetPixel(size.Width / 2, height + margin + 1).Alpha > 0,
                 "the streamed file contains the redaction, last colored line, transparent corner, and shadow");
@@ -151,7 +160,15 @@ internal static class LongEditorChecks
             await SettleAsync(host, pin);
             check(pin.DisplayPixels < 5_000_000 && pin.Picture.Height == size.Height && (await pin.GetImageAsync(default)).Png == clip.Png,
                 "a lightweight pin retains the original for copy, re-edit and save");
+            KeyPress(pin, Key.D2);
+            var rotated = await pin.GetImageAsync(default);
+            using (var horizontal = new MemoryStream(rotated.Png!, false))
+            using (var fromFile = await Files.OpenAsync(horizontal, default))
+            using (var upright = Pixels.Transform(fromFile, 3, false, false))
+                check(rotated.Width == size.Height && rotated.Height == size.Width && upright.GetPixelSpan().SequenceEqual(decoded.GetPixelSpan()),
+                    "a pinned page rotates, exports and reopens in landscape with the same redacted pixels from first to last");
             board.CloseAll();
+            await ArchiveAsync(folder, clip, check);
             using var reduced = Pixels.Decode(AskEverywhere.Prepare(clip, 1536));
             check(reduced.Height == 1536 && reduced.Width >= 1, "a long page reaches the configured assistant image size without a second full decode");
             Click(editor, Find<Button>(editor, "Ask"));
@@ -161,5 +178,31 @@ internal static class LongEditorChecks
             KeyPress(editor, Key.Escape);
         }
         finally { editor.Close(); }
+    }
+
+    private static async Task ArchiveAsync(string folder, Clip page, Action<bool, string> check)
+    {
+        // Reproduce the pre-streaming history format, including its arbitrary row filters.
+        using var previous = PixelChecks.Pattern(27, 17401);
+        var bytes = Pixels.Encode(previous);
+        var legacy = new Clip
+        {
+            Time = DateTimeOffset.Now.AddMinutes(-1), Kind = ClipKind.Image,
+            Width = previous.Width, Height = previous.Height, Png = bytes,
+            Id = "i" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))
+        };
+        var settings = new FrameletSettings { CanPersistHistory = true };
+        await using (var store = new RecentImages(folder, settings))
+        {
+            await store.LoadAsync(default);
+            store.History.Remember(legacy);
+            store.History.Remember(page);
+        }
+        await using var reloaded = new RecentImages(folder, settings);
+        await reloaded.LoadAsync(default);
+        check(!reloaded.HasStorageError && reloaded.History.Items.Count == 2 && reloaded.History.Items[0].Id == page.Id,
+            "opt-in history restores both legacy and streamed pages without losing original dimensions");
+        using var restored = reloaded.History.Items.Single(x => x.Width == previous.Width).Open(22);
+        check(restored.GetPixelSpan().SequenceEqual(previous.GetPixelSpan()), "an older tall PNG is still readable after a history upgrade");
     }
 }
