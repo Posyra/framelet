@@ -217,6 +217,35 @@ internal sealed class Walkthrough(IModTestContext host, Stream output, string fo
                 using var expected = Renderer.Flatten(photo, new(new(498, 0, paneWidth, photo.Height), []));
                 check(joined is not null && joined.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()),
                     "the walkthrough adjusts a seam and returns every pixel of the full illustration");
+                _pointer = null;
+                var reader = new EditorWindow(joined!.Copy(), settings, () => first, (_, _, _) =>
+                    throw new InvalidOperationException("A walkthrough must never send, save or publish."))
+                {
+                    Width = Width, Height = Height, WindowDecorations = WindowDecorations.None
+                };
+                reader.RestoreScroll(new(new(new(0, 0, paneWidth, paneHeight), []), FrameStyle.ForCapture(settings)), 0);
+                reader.Show();
+                try
+                {
+                    var stage = Find<Panel>(reader, "Editor");
+                    var canvas = Find<PixelCanvas>(reader, "Canvas");
+                    await Sequence(stage, 20);
+                    var original = canvas.View;
+                    await PressAsync(stage, reader, "FitWidth");
+                    await Sequence(stage, 10);
+                    var rail = Find<PageRail>(reader, "PageRail");
+                    var thumb = rail.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.Thumb>().Single();
+                    var position = Center(thumb, reader);
+                    await MoveAsync(stage, reader, position, 10);
+                    await DragAsync(stage, reader, position + new Point(0, .97 * (rail.Bounds.Height - thumb.Bounds.Height)), 60);
+                    check(canvas.FitWidth && canvas.ReadingFraction > .91, "walkthrough drags the native reading rail down the joined page");
+                    await PressAsync(stage, reader, "ResetZoom");
+                    _pointer = null;
+                    await Sequence(stage, 18);
+                    check(!canvas.FitWidth && canvas.View == original && canvas.Scene.Crop == canvas.Document.Image,
+                        "walkthrough restores the complete page without changing the crop");
+                }
+                finally { reader.Close(); }
             }
             finally { if (scroll.IsVisible) scroll.Close(); }
             await Sequence(page, 22);
