@@ -381,14 +381,18 @@ internal static class ScrollChecks
                     var before = frames;
                     var opacityChanges = 0;
                     toggle.PropertyChanged += (_, e) => { if (e.Property == Visual.OpacityProperty && toggle.Opacity < .70) opacityChanges++; };
-                    Click(window, toggle);
-                    await Task.Delay(55);
-                    await host.DrainUIAsync();
-                    window.UpdateLayout();
-                    Click(window, toggle);
+                    var point = toggle.TranslatePoint(new Point(toggle.Bounds.Width / 2, toggle.Bounds.Height / 2), window)!.Value;
+                    window.MouseMove(point);
+                    window.MouseDown(point, MouseButton.Left);
+                    await AppearanceChecks.UntilAsync(host, () => window.Height < 210);
+                    window.MouseUp(point, MouseButton.Left);
+                    // Target the live preview itself. A headless mouse move pumps
+                    // the next compositor tick before it dispatches, so a saved
+                    // center point from the previous size is no longer reliable.
+                    toggle.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                     await AppearanceChecks.UntilAsync(host, () => window.Height == 248, 4000);
                     await SettleAsync(host, window);
-                    check(preview.Pages == 6 && before == frames && toggle.Opacity == 1 && opacityChanges == 0 && preview.Bounds.Height > 110,
+                    check(preview.Pages == 6 && before == frames && !toggle.IsPressed && toggle.Opacity == 1 && opacityChanges == 0 && preview.Bounds.Height > 110,
                         "a quick change of mind reverses the live resize without fading or replacing the thumbnail");
                     window.Stop(true);
                     using var result = await window.Completion.WaitAsync(TimeSpan.FromSeconds(3));

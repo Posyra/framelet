@@ -126,6 +126,9 @@ internal sealed partial class ScrollWindow : Window
         _toggle.CornerRadius = new CornerRadius(11);
         _collapse = _k.Button(Glyph.ArrowsDiagonalMinimize, null, Of("收起预览", "Collapse preview"), TogglePreview,
             Tone.Plain, 27, 15).Named("CollapseScroll");
+        // A transition can move the button away from the pointer between press
+        // and release. Commit only reversible view changes on press.
+        _previewButton.ClickMode = _toggle.ClickMode = _collapse.ClickMode = ClickMode.Press;
         var dimensions = new Viewbox
         {
             Child = _summary, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,

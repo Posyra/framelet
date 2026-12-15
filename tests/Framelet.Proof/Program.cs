@@ -101,6 +101,18 @@ try
     });
     if (args.Contains("--bundle")) await BundleChecks.RunAsync(zip, Check);
 }
+catch (Exception ex) when (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+{
+    // Expose a useful location even when a timeout aborts before Check() can
+    // report an assertion. No profile paths, provider messages or input data.
+    var failure = ex.GetBaseException();
+    var frames = new System.Diagnostics.StackTrace(failure, true).GetFrames();
+    var sites = frames.Where(frame => frame.GetFileLineNumber() > 0 &&
+            frame.GetMethod()?.DeclaringType?.Assembly == typeof(Program).Assembly)
+        .Select(frame => $"{Path.GetFileName(frame.GetFileName())} line {frame.GetFileLineNumber()}").Take(4);
+    Console.WriteLine($"::error title=Framelet proof::{failure.GetType().Name} after {checks} checks at {string.Join(", ", sites)}");
+    throw;
+}
 finally
 {
     try { profile.Delete(true); } catch (IOException) { }
