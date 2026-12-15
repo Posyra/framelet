@@ -9,6 +9,23 @@ By [Posyra](https://github.com/Posyra)　·　English　·　[简体中文](READ
 
 **Circle a detail, keep it beside your work or ask Everywhere about it.** How would you crop a portrait poster without losing the tram or the lighthouse? Press `F1` to select the scene and draw an arrow. Press `V` to drag its tip, then `F2` to choose an assistant and ask with the marked image.
 
+<a href="https://everywhere.sylinko.com/mods/install/posyra.framelet?sourceUrl=https%3A%2F%2Fraw.githubusercontent.com%2FPosyra%2Fchatlet%2Fmod-source%2Findex.json">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://everywhere.sylinko.com/badges/mod.svg?theme=dark&amp;lang=en" />
+    <img alt="Install in Everywhere" src="https://everywhere.sylinko.com/badges/mod.svg?theme=light&amp;lang=en" height="42" />
+  </picture>
+</a>
+<a href="https://everywhere.sylinko.com/mods/add-source?url=https%3A%2F%2Fraw.githubusercontent.com%2FPosyra%2Fchatlet%2Fmod-source%2Findex.json&amp;id=posyra.mods">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://everywhere.sylinko.com/badges/source.svg?theme=dark&amp;lang=en" />
+    <img alt="Add the Posyra source to Everywhere" src="https://everywhere.sylinko.com/badges/source.svg?theme=light&amp;lang=en" height="42" />
+  </picture>
+</a>
+
+[Open in the app](https://everywhere.sylinko.com/mods/open/posyra.framelet?sourceUrl=https%3A%2F%2Fraw.githubusercontent.com%2FPosyra%2Fchatlet%2Fmod-source%2Findex.json)　·　[Signed index](https://raw.githubusercontent.com/Posyra/chatlet/mod-source/index.json)　·　[Install from the official registry](https://everywhere.sylinko.com/mods/install/posyra.framelet) (once listed)
+
+The badges use Everywhere’s launch pages. Install and subscribe use Posyra’s independent signed source `posyra.mods`. Review the source before confirming. Older clients can import the ZIP below.
+
 [**Download**](https://github.com/Posyra/framelet/releases/latest)　·　[Changelog](CHANGELOG.md)　·　[Builds](https://github.com/Posyra/framelet/actions/workflows/release.yml)　·　[Verify a download](docs/releasing.md#verify-a-download)　·　[Artwork](docs/artwork.md)
 
 [Watch the 48-second walkthrough](docs/examples/walkthrough.zh-Hans.mp4)　·　Adjust an arrow, compare margins, switch assistants, browse history, collapse a pin, align a seam and read a long page.
