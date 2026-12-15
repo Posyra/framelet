@@ -58,7 +58,15 @@ def unpack_host(folder: Path, rid: str, archive: Path | None = None) -> Path:
     return descriptor.parent
 
 
+def local_host_version(host: Path) -> str:
+    info = json.loads((host / 'mod-host.json').read_bytes())
+    if info['runtimeIdentifier'] != runtime():
+        raise ValueError('Everywhere host does not match the current platform')
+    return info['hostVersion']
+
+
 def run(host: Path, candidate: str | None) -> None:
+    host_version = local_host_version(host)
     version = read_version()
     folder = DIST / version
     revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
@@ -90,7 +98,7 @@ def run(host: Path, candidate: str | None) -> None:
                 native = ['xvfb-run', '-a', 'env', 'FRAMELET_TEST_XVFB=isolated', *native]
             subprocess.run(native, env=env, check=True, timeout=45)
     verify_assets(folder, version, revision, candidate)
-    print(f'Verified {package.name} on {runtime()} with Everywhere {HOST_VERSION} (SHA-256 {candidate})')
+    print(f'Verified {package.name} on {runtime()} with Everywhere {host_version} (SHA-256 {candidate})')
     if 'GITHUB_OUTPUT' in os.environ:
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             print(f'digest={candidate}', file=output)
