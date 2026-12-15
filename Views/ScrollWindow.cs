@@ -18,7 +18,7 @@ using Glyph = Tabler.Avalonia.TablerIconKind;
 namespace Posyra.Framelet.Views;
 
 /// <summary>Visible, user-driven scrolling. No clicks or synthetic scroll events. One capture or alignment at a time.</summary>
-internal sealed class ScrollWindow : Window
+internal sealed partial class ScrollWindow : Window
 {
     public Task<SKBitmap?> Completion => _result.Task;
     public int OriginalOffset { get; private set; }
@@ -112,7 +112,6 @@ internal sealed class ScrollWindow : Window
         done.HorizontalAlignment = HorizontalAlignment.Center;
         _finish = _k.Surface(done, Of("编辑长截图  F1", "Edit stitched image  F1"), () => Stop(true), Tone.Solid).Named("FinishScroll");
         _finish.Height = 30;
-        HintTip.Set(_finish, Of("编辑长截图  F1", "Edit stitched image  F1"));
         _cancel = _k.Button(Glyph.X, null, Of("取消", "Discard"), () => Stop(false), height: 27, iconSize: 15).Named("CancelScroll");
         _dot = new Border { Background = _k.Solid, Width = 6, Height = 6, CornerRadius = new CornerRadius(3) }.Center().Named("ScrollIndicator");
         _preview = new ScrollPreview(_k) { IsHitTestVisible = false }.Named("ScrollPreview");
@@ -126,7 +125,7 @@ internal sealed class ScrollWindow : Window
         _toggle.CornerRadius = new CornerRadius(11);
         _collapse = _k.Button(Glyph.ArrowsDiagonalMinimize, null, Of("收起预览", "Collapse preview"), TogglePreview,
             Tone.Plain, 27, 15).Named("CollapseScroll");
-        var info = Col(2, _summary, Columns("Auto,*", 5, _dot, _guide));
+        var info = Col(2, _summary, Columns("Auto,*", 5, _dot, _guide)).Named("ScrollGrip");
         info.VerticalAlignment = VerticalAlignment.Center;
         var heading = Columns("Auto,*,Auto", 0, _toggle, info, _collapse);
         _toggle.Margin = new Thickness(0, 0, 9, 0);
@@ -137,6 +136,8 @@ internal sealed class ScrollWindow : Window
         _panel = Col(7, _compact);
         _panel.VerticalAlignment = VerticalAlignment.Top;
         _bar = _k.Card(_panel, 17, 8, Kit.Wash(_k.Paper, _k.Glass)).Named("ScrollStatus");
+        WireGrip(info);
+        WireHints(info);
         LayoutDock(_dock);
         if (_showPreview) RefreshPreview();
         _bar.ClipToBounds = true;
@@ -161,6 +162,7 @@ internal sealed class ScrollWindow : Window
         Closed += (_, _) =>
         {
             _isClosed = true;
+            _hintDelay?.Dispose();
             if (!_sampling.IsCancellationRequested) _sampling.Cancel();
         };
     }
@@ -197,8 +199,9 @@ internal sealed class ScrollWindow : Window
     {
         if (_review is not null || _isFinishing || _sampling.IsCancellationRequested) return;
         if (_busy) { _afterSample = TogglePreview; return; }
-        _trajectory.Complete();
+        ClearHint();
         var next = ScrollDock.Choose(_work, _selection, _density, !_dock.Expanded, forced: true, atBottom: _atBottom);
+        if (_placed) next = next.Beside(_dock, _work, _selection, _density);
         if (!_showPreview) { _showPreview = true; RefreshPreview(); }
         _dock = next;
         LayoutDock(_dock);
@@ -238,6 +241,7 @@ internal sealed class ScrollWindow : Window
             _finalSample = _step = true;
             _afterSample = null;
             _bar.IsHitTestVisible = false;
+            ClearHint();
             if (!_busy) State(Of("正在收尾…", "Finishing…"));
             return;
         }
@@ -248,6 +252,7 @@ internal sealed class ScrollWindow : Window
     {
         if (_isClosed || _sampling.IsCancellationRequested) return;
         _isFinishing = keep;
+        ClearHint();
         _afterSample = null;
         if (!keep) _sampling.Cancel();
     }
@@ -273,7 +278,6 @@ internal sealed class ScrollWindow : Window
                 shown = true;
                 _pause.IsEnabled = _add.IsEnabled = _select.IsEnabled = _undo.IsEnabled = _align.IsEnabled = _finish.IsEnabled = false;
                 var label = Of("中止合成，保留长图", "Stop assembly and keep the capture");
-                HintTip.Set(_cancel, label);
                 AutomationProperties.SetName(_cancel, label);
             }
             var value = Volatile.Read(ref progress);
@@ -312,7 +316,6 @@ internal sealed class ScrollWindow : Window
             _isPaused = true;
             _isFinishing = false;
             var discard = Of("取消", "Discard");
-            HintTip.Set(_cancel, discard);
             AutomationProperties.SetName(_cancel, discard);
             State(message, brief);
         }
@@ -331,7 +334,7 @@ internal sealed class ScrollWindow : Window
 
     private void ShowGuide(bool expanded)
     {
-        var text = expanded || _review is not null ? _instruction : _shortGuide;
+        var text = _hoverHint ?? (expanded || _review is not null ? _instruction : _shortGuide);
         if (_guide.Text != text) _guide.Text = text;
     }
 
@@ -344,7 +347,6 @@ internal sealed class ScrollWindow : Window
         if (_instruction != text)
         {
             _instruction = text;
-            HintTip.Set(_guide, text);
             AutomationProperties.SetName(_guide, text);
         }
         ShowGuide(_dock.Expanded);
@@ -374,7 +376,7 @@ internal sealed class ScrollWindow : Window
             _undo.IsEnabled = idle && _join.CanUndo;
             _align.IsEnabled = idle && (_pending is not null || _join.CanUndo);
         }
-        if (idle) HintTip.Set(_align, _pending is not null ? Of("手动对齐本帧", "Align this frame") :
+        if (idle) AutomationProperties.SetName(_align, _pending is not null ? Of("手动对齐本帧", "Align this frame") :
             Of("查看并调整上一道接缝", "Review the last seam"));
         _finish.IsEnabled = _review is null && _adjustment is null && !_applying;
     }
@@ -408,6 +410,7 @@ internal sealed class ScrollWindow : Window
         }, SkipReview);
         _panel.Children.Add(_review);
         var large = ScrollDock.Choose(_work, _selection, _density, false, review: true);
+        if (_placed) large = large.Beside(_dock, _work, _selection, _density);
         LayoutDock(large);
         _trajectory.To(large.Width, large.Height, large.Position, 203);
         State(_correcting ? Of("微调上一处拼接 · 两侧绿线应对齐", "Last seam · Check the mint markers") :
@@ -504,7 +507,7 @@ internal sealed class ScrollWindow : Window
                     continue;
                 }
                 var now = Environment.TickCount64;
-                if (_review is not null || _adjustment is null && (_trajectory.Moving || !_step && (_isPaused || now < due)))
+                if (_review is not null || _dragging || now < _settleUntil || _adjustment is null && (_trajectory.Moving || !_step && (_isPaused || now < due)))
                 {
                     await Task.Delay(_isPaused ? 70 : (int)Math.Clamp(due - now, 12, 100), token);
                     continue;
@@ -530,9 +533,11 @@ internal sealed class ScrollWindow : Window
                     }
                     using var timeout = finishing ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
                     timeout?.CancelAfter(800);
+                    var placement = _placementRevision;
                     var received = forced.HasValue ? _pending : await ReadAsync(timeout?.Token ?? token);
                     if (forced.HasValue) { _pending = null; _obstruction = _pendingObstruction; }
                     using var next = received;
+                    if (forced is null && placement != _placementRevision) { _step |= single; continue; }
                     if (!revise && (next is null || _isPaused && !single && forced is null)) continue;
                     token.ThrowIfCancellationRequested();
                     var show = _showPreview && !finishing;
@@ -568,9 +573,10 @@ internal sealed class ScrollWindow : Window
                             _misses = 0;
                             if (!_isPaused) Tracking();
                             break;
-                        case JoinState.MovePanel when forced is null && _atBottom != (_obstruction.Center.Y < next!.Height * .5f):
+                        case JoinState.MovePanel when forced is null && (_placed || _atBottom != (_obstruction.Center.Y < next!.Height * .5f)):
                             // An unfiltered compositor needs the panel on the trailing edge.
                             // Move it once, then resample against the same clean reference.
+                            _placed = false;
                             _atBottom = _obstruction.Center.Y < next!.Height * .5f;
                             _dock = ScrollDock.Choose(_work, _selection, _density, _dock.Expanded, forced: true, atBottom: _atBottom);
                             _trajectory.To(_dock.Width, _dock.Height, _dock.Position, 195);

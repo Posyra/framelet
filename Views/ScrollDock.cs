@@ -8,6 +8,37 @@ internal readonly record struct ScrollDock(PixelPoint Position, double Width, do
     public const int BarHeight = 56;
     public bool Stacked => !Expanded && Width < 376 && Height <= 100;
 
+    public ScrollDock At(PixelPoint requested, PixelRect work, PixelRect? region, double scale)
+    {
+        var w = (int)Math.Ceiling(Width * scale);
+        var h = (int)Math.Ceiling(Height * scale);
+        var gap = (int)Math.Ceiling(12 * scale);
+        int Inset(int value, int start, int end)
+        {
+            if (end - start < gap * 2) return start + Math.Max(0, (end - start) / 2);
+            if (value <= start + gap) return start + gap;
+            if (value >= end - gap) return end - gap;
+            return value;
+        }
+        var x = Inset(requested.X, work.X, work.Right - w);
+        var y = Inset(requested.Y, work.Y, work.Bottom - h);
+        return this with
+        {
+            Position = new(x, y),
+            Overlaps = region is { } target && new PixelRect(x - 4, y - 4, w + 8, h + 8).Intersects(target)
+        };
+    }
+
+    // A user-placed dock expands inward from its closest screen corner.
+    public ScrollDock Beside(ScrollDock anchor, PixelRect work, PixelRect? region, double scale)
+    {
+        var x = anchor.Position.X;
+        var y = anchor.Position.Y;
+        if (x + anchor.Width * scale / 2 >= work.Center.X) x += (int)Math.Round((anchor.Width - Width) * scale);
+        if (y + anchor.Height * scale / 2 >= work.Center.Y) y += (int)Math.Round((anchor.Height - Height) * scale);
+        return At(new(x, y), work, region, scale);
+    }
+
     public static ScrollDock Choose(PixelRect work, PixelRect? region, double scale, bool expanded, bool forced = false, bool review = false, bool atBottom = false)
     {
         var width = Math.Min(work.Width / scale - 8, review ? 472 : expanded ? 248 : 398);

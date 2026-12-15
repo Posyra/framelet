@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -35,6 +36,12 @@ internal static class ScrollChecks
             "the preview fits beside a middle viewport on a negative-origin 150% display");
         check(!compact.Expanded && compact.Overlaps && compact.Height == 56 && compact.Width < 420,
             "a full-display selection uses the compact toolbar and flags it for exclusion");
+        var moved = compact.At(new(780, 2000), work, work, 1.5);
+        var open = ScrollDock.Choose(work, work, 1.5, true, forced: true).Beside(moved, work, work, 1.5);
+        check(moved.Position.X + 597 == work.Right - 18 && moved.Position.Y + 84 == work.Bottom - 18 &&
+            open.Position.X + 372 == work.Right - 18 && open.Position.Y + 372 == work.Bottom - 18 &&
+            compact.Beside(open, work, work, 1.5) == moved,
+            "a dragged toolbar stays on the same monitor and opens inward from its nearest corner at 150%");
         var narrow = ScrollDock.Choose(new(0, 0, 640, 960), new(0, 0, 640, 960), 2, true);
         check(narrow.Stacked && narrow.Width == 312 && narrow.Height == 94, "a narrow 2x display reserves two rows for the preview and actions");
         await SteadyPreviewAsync(host, check);
@@ -115,6 +122,36 @@ internal static class ScrollChecks
                 $"the full-screen panel and its labels stay visible across alternating movement and idle frames ({reads} reads, {changes} fades, {instructions} instruction changes)");
             check(disabled == 0 && positions.Count == 1 && buttons.All(button => button.IsEnabled && button.IsEffectivelyVisible),
                 $"no button blinks off or moves after alternating unmatchable frames, idle samples and accepted joins ({disabled} disables, {positions.Count} dock positions)");
+            var originalGuide = guide.Text;
+            var finish = Find<Button>(overlay, "FinishScroll");
+            var finishPoint = finish.TranslatePoint(new Point(finish.Bounds.Width / 2, 12), overlay)!.Value;
+            overlay.MouseMove(finishPoint);
+            await AppearanceChecks.UntilAsync(host, () => guide.Text?.Contains("F1") == true, 2200);
+            check(ToolTip.GetTip(finish) is null && !ToolTip.GetIsOpen(finish) && guide.Text != originalGuide,
+                "a hover hint uses the existing label without opening a separate window over captured pixels");
+            var grip = Find<StackPanel>(overlay, "ScrollGrip");
+            var press = grip.TranslatePoint(new Point(grip.Bounds.Width / 2, 12), overlay)!.Value;
+            overlay.MouseMove(press);
+            var before = overlay.Position;
+            overlay.MouseDown(press, MouseButton.Left);
+            await Task.Delay(220);
+            var frozen = reads;
+            overlay.MouseMove(press + new Point(-80, 60), RawInputModifiers.LeftMouseButton);
+            await Task.Delay(230);
+            check(guide.Text == originalGuide && overlay.Position == new PixelPoint(before.X - 80, before.Y + 60) &&
+                reads == frozen && overlay is { IsVisible: true, Opacity: 1 },
+                "dragging the status grip suspends capture, moves the live dock and restores its ordinary status");
+            overlay.MouseUp(press, MouseButton.Left);
+            await AppearanceChecks.UntilAsync(host, () => reads > frozen, 2000);
+            check(preview.Pages == 5 && changes == 0, "sampling resumes at the new position without a flash or spurious seam");
+            for (var i = 0; i < 2; i++)
+            {
+                overlay.MouseDown(press, MouseButton.Left);
+                overlay.MouseUp(press, MouseButton.Left);
+            }
+            await SettleAsync(host, overlay);
+            await Task.Delay(250);
+            check(overlay.Position == before, "double-clicking the status grip returns the dock to its original automatic position");
         }
         finally
         {
