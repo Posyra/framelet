@@ -203,10 +203,9 @@ internal sealed class FramePanel : Border, IDisposable
         _k.SetTone(_plain, !_style.Enabled ? Tone.Accent : Tone.Soft);
         foreach (var (value, tile) in _presets) tile.BorderBrush = _style.Enabled && value == _style.Backdrop ? _k.Accent : Brushes.Transparent;
         var size = _style.Size(_crop.Width, _crop.Height);
-        var fits = size.Width <= Pixels.MaxEdge && size.Height <= Pixels.MaxEdge && (long)size.Width * size.Height <= Pixels.MaxPixels;
-        _accept.IsEnabled = fits && (!custom || parsed);
-        _size.Text = fits ? $"{size.Width} × {size.Height} px" : Of("请减小选区", "Reduce the selection");
-        _size.Foreground = fits ? _k.Muted : _k.Danger;
+        _accept.IsEnabled = !custom || parsed;
+        _size.Text = $"{size.Width} × {size.Height} px";
+        _size.Foreground = _k.Muted;
         _sample.Show(_style);
     }
 

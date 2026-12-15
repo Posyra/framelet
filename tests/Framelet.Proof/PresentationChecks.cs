@@ -71,8 +71,8 @@ internal static class PresentationChecks
         restored.FrameShadow = 22;
         check(flat && restored.AutoFramePadding && FrameStyle.ForCapture(restored).EffectivePadding(580, 350) > 0,
             "decorative shadow and margin settings obey the same dependency");
-        check(soft.Size(200, Pixels.MaxEdge - 6) == new SKSizeI(206, Pixels.MaxEdge) && soft.Size(6000, 8000) == new SKSizeI(6000, 8000) &&
-            soft.EffectivePadding(5990, 7990) == 5 && soft.EffectivePadding(200, Pixels.MaxEdge) == 0,
-            "images close to the edge and area ceilings sacrifice only spare margin, never source pixels");
+        check(soft.Size(200, Pixels.MaxEdge - 6).Height > Pixels.MaxEdge && soft.Size(6000, 8000).Width > 6000 &&
+            soft.EffectivePadding(5990, 7990) == 112 && soft.EffectivePadding(200, 80000) == FrameStyle.SuggestedPadding(200, 80000),
+            "a long capture keeps the requested margin beyond the former image bounds");
     }
 }

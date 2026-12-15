@@ -41,18 +41,7 @@ internal readonly record struct FrameStyle(bool Enabled, Backdrop Backdrop, int 
     {
         if (!Enabled) return 0;
         var requested = AutoPadding ? SuggestedPadding(width, height) : Math.Clamp(Padding, 0, 240);
-        // Keep every selected pixel even beside the output safety boundary. Only the
-        // outside margin may shrink, never the image or the underlying crop coordinates.
-        var maximum = Math.Min(requested, Math.Max(0, (Pixels.MaxEdge - Math.Max(width, height)) / 2));
-        if ((width + 2L * maximum) * (height + 2L * maximum) <= Pixels.MaxPixels) return maximum;
-        var minimum = 0;
-        while (minimum < maximum)
-        {
-            var test = (minimum + maximum + 1) / 2;
-            if ((width + 2L * test) * (height + 2L * test) <= Pixels.MaxPixels) minimum = test;
-            else maximum = test - 1;
-        }
-        return minimum;
+        return Math.Min(requested, (int.MaxValue - Math.Max(width, height)) / 2);
     }
 
     public void Remember(FrameletSettings settings)
@@ -103,7 +92,7 @@ internal readonly record struct FrameStyle(bool Enabled, Backdrop Backdrop, int 
     public SKBitmap Render(SKBitmap input)
     {
         var size = Size(input.Width, input.Height);
-        var result = Pixels.New(size.Width, size.Height);
+        var result = CaptureSurface.Create(size.Width, size.Height);
         try
         {
             using (var canvas = new SKCanvas(result))
@@ -118,7 +107,10 @@ internal readonly record struct FrameStyle(bool Enabled, Backdrop Backdrop, int 
         catch { result.Dispose(); throw; }
     }
 
-    public void Draw(SKCanvas canvas, SKImage image, int width, int height, bool preview)
+    public void Draw(SKCanvas canvas, SKImage image, int width, int height, bool preview) =>
+        Compose(canvas, width, height, picture => canvas.DrawImage(image, picture, preview ? Pixels.Smooth : Pixels.Sharp));
+
+    public void Compose(SKCanvas canvas, int width, int height, Action<SKRect> draw)
     {
         using var state = new SKAutoCanvasRestore(canvas);
         var size = Size(width, height);
@@ -137,22 +129,50 @@ internal readonly record struct FrameStyle(bool Enabled, Backdrop Backdrop, int 
             if (Shadow > 0 && inset > 0)
             {
                 using var shadeState = new SKAutoCanvasRestore(canvas);
-                using var silhouette = new SKRoundRect(picture, radius);
-                canvas.ClipRoundRect(silhouette, SKClipOperation.Difference, true);
+                var visible = canvas.LocalClipBounds;
+                var reach = radius * 2 + inset * 2 + 8;
+                var bounded = new SKRect(picture.Left, Math.Max(picture.Top, visible.Top - reach),
+                    picture.Right, Math.Min(picture.Bottom, visible.Bottom + reach));
+                canvas.ClipRect(new(picture.Left + radius, picture.Top, picture.Right - radius, picture.Bottom), SKClipOperation.Difference);
+                canvas.ClipRect(new(picture.Left, picture.Top + radius, picture.Right, picture.Bottom - radius), SKClipOperation.Difference);
+                if (radius > 0) Corners(canvas, picture, radius, true);
                 var spread = Math.Min(inset * .245f, Math.Clamp(Math.Min(width, height) * .045f, 1, 44));
                 var strength = Math.Clamp(Shadow, 0, 100) / 100f;
                 // A wide cool penumbra and a closer contact shadow, both fading to zero
                 // inside the margin. The cutout keeps transparent source pixels clear.
-                Shade(canvas, picture, radius, spread, .63f * spread, strength * .68f);
-                Shade(canvas, picture, radius, spread * .38f, .27f * spread, strength * .40f);
+                Shade(canvas, bounded, radius, spread, .63f * spread, strength * .68f);
+                Shade(canvas, bounded, radius, spread * .38f, .27f * spread, strength * .40f);
             }
-            if (radius > 0)
-            {
-                using var corners = new SKRoundRect(picture, radius);
-                canvas.ClipRoundRect(corners, SKClipOperation.Intersect, true);
-            }
+            if (radius > 0) Corners(canvas, picture, radius, false);
         }
-        canvas.DrawImage(image, picture, preview ? Pixels.Smooth : Pixels.Sharp);
+        draw(picture);
+    }
+
+    // Isolate the four short arcs. Very long paths can produce different corner
+    // coverage across GPU backends and even between successive raster bands.
+    private static void Corners(SKCanvas canvas, SKRect picture, float radius, bool shadow)
+    {
+        if (!shadow) canvas.ClipRect(picture);
+        var visible = canvas.LocalClipBounds;
+        Cut(picture.Left, picture.Top, radius, radius);
+        Cut(picture.Right, picture.Top, -radius, radius);
+        Cut(picture.Left, picture.Bottom, radius, -radius);
+        Cut(picture.Right, picture.Bottom, -radius, -radius);
+        void Cut(float x, float y, float dx, float dy)
+        {
+            if (Math.Max(y, y + dy) < visible.Top || Math.Min(y, y + dy) > visible.Bottom) return;
+            using var corner = new SKPathBuilder();
+            if (shadow) corner.AddCircle(x + dx, y + dy, radius);
+            else
+            {
+                corner.MoveTo(x, y);
+                corner.LineTo(x + dx, y);
+                corner.ConicTo(x, y, x, y + dy, .70710678f);
+                corner.Close();
+            }
+            using var path = corner.Detach();
+            canvas.ClipPath(path, SKClipOperation.Difference, true);
+        }
     }
 
     private static void Shade(SKCanvas canvas, SKRect rect, float radius, float sigma, float offset, float strength)

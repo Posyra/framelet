@@ -77,12 +77,13 @@ internal static class Renderer
         foreach (var mask in scene.Marks)
         {
             if (mask.Tool != Tool.Cover || !mask.Area.Intersect(area).HasArea) continue;
-            using var tile = Pixels.New(area.Width, area.Height);
+            using var tile = CaptureSurface.Create(area.Width, area.Height);
+            using var source = image.Subset(area.Pixels) ?? throw new InvalidDataException("Invalid filter region.");
             using (var target = new SKCanvas(tile))
             {
                 target.Clear(SKColors.Transparent);
+                target.DrawImage(source, 0, 0, Pixels.Sharp);
                 target.Translate(-area.X, -area.Y);
-                target.DrawImage(image, area.Rect, area.Rect, Pixels.Sharp);
                 PaintCovers(target, scene, cover);
             }
             tile.SetImmutable();
@@ -95,23 +96,49 @@ internal static class Renderer
     {
         var area = mark.Area.Intersect(scene.Crop);
         if (!area.HasArea) return;
+        var bounds = canvas.LocalClipBounds;
+        if (bounds.Bottom <= area.Y || bounds.Top >= area.Bottom || bounds.Right <= area.X || bounds.Left >= area.Right) return;
         var size = Math.Clamp(mark.Ink.BlockSize, 3, 96);
-        using var region = FilterSource(image, area, scene, cover);
         using var clipped = new SKAutoCanvasRestore(canvas);
         canvas.ClipRect(area.Rect);
         if (mark.Tool == Tool.Blur)
         {
             using var blur = SKImageFilter.CreateBlur(size * .53f, size * .53f, SKShaderTileMode.Clamp);
             using var paint = new SKPaint { ImageFilter = blur };
-            canvas.DrawImage(region, area.X, area.Y, Pixels.Sharp, paint);
+            // Anchor tiles to the mark. Redraw a halo beyond each boundary so the
+            // blur always samples real neighbors, including across export bands.
+            var band = Math.Max(256, CaptureSurface.BandHeight(area.Width));
+            var halo = 2 * size + 8;
+            var start = area.Y + Math.Max(0, ((int)bounds.Top - area.Y) / band) * band;
+            for (var y = start; y < Math.Min(area.Bottom, bounds.Bottom);)
+            {
+                var count = Math.Min(band, area.Bottom - y);
+                var tile = new Box(area.X, y - halo, area.Width, count + halo * 2).Intersect(area);
+                using var region = FilterSource(image, tile, scene, cover);
+                using var layer = new SKAutoCanvasRestore(canvas);
+                canvas.ClipRect(SKRect.Create(area.X, y, area.Width, count));
+                canvas.DrawImage(region, tile.X, tile.Y, Pixels.Sharp, paint);
+                y += count;
+            }
             return;
         }
         var width = Math.Max(1, area.Width / size);
-        var height = Math.Max(1, area.Height / size);
-        using var small = Pixels.New(width, height);
-        using (var c = new SKCanvas(small)) c.DrawImage(region, SKRect.Create(width, height), Pixels.Smooth);
-        small.SetImmutable();
-        canvas.DrawBitmap(small, area.Rect, Pixels.Sharp);
+        // Use whole source-pixel cells. Nearest-neighbor scaling a fractional
+        // grid can choose a different row when Skia rebases a later band.
+        var rows = Math.Max(size, CaptureSurface.BandHeight(area.Width) / size * size);
+        var first = area.Y + Math.Max(0, ((int)bounds.Top - area.Y) / rows) * rows;
+        for (var y = first; y < Math.Min(area.Bottom, bounds.Bottom);)
+        {
+            var count = Math.Min(area.Bottom - y, rows);
+            if (count > size) count -= count % size;
+            var tile = new Box(area.X, y, area.Width, count);
+            using var region = FilterSource(image, tile, scene, cover);
+            using var small = Pixels.New(width, Math.Max(1, count / size));
+            using (var c = new SKCanvas(small)) c.DrawImage(region, SKRect.Create(small.Width, small.Height), Pixels.Smooth);
+            small.SetImmutable();
+            canvas.DrawBitmap(small, tile.Rect, Pixels.Sharp);
+            y += count;
+        }
     }
 
     private static void Draw(SKCanvas canvas, Mark mark)

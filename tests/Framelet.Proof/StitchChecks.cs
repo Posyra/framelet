@@ -11,6 +11,7 @@ internal static class StitchChecks
         ScrollLayoutChecks.Run(check);
         ContinuousCapture(check);
         LongPageChecks.Storage(check);
+        PageRenderChecks.Run(check);
         using var join = new ScrollJoiner(PixelChecks.Pattern(310, 250));
         using var duplicate = PixelChecks.Pattern(310, 250);
         check(join.Append(duplicate) == JoinState.Unchanged && join.Height == 250, "scrolling ignores repeated frames");
