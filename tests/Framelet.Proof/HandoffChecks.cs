@@ -1,4 +1,6 @@
 using System.Reflection;
+using CommunityToolkit.Mvvm.Messaging;
+using Everywhere.Messages;
 using Everywhere.AI;
 using Everywhere.Chat;
 using Everywhere.Configuration;
@@ -98,6 +100,15 @@ internal static class HandoffChecks
         var service = DispatchProxy.Create<IChatService, LocalAdmission>();
         var recorder = (LocalAdmission)service;
         var ask = new AskEverywhere(host.Services.GetRequiredService<IBlobStorage>(), contexts, service, hostSettings, settings);
+        var listener = new object();
+        var reveals = new List<(Guid, string)>();
+        var uncloaked = 0;
+        WeakReferenceMessenger.Default.Register<object, CloakChatWindowMessage>(listener, (_, message) => { if (!message.IsCloaked) uncloaked++; });
+        WeakReferenceMessenger.Default.Register<object, Tuple<Guid, string, Action>, string>(listener, ChatletBridge.Present, (_, message) =>
+        {
+            reveals.Add((message.Item1, message.Item2));
+            message.Item3();
+        });
         var existing = contexts.CreateChat(true);
         existing.Input.Draft.Text = "keep this original draft";
         settings.CustomQuestion = "{language} | {width} × {height}";
@@ -111,6 +122,9 @@ internal static class HandoffChecks
         }
         catch (UserNotice) { check(existing.Input.Draft.Text == "keep this original draft", "existing text is protected from draft replacement"); }
         await ask.HandOffAsync(clip, new("Explain the route", ChatTarget.Temporary, true, null), default);
+        check(reveals.SequenceEqual([(contexts.Current.Data.Metadata.Id, "framelet.draft")]) && uncloaked == 0,
+            "the accepted draft requests just its own bubble, with no full window reveal or duplicated handoff");
+        settings.Presentation = ChatPresentation.Bubble;
         var draft = contexts.Current.Input.Draft;
         var attachment = draft.AttachmentsSource.Items.OfType<FileAttachment>().Single();
         var actual = await File.ReadAllBytesAsync(attachment.FilePath);
@@ -131,6 +145,12 @@ internal static class HandoffChecks
             check(recorder.Calls == 1 && recorder.Prompt == "Read only this selection" && recorder.Png?.SequenceEqual(clip.Png!) == true &&
                 draft.Text == "Explain the route" && draft.AttachmentsSource.Count == 1 && ReferenceEquals(recorder.Assistant, fake),
                 "direct handoff submits one standalone message to the selected assistant and leaves other draft contents untouched");
+            check(reveals.Count == 2 && reveals.Last() == (contexts.Current.Data.Metadata.Id, "framelet.ask.bubble") && uncloaked == 0,
+                "the explicit image question requests a bubble only after host admission");
+            WeakReferenceMessenger.Default.UnregisterAll(listener, ChatletBridge.Present);
+            ChatletBridge.Reveal(contexts.Current.Data.Metadata.Id, false, ChatPresentation.Capsule);
+            check(uncloaked == 1, "an absent Chatlet falls back to one host reveal");
+            WeakReferenceMessenger.Default.UnregisterAll(listener);
             var approved = ask.Vision;
             fake.Configuration.ModelId = "different-fixture";
             try { await ask.HandOffAsync(clip, new("model changed", ChatTarget.Current, false, fake.Id, approved), default); check(false, "changed model"); }

@@ -81,6 +81,14 @@ public enum PinDoubleClick
     [DynamicLocaleKey(LocaleKey.Framelet_PinDoubleClick_Hide)] Hide,
 }
 
+public enum ChatPresentation
+{
+    [DynamicLocaleKey(LocaleKey.Framelet_Presentation_Rules)] Rules,
+    [DynamicLocaleKey(LocaleKey.Framelet_Presentation_Bubble)] Bubble,
+    [DynamicLocaleKey(LocaleKey.Framelet_Presentation_Capsule)] Capsule,
+    [DynamicLocaleKey(LocaleKey.Framelet_Presentation_Full)] Full,
+}
+
 public enum ChatTarget
 {
     [DynamicLocaleKey(LocaleKey.Framelet_ChatTarget_Temporary)] Temporary,
@@ -485,6 +493,18 @@ public sealed partial class FrameletSettings : ObservableObject
     [SettingsItem(Group = LocaleKey.Framelet_Group_Clipboard)]
     public bool IsCompactClipboard { get; set => SetProperty(ref field, value); } = false;
 
+    [DynamicLocaleKey(LocaleKey.Framelet_Presentation, LocaleKey.Framelet_Presentation_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
+    public ChatPresentation Presentation { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : ChatPresentation.Rules); }
+
+    [DynamicLocaleKey(LocaleKey.Framelet_AllowChatletActions, LocaleKey.Framelet_AllowChatletActions_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
+    public bool AllowChatletActions { get; set => SetProperty(ref field, value); } = true;
+
+    [DynamicLocaleKey(LocaleKey.Framelet_ShouldHideChatlet)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
+    public bool ShouldHideChatlet { get; set => SetProperty(ref field, value); } = true;
+
     [DynamicLocaleKey(LocaleKey.Framelet_Chat, LocaleKey.Framelet_Chat_Help)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
     public ChatTarget Chat { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : ChatTarget.Temporary); } = ChatTarget.Temporary;
@@ -563,6 +583,7 @@ public sealed partial class FrameletSettings : ObservableObject
 [JsonSerializable(typeof(ToolbarDock))]
 [JsonSerializable(typeof(PinDoubleClick))]
 [JsonSerializable(typeof(ChatTarget))]
+[JsonSerializable(typeof(ChatPresentation))]
 [JsonSerializable(typeof(Recipe))]
 [JsonSerializable(typeof(SaveFormat))]
 [JsonSerializable(typeof(CopyColor))]

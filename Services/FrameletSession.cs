@@ -6,6 +6,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using CommunityToolkit.Mvvm.Messaging;
 using Everywhere.Chat;
 using Everywhere.Configuration;
 using Everywhere.Interop;
@@ -106,6 +107,8 @@ internal sealed partial class FrameletSession : IAsyncDisposable
 
     public void Start()
     {
+        WeakReferenceMessenger.Default.Register<FrameletSession, Tuple<string, Action>, string>(this, ChatletBridge.Actions,
+            static (session, request) => session.FromChatlet(request.Item1, request.Item2));
         Settings.PropertyChanged += OptionsChanged;
         Keys.Changed += Notify;
         Board.Requested += PinRequested;
@@ -400,6 +403,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     {
         if (_isStopping) return;
         _isStopping = true;
+        WeakReferenceMessenger.Default.UnregisterAll(this);
         _lifetime.Cancel();
         Settings.PropertyChanged -= OptionsChanged;
         _expire.Stop();

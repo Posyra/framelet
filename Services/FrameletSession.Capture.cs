@@ -96,12 +96,14 @@ internal sealed partial class FrameletSession
             main = active;
             main.Hide();
         }
+        var bubble = Settings.ShouldHideChatlet ? ChatletBridge.HideBubble() : null;
         return new Restore(() =>
         {
             if (main is { IsVisible: false, PlatformImpl: not null }) main.Show();
             if (chat is not null && !_windows.GetEffectiveVisible(chat)) _windows.SetCloaked(chat, false);
             foreach (var pin in hidden)
                 if (!pin.IsClosed && !pin.IsVisible) pin.Show();
+            bubble?.Dispose();
         });
     }
 

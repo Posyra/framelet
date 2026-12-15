@@ -118,6 +118,15 @@
   <data name="Framelet_ShouldPaste_Help" xml:space="preserve"><value>Falls back to copying if focus changed, automation is unavailable, or the desktop blocks paste.</value></data>
   <data name="Framelet_IsCompactClipboard" xml:space="preserve"><value>Compact clipboard rows</value></data>
   <data name="Framelet_Group_Ask" xml:space="preserve"><value>Ask Everywhere</value></data>
+  <data name="Framelet_Presentation" xml:space="preserve"><value>Show questions and drafts in</value></data>
+  <data name="Framelet_Presentation_Help" xml:space="preserve"><value>Use Chatlet’s separate rules for questions and drafts. Without Chatlet, open full chat.</value></data>
+  <data name="Framelet_Presentation_Rules" xml:space="preserve"><value>Chatlet scene rules</value></data>
+  <data name="Framelet_Presentation_Bubble" xml:space="preserve"><value>Bubble</value></data>
+  <data name="Framelet_Presentation_Capsule" xml:space="preserve"><value>Capsule</value></data>
+  <data name="Framelet_Presentation_Full" xml:space="preserve"><value>Full chat</value></data>
+  <data name="Framelet_AllowChatletActions" xml:space="preserve"><value>Show Framelet actions in Chatlet</value></data>
+  <data name="Framelet_AllowChatletActions_Help" xml:space="preserve"><value>Start a screenshot question, annotate, scroll capture or edit the clipboard from the bubble. Sending still requires your action.</value></data>
+  <data name="Framelet_ShouldHideChatlet" xml:space="preserve"><value>Temporarily hide Chatlet during capture</value></data>
   <data name="Framelet_Chat" xml:space="preserve"><value>Send to</value></data>
   <data name="Framelet_Chat_Help" xml:space="preserve"><value>Existing drafts stay intact. A temporary chat can still send the image to your configured provider.</value></data>
   <data name="Framelet_DefaultRecipe" xml:space="preserve"><value>Initial action</value></data>

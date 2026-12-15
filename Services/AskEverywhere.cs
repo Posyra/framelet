@@ -1,11 +1,9 @@
-using CommunityToolkit.Mvvm.Messaging;
 using DynamicData;
 using Everywhere.AI;
 using Everywhere.Chat;
 using Everywhere.Configuration;
 using Everywhere.I18N;
 using Everywhere.Harness;
-using Everywhere.Messages;
 using Everywhere.Storage;
 using Posyra.Framelet.Core;
 using static Posyra.Framelet.Core.Tr;
@@ -157,7 +155,8 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
             var attachments = new ChatAttachment[] { attachment };
             await BeginVisionAsync(destination, new UserChatMessage(text, attachments), prepared!, vision!, token);
         }
-        if (ReferenceEquals(chats.Current, destination)) WeakReferenceMessenger.Default.Send(new CloakChatWindowMessage(false));
+        if (ReferenceEquals(chats.Current, destination))
+            ChatletBridge.Reveal(destination.Data.Metadata.Id, question.IsDraft, settings.Presentation);
     }
 
     private async Task BeginVisionAsync(ChatContext destination, UserChatMessage message, ChatImage image,
