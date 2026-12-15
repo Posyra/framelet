@@ -177,9 +177,10 @@ internal sealed partial class EditorWindow
         _inkOptions.Children[3].IsVisible = tool != Tool.Cover;
         _k.Motion.Present(_top, idle, y: -5);
         _k.Motion.Present(_hints, idle && !crop.HasArea && _settings.HasHints, y: 5);
-        _smaller.IsEnabled = !_canvas.IsFrozen || _canvas.DisplayZoom > 1.001f;
+        _smaller.IsEnabled = _canvas.CanZoomOut;
         _k.SetTone(_guide, _canvas.HasGrid ? Tone.Accent : Tone.Plain);
-        _zoom.Text = $"{Math.Round(_canvas.DisplayZoom * 100)}%";
+        var percent = _canvas.DisplayZoom * 100;
+        _zoom.Text = percent switch { < .1f => "<0.1%", < 1 => $"{percent:0.0}%", _ => $"{Math.Round(percent)}%" };
         if (!crop.HasArea) _manualBar = null;
         _undo.IsEnabled = _canvas.Document.CanUndo;
         _redo.IsEnabled = _canvas.Document.CanRedo;

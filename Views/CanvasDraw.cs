@@ -10,7 +10,7 @@ namespace Posyra.Framelet.Views;
 
 /// <summary>One immutable frame for Avalonia's compositor. Its SKImage holds the source pixels across window closure.</summary>
 internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scene scene, int selected, Box hint,
-    SKPoint hover, SKColor? sample, bool hasCrosshair, int dim, CopyColor format, bool isFrozen, PaletteChoice palette,
+    SKPoint hover, SKColor? sample, bool hasCrosshair, int dim, CopyColor format, bool isFrozen, bool editingCrop, PaletteChoice palette,
     int magnification, float guidesOpacity, float shade, float cornerRadius) : ICustomDrawOperation
 {
     public Rect Bounds { get; } = bounds;
@@ -41,23 +41,31 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scen
         var ry = cornerRadius * view.ScaleY;
         using (var pixels = new SKAutoCanvasRestore(canvas))
         {
+            if (!editingCrop && rounded)
+            {
+                using var corners = new SKRoundRect(rect, rx, ry);
+                canvas.ClipRoundRect(corners, SKClipOperation.Intersect, true);
+            }
             canvas.Translate(view.X, view.Y);
             canvas.Scale(view.Scale, view.ScaleY);
             canvas.DrawImage(image, 0, 0, view.Scale >= 2 ? Pixels.Sharp : Pixels.Smooth);
             Renderer.Paint(canvas, image, scene);
         }
         using var p = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill };
-        if (scene.Crop.HasArea || isFrozen)
+        if (editingCrop && (scene.Crop.HasArea || isFrozen))
         {
             using var outside = new SKAutoCanvasRestore(canvas);
-            if (rounded)
-            {
-                using var outline = new SKRoundRect(rect, rx, ry);
-                canvas.ClipRoundRect(outline, SKClipOperation.Difference, true);
-            }
-            else if (crop.HasArea) canvas.ClipRect(rect, SKClipOperation.Difference);
+            // Keep the mask finite in view coordinates. An inverse rounded clip on
+            // a scaled GPU surface can leak far beyond the page at small zooms.
+            var page = view.ToView(new Box(0, 0, image.Width, image.Height));
+            canvas.ClipRect(page);
+            using var mask = new SKPathBuilder { FillType = SKPathFillType.EvenOdd };
+            mask.AddRect(page);
+            if (rounded) mask.AddRoundRect(rect, rx, ry);
+            else if (crop.HasArea) mask.AddRect(rect);
             p.Color = new SKColor(11, 24, 43, (byte)((crop.HasArea ? dim : Math.Min(29, dim)) * shade * 255 / 100));
-            canvas.DrawRect(SKRect.Create(Width, Height), p);
+            using var shape = mask.Detach();
+            canvas.DrawPath(shape, p);
         }
         var location = view.ToView(hover);
         if (hasCrosshair)
@@ -97,6 +105,9 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, Viewport view, Scen
                     canvas.DrawLine(rect.Left, gy, rect.Right, gy, p);
                 }
             }
+        }
+        if (editingCrop && crop.HasArea)
+        {
             p.Style = SKPaintStyle.Stroke;
             p.Color = SKColors.Black.WithAlpha(111);
             p.StrokeWidth = 3;

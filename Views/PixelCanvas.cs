@@ -17,6 +17,7 @@ internal sealed class PixelCanvas : Control, IDisposable
     public Scene Scene => _preview ?? Document.Current;
     public Viewport View => _viewport ?? Fit();
     public float DisplayZoom => IsFrozen ? View.Scale / Fit().Scale : View.Scale;
+    public bool CanZoomOut => View.Scale > MinimumScale(Fit().Scale) * 1.001f;
     public bool IsDragging => _drag != Gesture.None;
     public bool IsPanning { get; set; }
     public bool HasGrid { get; private set; }
@@ -239,13 +240,23 @@ internal sealed class PixelCanvas : Control, IDisposable
 
     public void ResetZoom() => Glide(null);
 
+    private float MinimumScale(float fit) => IsFrozen ? fit : Math.Min(fit, 1) * .6f;
+
     public void Zoom(double factor, Point? pivot = null)
     {
         if (IsDragging) return;
         var at = pivot ?? new Point(Bounds.Width / 2, Bounds.Height / 2);
-        var fit = Fit().Scale;
-        var scale = (float)Math.Clamp((_zoomTarget ?? View).Scale * factor, IsFrozen ? fit : Math.Min(fit, 1) * .6f, Math.Max(18, fit * 2));
-        Glide(IsFrozen && scale <= fit ? null : KeepVisible(View.ZoomAt((float)at.X, (float)at.Y, scale)));
+        var fit = Fit();
+        var scale = (float)Math.Clamp((_zoomTarget ?? View).Scale * factor, MinimumScale(fit.Scale), Math.Max(18, fit.Scale * 2));
+        if (scale <= fit.Scale)
+        {
+            // A page that fits has no hidden edge to pan toward. Center it in the
+            // actual editing area even when the wheel pivot was on the toolbar.
+            var center = fit.ToView(Document.Image.Center);
+            Glide(scale == fit.Scale ? null : fit.ZoomAt(center.X, center.Y, scale));
+            return;
+        }
+        Glide(KeepVisible(View.ZoomAt((float)at.X, (float)at.Y, scale)));
     }
 
     private void StopZoom()
@@ -306,9 +317,10 @@ internal sealed class PixelCanvas : Control, IDisposable
         var hasLens = _hasHover && !IsBlocked && _settings.HasLens && (Tool == Tool.Picker ||
             _drag == Gesture.Select || _drag == Gesture.Adjust && _grip != Grip.Move || !Scene.Crop.HasArea);
         var hint = Scene.Crop.HasArea || _drag != Gesture.None || !_hasHover || WindowHint is not { } area || !area.Contains(_hover) ? default : area;
+        var editingCrop = IsFrozen || Scene.Crop != Document.Image || _drag is Gesture.Select or Gesture.Adjust;
         context.Custom(new CanvasDraw(new Rect(Bounds.Size), Snapshot(), View, Scene, Selected, hint, _hover,
             hasLens ? ColorAt(_hover) : null, _settings.HasCrosshair && _hasHover && (!Scene.Crop.HasArea || _drag == Gesture.Select),
-            _settings.DimPercent, _settings.ColorFormat, IsFrozen, _settings.Palette, _settings.LensZoom,
+            _settings.DimPercent, _settings.ColorFormat, IsFrozen, editingCrop, _settings.Palette, _settings.LensZoom,
             !IsBlocked && (Tool == Tool.Select || _drag is Gesture.Select or Gesture.Adjust) ? _guides : 0, _shade,
             Style.EffectiveRadius(Scene.Crop.Width, Scene.Crop.Height)));
     }

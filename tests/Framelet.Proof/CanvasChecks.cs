@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Media.Imaging;
 using Everywhere.Modding.Testing;
 using Posyra.Framelet.Core;
 using Posyra.Framelet.Services;
@@ -123,6 +124,57 @@ internal static class CanvasChecks
             await Task.Delay(179);
             check(!content.IsZooming && content.View == held, "a gesture locks the painted transform and cancels the pending zoom");
             window.MouseUp(new(480, 300), MouseButton.Middle);
+        }
+        finally { window.Close(); }
+        await CheckOverviewAsync(host, output, check);
+    }
+
+    private static async Task CheckOverviewAsync(IModTestContext host, string output, Action<bool, string> check)
+    {
+        var source = Pixels.New(3840, 12374);
+        var paper = new SKColor(220, 251, 244);
+        source.Erase(paper);
+        var settings = new FrameletSettings { HasRoundedCorners = true, CaptureRadius = 34, Motion = MotionChoice.Off };
+        using var canvas = new PixelCanvas(source, settings, false) { Style = FrameStyle.ForCapture(settings) };
+        var window = new Window { Width = 1080, Height = 720, Content = canvas, WindowDecorations = WindowDecorations.None };
+        window.Show();
+        try
+        {
+            await PickerChecks.SettleAsync(host, window);
+            canvas.Zoom(4, new Point(291, 123));
+            canvas.Zoom(.04 / canvas.View.Scale, new Point(712, 301));
+            var page = canvas.View.ToView(canvas.Document.Image);
+            check(Math.Abs(canvas.View.Scale - .04) < .00001 && page.Top >= 70 && page.Bottom <= 620 &&
+                Math.Abs(page.MidX - 540) < .5, "4% zoom recenters the entire 3840 × 12374 page between the toolbars");
+            using var first = Raster();
+            Renders.Save(canvas, output, "long-overview", 2);
+            check(HasClearDesk(first, page) && first.GetPixel((int)page.MidX * 2, (int)page.MidY * 2) == paper,
+                "2x full-page view has no dimmed surround, selection border, handles or size badge");
+            canvas.Zoom(.8); canvas.Zoom(1.25);
+            using var second = Raster();
+            check(first.GetPixelSpan().SequenceEqual(second.GetPixelSpan()), "repeated zoom at the same scale produces a pixel-identical desk");
+            canvas.Select(new Box(800, 2100, 2200, 6400));
+            using var cropped = Raster();
+            check(cropped.GetPixel(80, 80).Alpha == 0 && cropped.GetPixel((int)page.MidX * 2, (int)page.MidY * 2) == paper &&
+                cropped.GetPixel((int)page.MidX * 2, (int)(page.Top + 20) * 2) != paper,
+                "the dim mask of an explicit crop stays on the image, with an unobscured interior");
+
+            SKBitmap Raster()
+            {
+                using var target = new RenderTargetBitmap(PixelSize.FromSize(canvas.Bounds.Size, 2), new(192, 192));
+                target.Render(canvas);
+                return Pixels.FromAvalonia(target);
+            }
+
+            static bool HasClearDesk(SKBitmap raster, SKRect page)
+            {
+                var bytes = raster.GetPixelSpan();
+                for (var y = 0; y < raster.Height; y++)
+                    for (var x = 0; x < raster.Width; x++)
+                        if ((x < page.Left * 2 - 1 || x > page.Right * 2 + 1 || y < page.Top * 2 - 1 || y > page.Bottom * 2 + 1) &&
+                            bytes[y * raster.RowBytes + x * 4 + 3] != 0) return false;
+                return true;
+            }
         }
         finally { window.Close(); }
     }
