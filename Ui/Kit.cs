@@ -52,16 +52,9 @@ internal sealed partial class Kit(bool isDark, PaletteChoice palette, MotionChoi
 
     public Border Card(Control content, double radius = 14, double padding = 14, IBrush? background = null, bool shadow = false)
     {
-        // Isolate the shadow. Some Skia backends apply the framebuffer scaling twice to
-        // descendants of a shadowed Border when rendering offscreen at non-unit DPI.
         if (shadow)
         {
-            var backdrop = new Border
-            {
-                Margin = new Thickness(-padding - 1), IsHitTestVisible = false, CornerRadius = new CornerRadius(radius),
-                Background = background ?? Paper, BorderBrush = Line, BorderThickness = new Thickness(1),
-                BoxShadow = BoxShadows.Parse("0 12 36 -4 #38273555, 0 2 7 0 #20273555")
-            };
+            var backdrop = new SurfaceShadow(radius) { Margin = new Thickness(-padding - 1), IsHitTestVisible = false };
             content = new Panel { Children = { backdrop, content } };
         }
         return new Border

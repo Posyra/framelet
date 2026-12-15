@@ -193,8 +193,11 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         var matte = new Border { CornerRadius = new CornerRadius(11), ClipToBounds = true, Child = image, Background = k.Ground };
         var photo = k.Surface(matte, inspect, ShowDetail).Named("PreviewButton");
         photo.CornerRadius = new CornerRadius(11);
-        var framed = new Border { Child = photo, CornerRadius = new CornerRadius(11), Background = k.Paper,
-            BoxShadow = BoxShadows.Parse("0 7 20 -3 #30253655, 0 1 4 0 #19253655") }.Center();
+        var framed = new Border
+        {
+            Child = new Panel { Children = { new SurfaceShadow(11, .68) { IsHitTestVisible = false }, photo } },
+            CornerRadius = new CornerRadius(11), Background = k.Paper
+        }.Center();
         var area = new Panel { ClipToBounds = false, Children = { framed } };
         area.SizeChanged += (_, e) =>
         {

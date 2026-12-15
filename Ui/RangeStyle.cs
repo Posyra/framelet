@@ -23,7 +23,8 @@ internal sealed partial class Kit
                 Template = new FuncControlTemplate<Thumb>((_, _) => new Border
                 {
                     CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(2.5),
-                    BorderBrush = Solid, Background = Paper, BoxShadow = BoxShadows.Parse("0 2 4 0 #30243950")
+                    BorderBrush = Solid, Background = Paper,
+                    Child = new SurfaceShadow(8, .25) { Margin = new Thickness(-2.5), IsHitTestVisible = false }
                 })
             };
             var line = new Border

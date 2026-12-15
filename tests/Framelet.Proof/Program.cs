@@ -59,6 +59,7 @@ try
         if (args.Contains("--page")) { PageRenderChecks.Run(Check); return; }
         if (args.Contains("--long")) { LongPageChecks.Storage(Check); return; }
         if (args.Contains("--layout")) { ScrollLayoutChecks.Run(Check); return; }
+        if (args.Contains("--overview")) { await OverviewChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--canvas")) { await CanvasChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--scroll")) { await ScrollChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--pin")) { await PinChecks.RunAsync(host, output, Check); return; }
@@ -83,6 +84,7 @@ try
         await CanvasChecks.RunAsync(host, output, Check);
         await EditorChecks.RunAsync(host, output, Check);
         await LongEditorChecks.RunAsync(host, output, Check);
+        await OverviewChecks.RunAsync(host, output, Check);
         await PinChecks.RunAsync(host, output, Check);
         await ScrollChecks.RunAsync(host, output, Check);
         await HandoffChecks.RunAsync(host, Check);
