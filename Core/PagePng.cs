@@ -9,9 +9,9 @@ namespace Posyra.Framelet.Core;
 /// Non-interlaced 8-bit RGBA. One zlib stream over all bands avoids per-codec
 /// dimension limits and a second contiguous copy of the entire encoded page.
 /// </summary>
-internal static class PagePng
+internal static partial class PagePng
 {
-    public static void Write(Stream output, SKSizeI size, Action<SKCanvas, int, int> paint, CancellationToken token)
+    public static void Write(Stream output, SKSizeI size, Action<SKCanvas, int, int> paint, CancellationToken token, SKBitmap? preview = null)
     {
         token.ThrowIfCancellationRequested();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Width);
@@ -29,6 +29,8 @@ internal static class PagePng
         using var band = CaptureSurface.Create(size.Width, rows);
         using var unpacked = new SKBitmap(size.Width, rows, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         using var target = new SKCanvas(band);
+        using var navigator = preview is null ? null : new SKCanvas(preview);
+        navigator?.Clear(SKColors.Transparent);
         using var packed = band.PeekPixels();
         using var rgba = unpacked.PeekPixels();
         using var blocks = new DataChunks(output);
@@ -41,6 +43,12 @@ internal static class PagePng
                 var count = Math.Min(rows, size.Height - top);
                 target.Clear(SKColors.Transparent);
                 using (var state = new SKAutoCanvasRestore(target)) paint(target, top, count);
+                if (navigator is not null && preview is not null)
+                {
+                    var y = (float)((double)top * preview.Height / size.Height);
+                    var bottom = (float)((double)(top + count) * preview.Height / size.Height);
+                    navigator.DrawBitmap(band, SKRect.Create(size.Width, count), new(0, y, preview.Width, bottom), Pixels.Smooth);
+                }
                 if (!packed.ReadPixels(rgba)) throw new InvalidDataException("Failed to transfer PNG pixels.");
                 var data = unpacked.GetPixelSpan();
                 for (var row = 0; row < count; row++)
@@ -91,11 +99,16 @@ internal static class PagePng
         stream.Write(word);
         stream.Write(type);
         stream.Write(data);
+        BinaryPrimitives.WriteUInt32BigEndian(word, Checksum(type, data));
+        stream.Write(word);
+    }
+
+    private static uint Checksum(ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
+    {
         var crc = uint.MaxValue;
         foreach (var b in type) crc = Table[(byte)(crc ^ b)] ^ (crc >> 8);
         foreach (var b in data) crc = Table[(byte)(crc ^ b)] ^ (crc >> 8);
-        BinaryPrimitives.WriteUInt32BigEndian(word, ~crc);
-        stream.Write(word);
+        return ~crc;
     }
 
     private sealed class DataChunks(Stream target) : Stream

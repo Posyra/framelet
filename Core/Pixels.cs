@@ -127,7 +127,7 @@ internal static class Pixels
 
     public static byte[] Encode(SKBitmap image, OutputFormat format = OutputFormat.Png, int quality = 94)
     {
-        using var background = format == OutputFormat.Jpeg ? New(image.Width, image.Height) : null;
+        using var background = format == OutputFormat.Jpeg ? CaptureSurface.Create(image.Width, image.Height) : null;
         if (background is not null)
         {
             using var canvas = new SKCanvas(background);

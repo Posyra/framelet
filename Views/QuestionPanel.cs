@@ -178,7 +178,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
 
     public static Bitmap ReadPreview(Clip clip)
     {
-        using var stream = new MemoryStream(clip.Png ?? throw new InvalidDataException("Expected a PNG."), false);
+        using var stream = new MemoryStream(clip.PagePreview ?? clip.Png ?? throw new InvalidDataException("Expected a PNG."), false);
         const int limit = 1600;
         if (Math.Max(clip.Width, clip.Height) <= limit) return new Bitmap(stream);
         return clip.Width >= clip.Height ? Bitmap.DecodeToWidth(stream, limit) : Bitmap.DecodeToHeight(stream, limit);

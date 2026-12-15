@@ -20,7 +20,7 @@ internal static class Files
         return Path.Combine(pictures, "Framelet");
     }
 
-    public static string Stem(string pattern, Clip image, DateTimeOffset time)
+    public static string Stem(string pattern, SaveImage image, DateTimeOffset time)
     {
         var name = pattern.Trim().Replace("{date}", time.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
             .Replace("{time}", time.ToString("HHmmss-fff", CultureInfo.InvariantCulture)).Replace("{width}", image.Width.ToString())
@@ -34,23 +34,14 @@ internal static class Files
         return name;
     }
 
-    public static byte[] Encode(Clip clip, SaveFormat format, int quality)
+    public static Task<string> QuickSaveAsync(SaveImage clip, FrameletSettings settings, CancellationToken token)
     {
-        if (clip.Png is not { } png) throw new InvalidDataException("A flattened image is required.");
-        if (format == SaveFormat.Png) return png;
-        using var bitmap = Pixels.Decode(png);
-        return Pixels.Encode(bitmap, format == SaveFormat.Jpeg ? OutputFormat.Jpeg : OutputFormat.Webp, quality);
-    }
-
-    public static Task<string> QuickSaveAsync(Clip clip, FrameletSettings settings, CancellationToken token)
-    {
-        var format = settings.Format;
+        var format = clip.Preferred(settings.Format);
         var quality = settings.Quality;
         var folder = Folder(settings.SaveDirectory);
         var name = Stem(settings.FilePattern, clip, DateTimeOffset.Now);
-        return Task.Run(async () =>
+        return Task.Run(() =>
         {
-            var bytes = Encode(clip, format, quality);
             Directory.CreateDirectory(folder);
             // File.Move(overwrite: false) can race on platforms without an atomic no-replace rename.
             // Claim the actual output with CREATE_NEW / O_EXCL before a single byte is written.
@@ -60,11 +51,11 @@ internal static class Files
                 var basename = n == 0 ? name : $"{name} ({n})";
                 var path = Path.Combine(folder, $"{basename}.{Suffix(format)}");
                 FileStream stream;
-                try { stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous); }
+                try { stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.SequentialScan); }
                 catch (IOException) when (File.Exists(path)) { continue; }
                 try
                 {
-                    await using (stream.ConfigureAwait(false)) await stream.WriteAsync(bytes, token).ConfigureAwait(false);
+                    using (stream) clip.Write(stream, format, quality, token);
                     return path;
                 }
                 catch

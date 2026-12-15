@@ -321,7 +321,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         Open(new(bitmap), ask);
     }
 
-    private async Task SaveAsync(Clip clip, CancellationToken token)
+    private async Task SaveAsync(SaveImage clip, CancellationToken token)
     {
         var path = await Files.QuickSaveAsync(clip, Settings, token);
         token.ThrowIfCancellationRequested();
@@ -329,10 +329,10 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         if (Settings.ShouldRevealSave) _native.OpenFileLocation(path);
     }
 
-    private async Task<bool> SaveAsAsync(Window window, Clip clip, CancellationToken token)
+    private async Task<bool> SaveAsAsync(Window window, SaveImage clip, CancellationToken token)
     {
-        var format = Settings.Format;
-        var options = Enum.GetValues<SaveFormat>().OrderBy(f => f != format).Select(f => new FilePickerFileType(f.ToString().ToUpperInvariant())
+        var format = clip.Preferred(Settings.Format);
+        var options = Enum.GetValues<SaveFormat>().Where(clip.Supports).OrderBy(f => f != format).Select(f => new FilePickerFileType(f.ToString().ToUpperInvariant())
         {
             Patterns = f == SaveFormat.Jpeg ? ["*.jpg", "*.jpeg"] : ["*." + Files.Suffix(f)]
         }).ToArray();
@@ -348,11 +348,15 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             _ => throw new UserNotice(Of("文件扩展名应为 .png、.jpg 或 .webp。", "Use .png, .jpg or .webp as the extension."))
         };
         var quality = Settings.Quality;
-        var bytes = await Task.Run(() => Files.Encode(clip, format, quality), token);
+        // Encode completely before opening a user-selected existing file. A canceled
+        // render or codec failure must never truncate the previous contents.
+        await using Stream staged = clip.Streams ? CaptureSurface.Temporary() : new MemoryStream();
+        await Task.Run(() => clip.Write(staged, format, quality, token), token);
+        staged.Position = 0;
         token.ThrowIfCancellationRequested();
         await using var output = await file.OpenWriteAsync();
         if (output.CanSeek) output.SetLength(0);
-        await output.WriteAsync(bytes);
+        await staged.CopyToAsync(output);
         await output.FlushAsync();
         Tell(Of("截图已保存", "Image saved"));
         return true;

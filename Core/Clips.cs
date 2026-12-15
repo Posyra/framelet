@@ -17,9 +17,10 @@ internal sealed record Clip
     public SKColor Color { get; init; }
     public byte[]? Png { get; init; }
     public byte[]? Thumbnail { get; init; }
+    public byte[]? PagePreview { get; private init; }
     public int Width { get; init; }
     public int Height { get; init; }
-    public long Bytes => (Png?.Length ?? 0L) + (Thumbnail?.Length ?? 0L) + (Text?.Length ?? 0L) * 2;
+    public long Bytes => (Png?.Length ?? 0L) + (Thumbnail?.Length ?? 0L) + (PagePreview?.Length ?? 0L) + (Text?.Length ?? 0L) * 2;
     public string Dimensions => $"{Width} × {Height}";
     public string Preview => Text is { } text ? text[..Math.Min(text.Length, 220)].ReplaceLineEndings(" ").Trim() : Dimensions;
 
@@ -35,6 +36,11 @@ internal sealed record Clip
 
     public static Clip Picture(SKBitmap bitmap, DateTimeOffset? timestamp = null)
     {
+        if (PageRender.NeedsBands(bitmap.Width, bitmap.Height))
+        {
+            using var image = SKImage.FromBitmap(bitmap);
+            return FromPage(new(image, new(new(0, 0, image.Width, image.Height), []), default), default, timestamp);
+        }
         var png = Pixels.Encode(bitmap);
         if (png.Length > Pixels.MaxBytes) throw new InvalidDataException("Image exceeds the encoded image budget.");
         using var thumb = Pixels.Shrink(bitmap, 360);
@@ -44,6 +50,25 @@ internal sealed record Clip
             Id = "i" + Convert.ToHexString(SHA256.HashData(png)), Png = png, Thumbnail = Pixels.Encode(thumb)
         };
     }
+
+    public static Clip FromPage(PageRender page, CancellationToken token, DateTimeOffset? timestamp = null)
+    {
+        var size = page.Size;
+        var ratio = Math.Min(1, Math.Min(4096d / Math.Max(size.Width, size.Height), Math.Sqrt(4194304d / size.Width / size.Height)));
+        using var preview = Pixels.New(Math.Max(1, (int)Math.Round(size.Width * ratio)), Math.Max(1, (int)Math.Round(size.Height * ratio)));
+        using var encoded = new MemoryStream();
+        page.WritePng(encoded, token, preview);
+        var png = encoded.ToArray();
+        using var thumb = Pixels.Shrink(preview, 360);
+        return new Clip
+        {
+            Kind = ClipKind.Image, Time = timestamp ?? DateTimeOffset.Now, Width = size.Width, Height = size.Height,
+            Id = "i" + Convert.ToHexString(SHA256.HashData(png)), Png = png,
+            Thumbnail = Pixels.Encode(thumb), PagePreview = Pixels.Encode(preview)
+        };
+    }
+
+    public SKBitmap OpenDisplay(int size) => PagePreview is { } preview ? Pixels.Decode(preview) : Open(size);
 
     public bool Matches(string query, ClipKind? kind)
     {
@@ -68,7 +93,7 @@ internal sealed record Clip
 
     public SKBitmap Open(int size)
     {
-        if (Png is { } image) return Pixels.Decode(image);
+        if (Png is { } image) return PagePreview is null ? Pixels.Decode(image) : PagePng.Open(image, new(Width, Height));
         if (Kind == ClipKind.Color) return ColorCard(Color, size);
         return Note(Text ?? string.Empty, size);
     }

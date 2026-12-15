@@ -28,6 +28,9 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
     private DateTimeOffset _nextExpiry;
     private DateTimeOffset _nextImage;
     private Bitmap? _ownedBitmap;
+    private ClipboardWrite? _pageWrite;
+    private static readonly DataFormat<byte[]> PageFormat = DataFormat.CreateBytesPlatformFormat(
+        OperatingSystem.IsMacOS() ? "public.png" : OperatingSystem.IsWindows() ? "PNG" : "image/png");
     private int _generation;
     private int _writes;
     private bool _isStarted;
@@ -109,6 +112,7 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
             if (!IsEnabled || _isDisposed || IsPaused) return;
             var stamp = sequence();
             if (stamp is not null && stamp == _stamp) return;
+            if (_pageWrite is { } previous && stamp != previous.Stamp) _pageWrite = null;
             if (isPrivate()) { _stamp = stamp; _lastId = null; _skipUnstamped = false; return; }
             var entry = await ReadAsync(false, _stop.Token);
             if (generation != _generation || _isWriting || _isDisposed || stamp != sequence() || isPrivate()) return;
@@ -137,6 +141,9 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
         if (source is null) return null;
         var formats = source.Formats;
         if (!isExplicit && formats.Any(f => ClipPrivacy.IsExcludedFormat(f.Identifier))) return null;
+        if (_pageWrite is { } written && IsCurrent(written) &&
+            (written.Stamp.HasValue || await HasPageAsync(source, written.Item, token)))
+            return isExplicit ? written.Item : null;
         if (formats.Contains(DataFormat.Bitmap) && (isExplicit || settings.CanRememberImages))
         {
             if (!isExplicit && sequence() is null)
@@ -196,7 +203,15 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
         Bitmap? bitmap = null;
         try
         {
-            if (clip.Png is not null)
+            if (clip.PagePreview is not null && clip.Png is { } png)
+            {
+                // Publish the complete PNG in the platform's image format. Large
+                // pages can exceed the byte range of a contiguous native bitmap.
+                var data = new DataTransfer();
+                data.Add(DataTransferItem.Create(PageFormat, png));
+                await clipboard.SetDataAsync(data);
+            }
+            else if (clip.Png is not null)
             {
                 bitmap = await Task.Run(() =>
                 {
@@ -215,6 +230,7 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
             _stamp = sequence();
             _lastId = clip.Id;
             var receipt = new ClipboardWrite(++_writes, _stamp, clip);
+            _pageWrite = clip.PagePreview is null ? null : receipt;
             _skipUnstamped = false;
             if (IsEnabled && !IsPaused && !_isDisposed && (clip.Kind == ClipKind.Image ? settings.CanRememberImages :
                 settings.CanRememberText && (!settings.IsPrivateFilterEnabled || !ClipPrivacy.LooksSensitive(clip.Text ?? ""))))
@@ -230,6 +246,13 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
 
     public bool IsCurrent(ClipboardWrite write) => !_isDisposed && !_isWriting && write.Serial == _writes && write.Stamp == sequence();
 
+    private static async Task<bool> HasPageAsync(IAsyncDataTransfer data, Clip clip, CancellationToken token)
+    {
+        if (!data.Formats.Contains(PageFormat)) return false;
+        var bytes = await data.TryGetValueAsync(PageFormat).WaitAsync(token);
+        return bytes is not null && bytes.AsSpan().SequenceEqual(clip.Png);
+    }
+
     // A change counter alone is not enough: X11 can lack one, and another process may
     // have completed a write between SetDataAsync and our first read of the counter.
     public async Task<bool> MatchesAsync(ClipboardWrite write, CancellationToken token)
@@ -238,6 +261,7 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
         using var data = await clipboard.TryGetDataAsync().WaitAsync(token);
         if (data is null || !IsCurrent(write)) return false;
         var item = write.Item;
+        if (item.PagePreview is not null && await HasPageAsync(data, item, token)) return IsCurrent(write);
         if (item.Text is not null)
         {
             var text = await data.TryGetTextAsync().WaitAsync(token);
@@ -250,7 +274,7 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
         var equal = await Task.Run(() =>
         {
             using var actual = Pixels.FromAvalonia(image);
-            using var expected = Pixels.Decode(item.Png!);
+            using var expected = item.Open(22);
             return actual.GetPixelSpan().SequenceEqual(expected.GetPixelSpan());
         }, token);
         return equal && IsCurrent(write);
@@ -269,6 +293,7 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
         // A delayed system clipboard request may still retain this bitmap after the mod unloads.
         // It contains no code or references owned by the mod. Release our reference only.
         _ownedBitmap = null;
+        _pageWrite = null;
         History.Clear();
         StatusChanged = null;
     }

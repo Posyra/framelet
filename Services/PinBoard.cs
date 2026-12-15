@@ -28,11 +28,11 @@ internal sealed class PinBoard(FrameletSettings settings, IWindowHelper helper, 
         _opening++;
         try
         {
-            using var pixels = await Task.Run(() => clip.Open(size), token);
+            using var pixels = await Task.Run(() => clip.OpenDisplay(size), token);
             var picture = clip.Kind == ClipKind.Image ? clip : await Task.Run(() => Clip.Picture(pixels), token);
             token.ThrowIfCancellationRequested();
             ObjectDisposedException.ThrowIf(_isDisposed, this);
-            var total = _pins.Sum(p => (long)p.Picture.Width * p.Picture.Height) + (long)picture.Width * picture.Height;
+            var total = _pins.Sum(p => p.DisplayPixels) + (long)pixels.Width * pixels.Height;
             if (total > 100_000_000) throw new UserNotice(Of("贴图像素总量过大，请关闭部分大图。", "Close a large pin to free memory."));
             var window = new PinWindow(clip, picture, pixels, settings, helper, _pins.Count, cursor, selection);
             _pins.Add(window);

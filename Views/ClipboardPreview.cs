@@ -150,7 +150,7 @@ internal sealed partial class ClipboardBrowser
         {
             var bitmap = await Task.Run(() =>
             {
-                using var stream = new MemoryStream(item.Png, false);
+                using var stream = new MemoryStream(item.PagePreview ?? item.Png, false);
                 var side = Math.Max(item.Width, item.Height);
                 if (side <= 1280) return new Bitmap(stream);
                 return item.Width >= item.Height ? Bitmap.DecodeToWidth(stream, 1280) : Bitmap.DecodeToHeight(stream, 1280);

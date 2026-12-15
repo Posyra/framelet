@@ -48,5 +48,19 @@ internal static class LongPageChecks
                 pair.GetPixel(width - 1, 0) == Stripe(n) && pair.GetPixel(0, 1) == SKColors.Lime;
         }
         check(intact, "an immutable compositor reference retains every seam and the final row after the joiner and bitmap close");
+        if (!giant) return;
+        var pageOutput = new PageRender(image, new(new(0, 0, width, height), []), default);
+        using var file = CaptureSurface.Temporary();
+        pageOutput.WritePng(file, default);
+        file.Position = 0;
+        using var standard = SKCodec.Create(file);
+        check(standard is not null && standard.Info.Width == width && standard.Info.Height == height,
+            "a standard PNG reader accepts the streamed page beyond 2 GiB of raw pixels");
+        using var encoded = new MemoryStream();
+        pageOutput.WritePng(encoded, default);
+        using var decoded = PagePng.Open(encoded.ToArray(), pageOutput.Size);
+        using var bottom = CaptureSurface.Rows(decoded, height - 2, 2);
+        check(bottom.GetPixel(width - 1, 0) == Stripe(pages - 1) && bottom.GetPixel(0, 1) == SKColors.Lime,
+            "the last two scanlines survive an export and a complete re-open beyond signed byte offsets");
     }
 }

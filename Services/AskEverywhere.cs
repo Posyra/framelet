@@ -107,7 +107,7 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
     {
         if (image.Png is not { } bytes) throw new InvalidDataException("The selected item is not an image.");
         if (Math.Max(image.Width, image.Height) <= limit && bytes.Length <= BlobStorage.MaximumCopiedBlobSizeInBytes) return bytes;
-        using var bitmap = Pixels.Decode(bytes);
+        using var bitmap = image.OpenDisplay(22);
         for (var edge = limit; edge >= 512; edge = (int)(edge * .8))
         {
             using var reduced = Pixels.Shrink(bitmap, edge);

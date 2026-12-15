@@ -26,6 +26,7 @@ internal sealed class PinWindow : Window
 {
     public Clip Original { get; }
     public Clip Picture { get; }
+    public long DisplayPixels => (long)_pixels.PixelSize.Width * _pixels.PixelSize.Height;
     public bool IsThrough { get; private set; }
     public bool IsThumbnail { get; private set; }
     public bool IsLocked { get; private set; }

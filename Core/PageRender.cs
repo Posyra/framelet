@@ -9,7 +9,7 @@ internal sealed class PageRender(SKImage source, Scene scene, FrameStyle style)
     public bool UseBands => NeedsBands(Size.Width, Size.Height);
     public static bool NeedsBands(int width, int height) => CaptureSurface.PreferMapping(width, height) || Math.Max(width, height) > 16384;
 
-    public void WritePng(Stream stream, CancellationToken token) => PagePng.Write(stream, Size, PaintBand, token);
+    public void WritePng(Stream stream, CancellationToken token, SKBitmap? preview = null) => PagePng.Write(stream, Size, PaintBand, token, preview);
 
     private void PaintBand(SKCanvas canvas, int top, int count)
     {

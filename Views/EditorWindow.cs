@@ -16,7 +16,7 @@ using Glyph = Tabler.Avalonia.TablerIconKind;
 namespace Posyra.Framelet.Views;
 
 internal enum EditorAction { Copy, Pin, Save, SaveAs, Ask, Color, Scroll, Style }
-internal sealed record EditorResult(EditorAction Action, Clip? Image, Box Selection, Question? Question = null, string? Color = null, ScrollSeed? Scroll = null);
+internal sealed record EditorResult(EditorAction Action, Clip? Image, Box Selection, Question? Question = null, string? Color = null, ScrollSeed? Scroll = null, PageRender? Export = null);
 internal sealed record ScrollSeed(Scene Source, FrameStyle Style);
 
 internal sealed partial class EditorWindow : Window
@@ -475,6 +475,8 @@ internal sealed partial class EditorWindow : Window
                 using var snapshot = _canvas.Snapshot();
                 var thumb = await Task.Run(() =>
                 {
+                    var page = new PageRender(snapshot, scene, default);
+                    if (page.UseBands) return page.Preview(1280, token);
                     using var result = Renderer.Flatten(snapshot, scene);
                     return Pixels.Shrink(result, 1280);
                 }, token);
@@ -488,8 +490,15 @@ internal sealed partial class EditorWindow : Window
                 var style = _style;
                 var source = action == EditorAction.Scroll ? scene with { Marks = [] } : scene;
                 using var snapshot = _canvas.Snapshot();
+                var page = new PageRender(snapshot, source, action == EditorAction.Scroll ? default : style);
+                if (page.UseBands && action is EditorAction.Save or EditorAction.SaveAs)
+                {
+                    if (await _deliver(this, new(action, null, source.Crop, Export: page), token) && !_isClosed) Dismiss();
+                    return;
+                }
                 flattened = await Task.Run(() =>
                 {
+                    if (page.UseBands) return Core.Clip.FromPage(page, token);
                     var plain = style.Enabled && style.Backdrop == Backdrop.Transparent &&
                         style.EffectivePadding(scene.Crop.Width, scene.Crop.Height) == 0;
                     var radius = plain && action != EditorAction.Scroll ? style.EffectiveRadius(scene.Crop.Width, scene.Crop.Height) : 0;

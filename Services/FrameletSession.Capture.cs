@@ -245,8 +245,19 @@ internal sealed partial class FrameletSession
             Tell(Of("已复制 ", "Copied ") + color);
             return true;
         }
-        if (result.Image is not { } image) return false;
         var region = editor.DesktopBounds is { } screen ? new Region(screen, editor.SourceSize, result.Selection) : (Region?)null;
+        if (result.Export is { } page)
+        {
+            if (result.Action == EditorAction.Save) await SaveAsync(page, token);
+            else if (result.Action == EditorAction.SaveAs)
+            {
+                if (!await SaveAsAsync(editor, page, token)) return false;
+            }
+            else return false;
+            if (region is not null) _last = region;
+            return true;
+        }
+        if (result.Image is not { } image) return false;
         switch (result.Action)
         {
             case EditorAction.Copy:
