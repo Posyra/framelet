@@ -51,7 +51,10 @@ internal sealed partial class FrameletSession
     // Restrict requests to existing UI entry points. Never accept a destination, prompt or a send operation.
     private void FromChatlet(string command, Action accepted)
     {
-        if (!Dispatcher.UIThread.CheckAccess() || _isStopping || !Settings.AllowChatletActions || _lifetime.IsCancellationRequested) return;
+        if (!Dispatcher.UIThread.CheckAccess() || _isStopping || _lifetime.IsCancellationRequested) return;
+        if (command == "can-pin-usage") { if (CanPinFromChat) accepted(); return; }
+        if (!Settings.AllowChatletActions) return;
+        if (command == "can-pin-reply") { if (CanPinFromChat) accepted(); return; }
         if (command == "probe") { accepted(); return; }
         if (command == "can-repeat") { if (CanRepeat) accepted(); return; }
         if (IsCapturing || command is not ("ask" or "capture" or "scroll" or "clipboard" or "repeat") ||

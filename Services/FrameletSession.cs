@@ -109,6 +109,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     {
         WeakReferenceMessenger.Default.Register<FrameletSession, Tuple<string, Action>, string>(this, ChatletBridge.Actions,
             static (session, request) => session.FromChatlet(request.Item1, request.Item2));
+        RegisterPins();
         Settings.PropertyChanged += OptionsChanged;
         Keys.Changed += Notify;
         Board.Requested += PinRequested;

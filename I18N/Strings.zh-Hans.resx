@@ -126,6 +126,8 @@
   <data name="Framelet_Presentation_Full" xml:space="preserve"><value>完整聊天</value></data>
   <data name="Framelet_AllowChatletActions" xml:space="preserve"><value>允许从浮语启动帧贴</value></data>
   <data name="Framelet_AllowChatletActions_Help" xml:space="preserve"><value>可从气泡直接截图提问、标注、长截图或编辑剪贴板内容。仍需确认才能发送。</value></data>
+  <data name="Framelet_AllowCompanionPins" xml:space="preserve"><value>允许固定回答与上下文用量</value></data>
+  <data name="Framelet_AllowCompanionPins_Help" xml:space="preserve"><value>在浮语和上下文洞察中点按图钉可生成文字贴图，不经过剪贴板。需启用文字贴图。</value></data>
   <data name="Framelet_ShouldHideChatlet" xml:space="preserve"><value>截屏时暂时隐藏浮语气泡和胶囊</value></data>
   <data name="Framelet_Chat" xml:space="preserve"><value>对话目标</value></data>
   <data name="Framelet_Chat_Help" xml:space="preserve"><value>保留已有草稿。临时对话也可能将图片发给当前模型服务商。</value></data>

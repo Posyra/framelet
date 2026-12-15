@@ -501,6 +501,10 @@ public sealed partial class FrameletSettings : ObservableObject
     [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
     public bool AllowChatletActions { get; set => SetProperty(ref field, value); } = true;
 
+    [DynamicLocaleKey(LocaleKey.Framelet_AllowCompanionPins, LocaleKey.Framelet_AllowCompanionPins_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
+    public bool AllowCompanionPins { get; set => SetProperty(ref field, value); } = true;
+
     [DynamicLocaleKey(LocaleKey.Framelet_ShouldHideChatlet)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
     public bool ShouldHideChatlet { get; set => SetProperty(ref field, value); } = true;
