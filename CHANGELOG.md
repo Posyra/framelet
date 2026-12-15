@@ -1,5 +1,21 @@
 # 更新日志 / Changelog
 
+## [1.4.0] - 2026-12-16
+
+### 从截图直接到气泡
+
+- 配合[浮语 1.1](https://github.com/Posyra/chatlet)及以上版本，`F2` 截图提问和放入草稿可直接进入气泡。可按场景分别选择，或统一指定气泡、胶囊、完整聊天。没有浮语时仍打开完整聊天。
+- 从气泡就能带图提问、截图标注、接成长图、编辑剪贴板或重用上一次选区。截屏时默认暂时隐藏浮语，取消后恢复。各入口可在设置中关闭。
+- 回答下的图钉可把最终正文贴到桌面。[上下文洞察 1.3](https://github.com/Posyra/context-insight)及以上版本还能贴出用量快照。两种操作均不改动剪贴板，也不附带思考过程或工具明细。
+- 搭配模组均为可选项。直接升级 ZIP 或使用项目首页的作者签名源即可保留原有快捷键和设置。
+
+### From capture to bubble
+
+- Chatlet 1.1 or later can receive screenshot questions and drafts directly. Follow separate scene rules or choose bubble, capsule or full chat for both. Without Chatlet, Framelet uses full chat.
+- Start a question, annotation, scrolling capture, clipboard edit or repeat capture in the bubble. Capture hides Chatlet by default and restores it on cancellation. These controls are configurable.
+- Pin a final answer or a usage snapshot from Context Insight 1.3 or later. Both actions leave the clipboard alone and omit reasoning and tool details.
+- Both companions are optional. Import the new ZIP or use the signed author source on the project page to keep existing shortcuts and preferences.
+
 ## [1.3.0] - 2026-12-16
 
 ### 帧贴 1.3 · 看清整页，也看清每一段
