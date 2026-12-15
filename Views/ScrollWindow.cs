@@ -23,6 +23,7 @@ internal sealed class ScrollWindow : Window
     public int OriginalOffset { get; private set; }
     private readonly TaskCompletionSource<SKBitmap?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource _sampling;
+    private readonly CancellationToken _lifetime;
     private readonly ScrollJoiner _join;
     private readonly Func<CancellationToken, Task<SKBitmap>> _grab;
     private readonly Func<CancellationToken, Task<SKBitmap?>>? _choose;
@@ -52,7 +53,7 @@ internal sealed class ScrollWindow : Window
     private readonly ScrollPreview _preview;
     private readonly StackPanel _actions;
     private bool _started;
-    private bool _isPaused, _isFinishing, _isClosed, _busy, _step, _atImageLimit;
+    private bool _isPaused, _isFinishing, _isClosed, _busy, _step;
     private bool? _lastPause;
     private int? _adjustment;
     private int _misses, _quickSamples;
@@ -65,6 +66,7 @@ internal sealed class ScrollWindow : Window
         Func<CancellationToken, Task<SKBitmap>> grab, double scaling, CancellationToken token,
         Func<CancellationToken, Task<SKBitmap?>>? choose = null)
     {
+        _lifetime = token;
         _sampling = CancellationTokenSource.CreateLinkedTokenSource(token);
         _join = new ScrollJoiner(first, settings.FillScrollSides);
         _adaptive = settings.AdaptiveScroll;
@@ -253,7 +255,7 @@ internal sealed class ScrollWindow : Window
 
     private void TogglePause()
     {
-        if (_manual || _review is not null || _atImageLimit) return;
+        if (_manual || _review is not null) return;
         _isPaused = !_isPaused;
         _step = _pickOnce = false;
         if (_isPaused) State(Of("暂停 · 可单次采集", "Paused · Step or resume"), Of("已暂停", "Paused"));
@@ -293,8 +295,8 @@ internal sealed class ScrollWindow : Window
     {
         if (_isClosed || _sampling.IsCancellationRequested) return;
         var idle = !_busy && _review is null && _adjustment is null;
-        _pause.IsEnabled = !_atImageLimit && _review is null && _adjustment is null;
-        var step = _isPaused && !_atImageLimit && _review is null;
+        _pause.IsEnabled = _review is null && _adjustment is null;
+        var step = _isPaused && _review is null;
         _k.Motion.Present(_add, step, y: 2, scale: .97, duration: 120);
         _k.Motion.Present(_select, step && !_manual && _choose is not null, y: 2, scale: .97, duration: 126);
         _add.IsEnabled = _select.IsEnabled = idle && step;
@@ -315,7 +317,6 @@ internal sealed class ScrollWindow : Window
         if (_busy) { _afterSample = Undo; return; }
         if (_review is not null || !_join.Undo()) return;
         _isPaused = true;
-        _atImageLimit = false;
         _pending?.Dispose();
         _pending = null;
         RefreshPreview();
@@ -475,7 +476,6 @@ internal sealed class ScrollWindow : Window
                             if (preview is not null) DisplayPreview(preview);
                             lastProgress = Environment.TickCount64;
                             _misses = 0;
-                            _atImageLimit = false;
                             if (_adaptive && next is not null && Math.Abs(_join.LastShift) * 5 >= next.Height)
                                 _quickSamples = 4;
                             if (!_isPaused) Tracking();
@@ -520,10 +520,6 @@ internal sealed class ScrollWindow : Window
                             State(_manual ? Of("尺寸不同，请重新选取相同区域", "Different size · Select the same area again") :
                                 Of("选区已变化 · 重新采集或完成", "Area changed · Retry or finish"), Of("选区已变", "Area changed"));
                             break;
-                        case JoinState.Limit:
-                            _isPaused = _atImageLimit = true;
-                            State(Of("已达图像上限 · 可撤回或完成", "Image limit reached · Undo or finish"));
-                            break;
                     }
                 }
                 catch (Exception error) when (!token.IsCancellationRequested && error is not OutOfMemoryException)
@@ -563,7 +559,7 @@ internal sealed class ScrollWindow : Window
             if (_retired is not null) await _retired.Task;
             if (!_isClosed) Close();
             OriginalOffset = _join.OriginalOffset;
-            if (!_result.Task.IsCompleted) _result.TrySetResult(_isFinishing ? await Task.Run(_join.Finish) : null);
+            if (!_result.Task.IsCompleted) _result.TrySetResult(_isFinishing ? await Task.Run(() => _join.Finish(_lifetime), _lifetime) : null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _result.TrySetException(ex); }
         finally

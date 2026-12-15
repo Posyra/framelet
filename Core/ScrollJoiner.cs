@@ -2,7 +2,7 @@ using SkiaSharp;
 
 namespace Posyra.Framelet.Core;
 
-internal enum JoinState { Added, Unchanged, Uncertain, Limit, Resized, Reversed, Obstructed, MovePanel }
+internal enum JoinState { Added, Unchanged, Uncertain, Resized, Reversed, Obstructed, MovePanel }
 
 internal sealed record ScrollSnapshot(SKBitmap Overview, SKBitmap? Detail) : IDisposable
 {
@@ -23,9 +23,11 @@ internal sealed class ScrollJoiner : IDisposable
     public int LastShift { get; private set; }
     public int OriginalOffset => Direction < 0 ? Height - _previous.Height : 0;
     public bool CanUndo => _undo is not null;
-    private readonly List<SKBitmap> _strips = [];
+    private readonly List<ScrollStrip> _strips = [];
     internal int RetainedStrips => _strips.Count;
     public bool HasFixedSides => _sides.Active;
+    private FileStream? _archive;
+    private int _archived;
     private readonly bool _fillSides;
     private readonly SKBitmap _original;
     private ScrollField _field;
@@ -58,12 +60,9 @@ internal sealed class ScrollJoiner : IDisposable
         if (before.Direction != 0 && Math.Sign(shift) != before.Direction) return JoinState.Reversed;
         var advance = Math.Abs(shift);
         if (CoveredRows(_obstruction, shift) > h - advance) return JoinState.Obstructed;
-        if (!Fits(before.Height, advance)) return JoinState.Limit;
         Commit(before, new(shift, (h - shift) / 2, 0), _previous, token, _obstruction);
         return JoinState.Added;
     }
-
-    private bool Fits(int height, int extra) => height + extra <= Pixels.MaxEdge && (long)Width * (height + extra) <= Pixels.MaxPixels;
 
     // A compositor without native exclusion can still record a full-screen page.
     // Ignore the panel while voting, and keep its entire band on the OLD side of
@@ -99,13 +98,13 @@ internal sealed class ScrollJoiner : IDisposable
         if (Direction != 0 && Direction != direction) return JoinState.Reversed;
         if (obstruction.HasArea && (direction < 0) == (obstruction.Center.Y < h * .5f)) return JoinState.MovePanel;
         if (CoveredRows(obstruction, match.Shift) > h - advance) return JoinState.Obstructed;
-        if (!Fits(Height, advance)) return JoinState.Limit;
         token.ThrowIfCancellationRequested();
         var copy = next.Copy();
         try
         {
             copy.SetImmutable();
             CompactFrozenStrips(token);
+            ArchiveFrozenStrips(token);
             var state = new UndoState(_previous, _cut, _strips.Count, Direction, Height, LastShift, Confidence, _field, _sides, _obstruction);
             Commit(state, match, copy, token, obstruction);
             if (_undo?.Previous != _original) _undo?.Previous.Dispose();
@@ -116,6 +115,21 @@ internal sealed class ScrollJoiner : IDisposable
         catch { copy.Dispose(); throw; }
     }
 
+    private void ArchiveFrozenStrips(CancellationToken token)
+    {
+        if (_undo is null || !CaptureSurface.PreferMapping(Width, Height)) return;
+        // Keep the adjustable seam and its predecessor in memory. Only immutable
+        // prefix strips enter the private append-only file, in capture order.
+        var end = _undo.Strips;
+        while (end > _archived && _strips[end - 1].Height <= 64 && _undo.Strips - end < 15) end--;
+        while (_archived < end)
+        {
+            token.ThrowIfCancellationRequested();
+            _strips[_archived].Archive(_archive ??= CaptureSurface.Temporary(), Height);
+            _archived++;
+        }
+    }
+
     // Retain a single editable seam. Coalesce tiny, already committed steps into
     // bounded raster blocks so live previews do not draw one bitmap per scroll tick.
     private void CompactFrozenStrips(CancellationToken token)
@@ -123,6 +137,7 @@ internal sealed class ScrollJoiner : IDisposable
         const int batch = 16;
         if (_undo is not { Strips: >= batch } undo) return;
         var start = undo.Strips - batch;
+        if (start < _archived) return;
         var rows = 0;
         for (var i = start; i < undo.Strips; i++)
         {
@@ -131,22 +146,23 @@ internal sealed class ScrollJoiner : IDisposable
         }
         if ((long)rows * Width > 2_000_000) return;
         var merged = Pixels.New(Width, rows);
+        ScrollStrip compacted;
         try
         {
             var target = merged.GetPixelSpan();
             for (var n = 0; n < batch; n++)
             {
                 token.ThrowIfCancellationRequested();
-                var source = _strips[Direction > 0 ? start + n : undo.Strips - n - 1].GetPixelSpan();
+                var source = _strips[Direction > 0 ? start + n : undo.Strips - n - 1];
                 source.CopyTo(target);
-                target = target[source.Length..];
+                target = target[(source.Height * merged.RowBytes)..];
             }
-            merged.SetImmutable();
+            compacted = new ScrollStrip(merged);
         }
         catch { merged.Dispose(); throw; }
         _undo = undo with { Strips = start + 1 };
         for (var i = start; i < undo.Strips; i++) _strips[i].Dispose();
-        _strips[start] = merged;
+        _strips[start] = compacted;
         _strips.RemoveRange(start + 1, batch - 1);
     }
 
@@ -164,12 +180,20 @@ internal sealed class ScrollJoiner : IDisposable
         var advance = Math.Abs(match.Shift);
         var nextCut = Math.Max(CoveredRows(obstruction, match.Shift), direction > 0 ? match.Seam : h - match.Seam);
         var end = Math.Clamp(nextCut + advance, Math.Max(before.Cut, advance), h);
-        SKBitmap? replacement = null;
+        var height = checked(before.Height + advance);
+        ScrollStrip? replacement = null;
         if (end > before.Cut)
         {
             var top = direction > 0 ? before.Cut : h - end;
-            using var image = SKImage.FromBitmap(before.Previous);
-            replacement = Renderer.Flatten(image, new(new(0, top, Width, end - before.Cut), []));
+            var rows = end - before.Cut;
+            var pixels = Pixels.New(Width, rows);
+            try
+            {
+                using var selected = CaptureSurface.Rows(before.Previous, top, rows);
+                selected.GetPixelSpan().CopyTo(pixels.GetPixelSpan());
+                replacement = new ScrollStrip(pixels);
+            }
+            catch { pixels.Dispose(); throw; }
         }
         // Do not release the old strip until the new one is completely materialized.
         if (token.IsCancellationRequested) { replacement?.Dispose(); token.ThrowIfCancellationRequested(); }
@@ -183,7 +207,7 @@ internal sealed class ScrollJoiner : IDisposable
         LastShift = match.Shift;
         Confidence = match.Confidence;
         _cut = end - advance;
-        Height = before.Height + advance;
+        Height = height;
     }
 
     private void DropAfter(UndoState previous)
@@ -208,10 +232,50 @@ internal sealed class ScrollJoiner : IDisposable
         return true;
     }
 
-    public SKBitmap Finish() => Draw(Width, Height);
+    public SKBitmap Finish(CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        var mapped = CaptureSurface.PreferMapping(Width, Height);
+        using var backing = mapped ? CaptureSurface.Temporary(4L * Width * Height) : null;
+        var result = mapped ? null : CaptureSurface.Create(Width, Height);
+        var y = 0;
+        try
+        {
+            using var live = CaptureSurface.Rows(_previous, Direction < 0 ? 0 : _cut, _previous.Height - _cut);
+            if (Direction < 0) Write(live.Height, null, live);
+            for (var n = 0; n < _strips.Count; n++)
+            {
+                var part = _strips[Direction < 0 ? _strips.Count - n - 1 : n];
+                Write(part.Height, part, null);
+            }
+            if (Direction >= 0) Write(live.Height, null, live);
+            if (y != Height) throw new InvalidDataException("Incomplete scroll page.");
+            result ??= CaptureSurface.Map(backing!, Width, Height);
+            result.SetImmutable();
+            return result;
+        }
+        catch { result?.Dispose(); throw; }
 
-    // Paint each retained strip straight into a bounded surface. Never allocate a full
-    // long screenshot on every tick, even when the user is close to the pixel budget.
+        // Emit in page order. Do not fault an entire multi-gigabyte destination
+        // into memory just to copy the source. A tile is never bigger than a frame.
+        void Write(int rows, ScrollStrip? part, SKBitmap? tail)
+        {
+            token.ThrowIfCancellationRequested();
+            using var tile = result is null ? Pixels.New(Width, rows) : CaptureSurface.Rows(result, y, rows);
+            if (part is not null) part.CopyTo(tile.GetPixelSpan());
+            else tail!.GetPixelSpan().CopyTo(tile.GetPixelSpan());
+            if (_sides.Active)
+            {
+                using var canvas = new SKCanvas(tile);
+                canvas.Translate(0, -y);
+                _sides.Paint(canvas, _original, Height - _original.Height);
+            }
+            backing?.Write(tile.GetPixelSpan());
+            y += rows;
+        }
+    }
+
+    // The live page and the moving edge cost only their displayed resolution.
     public SKBitmap Thumbnail(int maxWidth, int maxHeight)
     {
         if (maxWidth < 1 || maxHeight < 1) throw new ArgumentOutOfRangeException(nameof(maxWidth));
@@ -227,7 +291,7 @@ internal sealed class ScrollJoiner : IDisposable
             // At 32,000 rows the overview can be fewer than ten pixels wide. Render
             // the advancing edge separately, directly from the source, for legible detail.
             var w = Math.Min(432, Width);
-            if (Height * 2 < Width * 3 || overview.Width >= w) return new(overview, null);
+            if (Height * 2L < Width * 3L || overview.Width >= w) return new(overview, null);
             var span = Math.Min(Height, (Width * 3 + 1) / 2);
             var h = (int)Math.Ceiling(span * (double)w / Width);
             var detail = Draw(w, h, Direction < 0 ? 0 : Height - span, span);
@@ -238,7 +302,7 @@ internal sealed class ScrollJoiner : IDisposable
 
     private SKBitmap Draw(int width, int height, int top = 0, int rows = 0)
     {
-        var result = Pixels.New(width, height);
+        var result = CaptureSurface.Create(width, height);
         try
         {
             using (var canvas = new SKCanvas(result))
@@ -252,7 +316,7 @@ internal sealed class ScrollJoiner : IDisposable
                 foreach (var strip in _strips)
                 {
                     if (Direction < 0) y -= strip.Height;
-                    if (y < top + rows && y + strip.Height > top) canvas.DrawBitmap(strip, 0, y, sampling);
+                    if (y < top + rows && y + strip.Height > top) strip.Paint(canvas, y, rows == Height && width < Width && width <= 476);
                     if (Direction >= 0) y += strip.Height;
                 }
                 var tail = _previous.Height - _cut;
@@ -275,5 +339,7 @@ internal sealed class ScrollJoiner : IDisposable
         _original.Dispose();
         foreach (var part in _strips) part.Dispose();
         _strips.Clear();
+        _archive?.Dispose();
+        _archive = null;
     }
 }

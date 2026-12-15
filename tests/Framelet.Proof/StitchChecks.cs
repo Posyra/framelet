@@ -10,6 +10,7 @@ internal static class StitchChecks
         ScrollingFixtures.Test(check);
         ScrollLayoutChecks.Run(check);
         ContinuousCapture(check);
+        LongPageChecks.Storage(check);
         using var join = new ScrollJoiner(PixelChecks.Pattern(310, 250));
         using var duplicate = PixelChecks.Pattern(310, 250);
         check(join.Append(duplicate) == JoinState.Unchanged && join.Height == 250, "scrolling ignores repeated frames");
@@ -101,9 +102,12 @@ internal static class StitchChecks
             "upward block compaction, two seam adjustments and undo preserve every original pixel");
         using var large = new ScrollJoiner(PixelChecks.Pattern(24, Pixels.MaxEdge - 5));
         using var last = PixelChecks.Pattern(24, Pixels.MaxEdge - 5, 7);
-        check(large.Append(last, manualShift: 7) == JoinState.Limit && large.Height == Pixels.MaxEdge - 5 &&
-            large.Append(last, manualShift: 5) == JoinState.Added && large.Height == Pixels.MaxEdge,
-            "an oversized image is refused without losing the valid last row or previous image");
+        check(large.Append(last, manualShift: 7) == JoinState.Added && large.Height == Pixels.MaxEdge + 2 &&
+            large.CorrectLast(6) == JoinState.Added && large.CorrectLast(7) == JoinState.Added,
+            "append and seam correction can cross the former 32768 row limit");
+        using var longPage = large.Finish();
+        check(longPage.Height == 32770 && longPage.GetPixel(23, 32769) == last.GetPixel(23, last.Height - 1) && large.Undo(),
+            "the former edge boundary retains the exact final pixel and undo state");
     }
 
     private static SKBitmap Page(int offset, int height)

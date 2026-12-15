@@ -53,6 +53,8 @@ try
     {
         Check(Dispatcher.UIThread.CheckAccess(), "isolated Everywhere UI thread");
         if (args.Contains("--walkthrough")) { await Walkthrough.RecordAsync(host, output, Check); return; }
+        if (args.Contains("--gigapage")) { LongPageChecks.Storage(Check, true); return; }
+        if (args.Contains("--long")) { LongPageChecks.Storage(Check); return; }
         if (args.Contains("--layout")) { ScrollLayoutChecks.Run(Check); return; }
         if (args.Contains("--canvas")) { await CanvasChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--scroll")) { await ScrollChecks.RunAsync(host, output, Check); return; }
