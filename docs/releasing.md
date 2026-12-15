@@ -9,13 +9,13 @@ Download both files from the [same release](https://github.com/Posyra/framelet/r
 On macOS or Linux, run the following in that folder.
 
 ```sh
-shasum -a 256 -c posyra.framelet-1.2.0.zip.sha256
+shasum -a 256 -c posyra.framelet-1.3.0.zip.sha256
 ```
 
 On Windows, use PowerShell.
 
 ```powershell
-$zip = 'posyra.framelet-1.2.0.zip'
+$zip = 'posyra.framelet-1.3.0.zip'
 $expected = (Get-Content -LiteralPath "$zip.sha256" -Raw).Split(' ')[0]
 if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 ```
@@ -23,7 +23,7 @@ if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { thr
 To check the origin of the ZIP, use the [GitHub CLI](https://cli.github.com/) with the repository and workflow identity. Each release includes a ready-to-run command with `--source-digest` set to the tested commit. Use it to verify the exact revision as well.
 
 ```sh
-gh attestation verify posyra.framelet-1.2.0.zip --repo Posyra/framelet --signer-workflow Posyra/framelet/.github/workflows/release.yml --source-ref refs/heads/main --deny-self-hosted-runners
+gh attestation verify posyra.framelet-1.3.0.zip --repo Posyra/framelet --signer-workflow Posyra/framelet/.github/workflows/release.yml --source-ref refs/heads/main --deny-self-hosted-runners
 ```
 
 ## Prepare a version commit
@@ -69,6 +69,14 @@ git push origin main
 Inspect the [workflow run](https://github.com/Posyra/framelet/actions/workflows/release.yml) first. Retry transient failures on that run. If the candidate has expired, rerun all jobs. A matching draft can resume an interrupted upload. An already published tag with identical files is left untouched. Conflicting tags, changed drafts or unexpected assets require review.
 
 If a fix has landed on `main` and the version is still unpublished, use **Run workflow** on `main` and enable **Publish the tested version on main after a failed release**. The default is test only. The manual run still requires all three host checks. Use a new version to correct a public release.
+
+## Scrolling capture checks
+
+`./proof.sh --scroll` exercises the compact and expanded toolbar, rapid reversals, delayed hints, dragging, noisy samples, correction and the final capture. `./proof.sh --overview` checks the complete editor at 4% zoom in both themes at 1×, 1.25×, 1.5× and 2×. It uses the public gallery to build a 3840 × 12374 page. `./proof.sh --long-editor` checks editing, cancellation, saving, re-opening, clipboard round trips, pinning, rotation and history in isolation.
+
+For additional stress coverage use `./proof.sh --stitch-stress`, `./proof.sh --large-file` or `./proof.sh --gigapage`. The last two tests write temporary data. Reserve several gigabytes of free space. They compare a high-entropy 3840 × 15008 image and a 1536 × 353280 page assembled from 345 synthetic sections. The latter uses known offsets to isolate storage and encoding from matching.
+
+On a Mac with screen capture already authorized, `./proof.sh --native-layers` opens an opaque test card and the actual floating controls. It reads only a small rectangle within the test card, using the compositor below the panel. The test compares the page to a separately measured reference in memory and counts visibility changes. It never saves screen pixels.
 
 ## Native window and upgrade checks
 

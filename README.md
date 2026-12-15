@@ -11,7 +11,7 @@ By [Posyra](https://github.com/Posyra)　·　English　·　[简体中文](READ
 
 [**Download**](https://github.com/Posyra/framelet/releases/latest)　·　[Changelog](CHANGELOG.md)　·　[Builds](https://github.com/Posyra/framelet/actions/workflows/release.yml)　·　[Verify a download](docs/releasing.md#verify-a-download)　·　[Artwork](docs/artwork.md)
 
-[Watch the 43-second walkthrough](docs/examples/walkthrough.zh-Hans.mp4)　·　Adjust an arrow, compare margins, switch assistants, browse history, collapse a pin and watch a long page take shape.
+[Watch the 48-second walkthrough](docs/examples/walkthrough.zh-Hans.mp4)　·　Adjust an arrow, compare margins, switch assistants, browse history, collapse a pin, align a seam and read a long page.
 
 [![An arrow over the tram with editable endpoints and controls for reverse, duplicate and delete.](docs/images/editor.png)](docs/images/editor.png)
 
@@ -67,14 +67,21 @@ Use the four dots in the workspace to switch between fresh mint, morning sky, so
 ### Capture a scrolling page
 
 1. Choose Scroll in the workspace or press `J` before or after selecting a region. You can start with annotations in place. Scroll up or down, keeping some overlap between views.
-2. **Watch the thumbnail.** Click it to expand or collapse. As the page grows, a separate detail view shows the newest section beside the full page. The toolbar shows the stitched pixel size. You can take as many samples as you need within the size and memory budget for one image.
+2. **Watch the thumbnail.** Click it to expand or collapse. As the page grows, a close-up shows the newest section beside the full page. Drag the dimensions or status line to move the toolbar and double-click to reset it. Capture pauses during a drag and resumes on release. Hover over a button for a hint in the same bar.
 3. **Scroll between fixed panels.** Framelet follows moving details, uses small identifiers to match similar rows and avoids fixed or frosted edges. Each static side panel appears once, with quiet space extended between its controls. You can turn off side filling, live preview or adaptive sampling separately.
 4. **Recover a seam.** Blank pages, identical rows or a jump over a whole screen can leave no shared anchor. Scroll back a little and matching resumes when overlap returns. Pause to step through captures, fine-tune the seam with the slider and `−` `+` buttons, or undo the last join. If live capture fails, use the system picker to add an equally sized area.
-5. Press `F1` to finish. Automatic capture checks the final scroll position. The first frame’s marks are still editable. To combine existing images, select them in Recents and join them horizontally or vertically in that order.
+5. **Press `F1` to finish.** Automatic capture checks the final scroll position. You can stop assembly without losing the joined sections. The first frame’s marks remain editable.
+6. **Press `W` to fit the width.** Use the wheel, the right-hand slider or `Page Up` / `Page Down` to read. `Home` and `End` jump to the first and last rows. `0` shows the whole page. Very tall pages open at full width automatically. Switching views preserves the crop and original pixels.
 
 | [![The full page and a sharp detail of its advancing edge](docs/examples/scroll.png)](docs/examples/scroll.png) | [![The seam control with two mint guides](docs/examples/seam.png)](docs/examples/seam.png) |
 | --- | --- |
 | **During capture**　[Collapse the toolbar](docs/examples/scroll-small.png) to free up space. | **While paused**　Check the seam between the two mint guides. |
+| [![A 3840 × 12374 page centered at 4% zoom](docs/examples/scroll-overview.png)](docs/examples/scroll-overview.png) | [![Reading the tram image with the slider on the right](docs/examples/scroll-reader.png)](docs/examples/scroll-reader.png) |
+| **Whole page**　Both ends fit between the toolbars and the crop handles disappear. | **Fit width**　Drag the right-hand slider to inspect any section. |
+
+**Saving long pages.** Framelet no longer cuts off a capture at a fixed sample count, edge length or pixel count. Large images use private temporary files that are released after use. Available storage, memory and image formats still matter. Save a full-size PNG with `Ctrl/⌘+S` and reopen it in Framelet. Quick save switches to PNG when the selected JPEG or WebP format cannot hold the full page. Press `Esc` during rendering to stop and keep editing. Clipboards, history, image viewers and assistants have their own limits. The history budget never truncates a saved file.
+
+To combine existing images, select them in Recents and join them horizontally or vertically in that order.
 
 ### Pins and clipboard history
 
