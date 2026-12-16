@@ -153,7 +153,6 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         _main.Margin = new Thickness(14);
         _main.MaxWidth = 948;
         _main.MaxHeight = 454;
-        _main.SizeChanged += (_, args) => Reflow(args.NewSize);
         _stage = new Panel { Children = { _main } };
         Child = _stage;
         kit.Motion.Enter(this, y: 0, duration: 136);
@@ -170,8 +169,6 @@ internal sealed partial class QuestionPanel : Border, IDisposable
             UpdateInput();
             if (focus)
             {
-                // Keep the IME caret stationary while the selected prompt fades in.
-                kit.Motion.Enter(_question, y: 0, duration: 96);
                 FocusInput();
             }
         }
@@ -216,6 +213,16 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         }.Named("QuestionImage");
     }
 
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        // Choose one preview before first layout. Waiting for SizeChanged exposes both
+        // the wide panel and the compact thumbnail for one frame on narrow displays.
+        var margin = _main.Margin;
+        Reflow(new Size(Math.Clamp(availableSize.Width - margin.Left - margin.Right, 0, _main.MaxWidth),
+            Math.Clamp(availableSize.Height - margin.Top - margin.Bottom, 0, _main.MaxHeight)));
+        return base.MeasureOverride(availableSize);
+    }
+
     private void Reflow(Size size)
     {
         if (_disposed) return;
@@ -227,12 +234,12 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         _metrics.IsVisible = size.Height >= 405;
         if (_wide == wide) return;
         _wide = wide;
+        if (wasWide.HasValue) _kit.Motion.Enter(wide ? _preview : _attachment, y: 3, duration: 145);
         _preview.IsVisible = wide;
         _attachment.IsVisible = !wide;
         _sparkle.IsVisible = wide;
         _split.ColumnDefinitions = new ColumnDefinitions(wide ? "*,416" : "0,*");
         _split.ColumnSpacing = wide ? 20 : 0;
-        if (wasWide.HasValue) _kit.Motion.Enter(wide ? _preview : _attachment, y: 3, duration: 145);
     }
 
     private void UpdateInput()

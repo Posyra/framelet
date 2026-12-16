@@ -130,14 +130,14 @@ internal sealed partial class EditorWindow : Window
         }, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(KeyUpEvent, (_, e) => { if (e.Key == Key.Space) _canvas.IsPanning = false; }, RoutingStrategies.Tunnel);
         Deactivated += (_, _) => _canvas.IsPanning = false;
+        var firstOpen = true;
         Opened += (_, _) =>
         {
             _canvas.Focus();
+            if (!firstOpen) return;
+            firstOpen = false;
             if (frozen) _canvas.Shade(true);
-            else _k.Motion.Enter(_canvas, y: 3, scale: .99, duration: 201);
             RefreshTools();
-            _k.Motion.Enter(_top, y: -5, scale: .985, duration: 180);
-            if (_hints.IsVisible) _k.Motion.Enter(_hints, y: 5, delay: 24, duration: 195);
             if (!frozen && (_askFirst || _scrollFirst || _isNewCapture)) Dispatcher.UIThread.Post(Selected);
         };
         SizeChanged += (_, _) => Reposition();
@@ -153,6 +153,11 @@ internal sealed partial class EditorWindow : Window
             _lifetime.Dispose();
         };
         RefreshTools();
+        // A frozen desktop is the first frame. Only chrome and shade animate over it.
+        if (!frozen) _k.Motion.Enter(_canvas, y: 3, scale: .99, duration: 201);
+        if (_top.IsVisible) _k.Motion.Enter(_top, y: -5, scale: .985, duration: 180);
+        if (_hints.IsVisible) _k.Motion.Enter(_hints, y: 5, delay: 24, duration: 195);
+        if (_bar.IsVisible) _k.Motion.Enter(_bar, y: 4, scale: .99, duration: 165);
     }
 
     // Preserve in-progress annotations if the captured display disconnects or changes size.

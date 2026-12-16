@@ -78,6 +78,8 @@ internal static class PickerChecks
                 for (var i = entries.Length - 1; i >= 0; i--) shelf.History.Remember(entries[i] with { Time = originalTime.AddMinutes(-i * 4) });
                 if (!chinese) await DismissalAsync(owner, shelf, settings, host, check);
                 var picker = new ClipboardPicker(shelf, settings, chinese ? ClipAction.Pin : ClipAction.Paste);
+                check(picker.Content is Control { Opacity: > 0 and < 1, RenderTransform.Value.IsIdentity: false },
+                    "the clipboard surface is primed before native Show");
                 picker.Show();
                 await SettleAsync(host, picker);
                 var surface = Find<Border>(picker, "ClipboardChooser");

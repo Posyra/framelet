@@ -98,6 +98,7 @@ internal sealed class PixelCanvas : Control, IDisposable
         if (PageRender.NeedsBands(source.Width, source.Height)) _tiles = new PageTiles();
         source.SetImmutable();
         IsFrozen = isFrozen;
+        if (isFrozen && _motion != MotionChoice.Off) _shade = .16f;
         HasGrid = settings.HasThirds;
         _guides = HasGrid ? 1 : 0;
         Document = new(source.Width, source.Height, !isFrozen, settings.UndoLimit);

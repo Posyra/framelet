@@ -48,6 +48,7 @@ internal static class ScrollChecks
         await IntermittentAsync(host, check);
         var canceled = false;
         var countdown = new Feedback(settings, host.Services.GetRequiredService<IWindowHelper>(), "3", false, () => canceled = true);
+        check(countdown.Position != default, "feedback has a screen position before its first native paint");
         countdown.Show();
         try
         {
@@ -100,6 +101,8 @@ internal static class ScrollChecks
                 var at = reads switch { 1 or 3 => 700, 2 or 4 => 0, _ => Math.Min((reads - 3) / 2, 4) * 25 };
                 return Task.FromResult(PixelChecks.Pattern(320, 235, at));
             }, 1, default);
+        check(overlay.Content is Control { Opacity: > 0 and < 1, RenderTransform.Value.IsIdentity: false },
+            "the scroll dock has its entrance state before Show");
         overlay.Show();
         var summary = Find<TextBlock>(overlay, "ScrollSummary");
         var guide = Find<TextBlock>(overlay, "ScrollGuide");

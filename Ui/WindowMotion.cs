@@ -33,11 +33,13 @@ internal sealed class WindowMotion
             // Always take the exact destination at rest, even on a fractional-DPI screen.
             var x = p == 1 ? position.X : Lerp(origin.X, position.X, p);
             var y = p == 1 ? position.Y : Lerp(origin.Y, position.Y, p);
-            _window.Width = p == 1 ? width : Lerp(w, width, p);
-            _window.Height = p == 1 ? height : Lerp(h, height, p);
+            var nextWidth = p == 1 ? width : Lerp(w, width, p);
+            var nextHeight = p == 1 ? height : Lerp(h, height, p);
+            content?.Invoke(p);
+            if (_window.Width != nextWidth) _window.Width = nextWidth;
+            if (_window.Height != nextHeight) _window.Height = nextHeight;
             var point = new PixelPoint(x, y);
             if (_window.Position != point) _window.Position = point;
-            content?.Invoke(p);
         }
         if (_motion.Mode != MotionChoice.Full || !_window.IsVisible || !double.IsFinite(w + h) || duration <= 0 ||
             (w == width && h == height && origin == position && content is null))

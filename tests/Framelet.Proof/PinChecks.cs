@@ -57,6 +57,11 @@ internal static class PinChecks
                 var pin = await board.AddAsync(clip, default);
                 await SettleAsync(host, pin);
                 var surface = Find<Border>(pin, "PinSurface");
+                await AppearanceChecks.UntilAsync(host, () => surface.Opacity == 1 && surface.RenderTransform?.Value.IsIdentity != false);
+                pin.Hide();
+                pin.Show();
+                check(surface.Opacity == 1 && surface.RenderTransform?.Value.IsIdentity != false,
+                    "a temporary capture hide/show does not replay the pin entrance");
                 pin.MouseMove(new Point(120, 135));
                 await SettleAsync(host, pin);
                 var more = Find<Button>(pin, "PinMore");

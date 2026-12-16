@@ -81,8 +81,8 @@ internal sealed class Motion(MotionChoice preference)
         if (visible == Showing(element)) return;
         if (visible)
         {
-            element.IsVisible = true;
             Enter(element, y, scale: scale, duration: duration);
+            element.IsVisible = true;
         }
         else Exit(element, () => element.IsVisible = false, scale, -y * .6);
     }
@@ -173,8 +173,23 @@ internal sealed class Motion(MotionChoice preference)
         var generation = ++state.Generation;
         var reversed = state.IsExiting;
         FinishExit(surface, state, cancel: true);
-        if (surface.IsAttachedToVisualTree()) { Start(); return; }
-        surface.AttachedToVisualTree += Attach;
+        // Prepare while detached or hidden. Native Show and visibility notifications can
+        // paint synchronously, before Loaded or the first scheduled transition tick.
+        var reduced = Mode == MotionChoice.Reduced;
+        var offset = reduced ? TimeSpan.Zero : Ms(delay);
+        var opacity = reversed ? surface.Opacity : reduced ? .78 : .36;
+        var transform = reversed ? surface.RenderTransform : Transform(x, y, scale);
+        surface.Transitions = null;
+        surface.Opacity = opacity;
+        if (!reduced) surface.RenderTransform = transform;
+        surface.Transitions =
+        [
+            new DoubleTransition { Property = Visual.OpacityProperty, Duration = Ms(reduced ? 85 : Math.Min(150, duration)), Delay = offset, Easing = Ease }
+        ];
+        if (!reduced)
+            surface.Transitions.Add(new TransformOperationsTransition { Property = Visual.RenderTransformProperty, Duration = Ms(duration), Delay = offset, Easing = Glide });
+        if (surface.IsAttachedToVisualTree()) Start();
+        else surface.AttachedToVisualTree += Attach;
         void Attach(object? sender, VisualTreeAttachmentEventArgs e)
         {
             surface.AttachedToVisualTree -= Attach;
@@ -183,19 +198,6 @@ internal sealed class Motion(MotionChoice preference)
         void Start()
         {
             if (generation != state.Generation) return;
-            var reduced = Mode == MotionChoice.Reduced;
-            var offset = reduced ? TimeSpan.Zero : Ms(delay);
-            var opacity = reversed ? surface.Opacity : reduced ? .78 : .36;
-            var transform = reversed ? surface.RenderTransform : Transform(x, y, scale);
-            surface.Transitions = null;
-            surface.Opacity = opacity;
-            if (!reduced) surface.RenderTransform = transform;
-            surface.Transitions =
-            [
-                new DoubleTransition { Property = Visual.OpacityProperty, Duration = Ms(reduced ? 85 : Math.Min(150, duration)), Delay = offset, Easing = Ease }
-            ];
-            if (!reduced)
-                surface.Transitions.Add(new TransformOperationsTransition { Property = Visual.RenderTransformProperty, Duration = Ms(duration), Delay = offset, Easing = Glide });
             Dispatcher.UIThread.Post(() =>
             {
                 if (generation != state.Generation) return;

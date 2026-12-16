@@ -89,9 +89,9 @@ internal sealed class ClipboardPicker : Window
             if (_retiring) e.Handled = true;
             else _browser.HandleKey(this, e);
         }, RoutingStrategies.Tunnel);
+        kit.Motion.Enter(surface, y: 3, scale: .98, duration: 155);
         Opened += (_, _) =>
         {
-            kit.Motion.Enter(surface, y: 3, scale: .98, duration: 155);
             _browser.FocusQuery();
             SetDismissal(settings.ShouldDismissClipboard);
         };

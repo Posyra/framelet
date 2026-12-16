@@ -34,7 +34,17 @@ internal static class AppearanceChecks
                 Ratio(palette.Muted, palette.Ground), Ratio(palette.OnSolid, palette.Solid), Ratio(palette.OnSolid, palette.Main.Active) }.Min();
             check(contrast >= 4.5, $"{scheme} {(dark ? "night" : "day")} primary and secondary text contrast ≥ 4.5 ({contrast:0.00})");
         }
-        var row = new StackPanel();
+        var detached = new Border { IsVisible = false };
+        var motion = new Ui.Motion(MotionChoice.Full);
+        var flashed = false;
+        detached.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Visual.IsVisibleProperty && detached.IsVisible && detached.Opacity == 1) flashed = true;
+        };
+        motion.Present(detached, true, y: 5, scale: .975);
+        check(!flashed && detached.Opacity is > 0 and < 1 && detached.RenderTransform?.Value.IsIdentity == false,
+            "a detached panel has its entry transform and opacity before the visibility notification");
+        var row = new StackPanel { Children = { detached } };
         var window = new Window { Width = 320, Height = 224, Content = row };
         window.Show();
         try

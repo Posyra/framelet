@@ -81,7 +81,7 @@ internal sealed class DisplayShade : Window
         ShowActivated = false;
         Focusable = false;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
-        Background = new SolidColorBrush(Color.FromArgb((byte)Math.Clamp(255 * dim / 100, 1, 230), 14, 30, 51));
+        Background = new SolidColorBrush(Color.FromArgb((byte)Math.Clamp(255 * dim / 100, 1, 230), 0, 0, 0));
         Cursor = new Cursor(StandardCursorType.Cross);
         var hint = kit.Card(Row(8, kit.Icon(Glyph.DeviceDesktop, 18, kit.Accent),
             kit.Text(Of("单击切换到此屏幕", "Click to capture this display"), 13, kit.Ink, FontWeight.Medium)), 14, 10, shadow: true).Center();

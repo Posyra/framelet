@@ -147,9 +147,10 @@ internal sealed class PinWindow : Window
         };
         PointerExited += (_, _) => { _k.Motion.Present(_toolbar, false, y: -4); _dragStart = null; };
         Deactivated += (_, _) => { if (!_popup.IsOpen) CloseMenu(); };
+        // Do not replay the entrance on the temporary Hide/Show around a capture.
+        _k.Motion.Enter(_frame, y: 5, scale: .968, duration: 205);
         Opened += (_, _) =>
         {
-            _k.Motion.Enter(_frame, y: 5, scale: .968, duration: 205);
             ApplyWindow();
             try { windows.SetCornerRadius(this, settings.PinRadius); }
             catch (NotSupportedException) { }
@@ -189,7 +190,11 @@ internal sealed class PinWindow : Window
         _hiding = false;
         IsThrough = false;
         ApplyWindow();
-        if (!IsVisible) Show();
+        if (!IsVisible)
+        {
+            _k.Motion.Enter(_frame, y: 5, scale: .968, duration: 205);
+            Show();
+        }
         else if (reversing) _k.Motion.Enter(_frame, y: 4, scale: .97, duration: 190);
         _windows.RaiseWindow(this);
         StateChanged?.Invoke();

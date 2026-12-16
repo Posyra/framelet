@@ -45,17 +45,21 @@ internal sealed class Feedback : Window
         Content = _card = k.Card(content, 16, 9, k.Glass).Named("Feedback");
         WindowStartupLocation = WindowStartupLocation.Manual;
         var place = FloatingPlacement.Choose(Screens, FloatingPosition.Display, pointer);
-        void CenterToast()
+        void CenterToast(double width)
         {
-            if (!IsVisible) return;
-            Position = new PixelPoint(place.Work.Center.X - (int)(ClientSize.Width * place.Density / 2), place.Work.Y + (int)(26 * place.Density));
+            if (!double.IsFinite(width) || width <= 0) return;
+            var x = place.Work.Center.X - (int)Math.Round(width * place.Density * .5);
+            var target = new PixelPoint(x, place.Work.Y + (int)Math.Round(26 * place.Density));
+            if (Position != target) Position = target;
         }
-        SizeChanged += (_, _) => CenterToast();
+        _card.Measure(new Size(place.Work.Width / place.Density, double.PositiveInfinity));
+        CenterToast(_card.DesiredSize.Width);
+        k.Motion.Enter(_card, y: -4, scale: .965, duration: 175);
+        SizeChanged += (_, e) => CenterToast(e.NewSize.Width);
         Opened += (_, _) =>
         {
             helper.SetWindowProperties(this, WindowInputMode.NonActivating, abort is not null, WindowLayer.Overlay);
-            CenterToast();
-            k.Motion.Enter(_card, y: -4, scale: .965, duration: 175);
+            CenterToast(ClientSize.Width);
             if (abort is not null) return;
             _timer.Interval = TimeSpan.FromMilliseconds(isError ? 4300 : 1550);
             _timer.Start();

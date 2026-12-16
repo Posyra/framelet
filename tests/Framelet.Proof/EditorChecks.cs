@@ -34,7 +34,7 @@ internal static class EditorChecks
             foreach (var chinese in new[] { false, true })
             {
                 LocaleManager.CurrentLocale = chinese ? LocaleName.ZhHans : LocaleName.En;
-                var settings = new FrameletSettings { Theme = chinese ? ThemeChoice.Dark : ThemeChoice.Light, TextSize = 31, StrokeWidth = 6, PenColor = "#FF603E" };
+                var settings = new FrameletSettings { Theme = chinese ? ThemeChoice.Dark : ThemeChoice.Light, Motion = MotionChoice.Full, TextSize = 31, StrokeWidth = 6, PenColor = "#FF603E" };
                 var suffix = chinese ? ".zh-Hans" : "";
                 EditorResult? received = null;
                 var deliveries = 0;
@@ -46,6 +46,10 @@ internal static class EditorChecks
                 }, new PixelRect(0, 0, 1254, 706), isNewCapture: true);
                 var layers = new List<bool>();
                 editor.TextInputModeChanged += layers.Add;
+                var initial = ((Panel)editor.Content!).Children;
+                check(initial.OfType<PixelCanvas>().Single().Opacity == 1 &&
+                    initial.OfType<Canvas>().Single().Children.First() is Control { Opacity: > 0 and < 1, RenderTransform.Value.IsIdentity: false },
+                    "frozen pixels are opaque and the toolbar is primed before native Show");
                 editor.Show();
                 try
                 {

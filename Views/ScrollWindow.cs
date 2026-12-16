@@ -159,13 +159,13 @@ internal sealed partial class ScrollWindow : Window
             args.Handled = true;
         };
         State(_manual ? NextFrame() : Progress(), _manual ? Of("手动采集", "Manual") : Of("开始滚动", "Start scrolling"));
+        _k.Motion.Enter(_bar, y: 5, scale: .985, duration: 155);
         Opened += (_, _) =>
         {
             if (_started) return;
             _started = true;
             helper.SetWindowProperties(this, WindowInputMode.NonActivating, layer: WindowLayer.Overlay);
             _excluded = ScrollCapture.Exclude(this);
-            _k.Motion.Enter(_bar, y: 5, scale: .985, duration: 155);
             _worker = SampleAsync();
         };
         Closed += (_, _) =>
@@ -465,7 +465,6 @@ internal sealed partial class ScrollWindow : Window
                 {
                     Show();
                     _excluded = ScrollCapture.Exclude(this);
-                    _k.Motion.Enter(_bar, y: 3, scale: .99, duration: 142);
                 }
             }
         }
