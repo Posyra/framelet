@@ -29,8 +29,7 @@ internal static partial class PagePng
         using var band = CaptureSurface.Create(size.Width, rows);
         using var unpacked = new SKBitmap(size.Width, rows, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         using var target = new SKCanvas(band);
-        using var navigator = preview is null ? null : new SKCanvas(preview);
-        navigator?.Clear(SKColors.Transparent);
+        var navigator = preview is null ? null : new PreviewGrid(size, preview);
         using var packed = band.PeekPixels();
         using var rgba = unpacked.PeekPixels();
         using var blocks = new DataChunks(output);
@@ -43,12 +42,7 @@ internal static partial class PagePng
                 var count = Math.Min(rows, size.Height - top);
                 target.Clear(SKColors.Transparent);
                 using (var state = new SKAutoCanvasRestore(target)) paint(target, top, count);
-                if (navigator is not null && preview is not null)
-                {
-                    var y = (float)((double)top * preview.Height / size.Height);
-                    var bottom = (float)((double)(top + count) * preview.Height / size.Height);
-                    navigator.DrawBitmap(band, SKRect.Create(size.Width, count), new(0, y, preview.Width, bottom), Pixels.Smooth);
-                }
+                navigator?.Add(band, 0, count);
                 if (!packed.ReadPixels(rgba)) throw new InvalidDataException("Failed to transfer PNG pixels.");
                 var data = unpacked.GetPixelSpan();
                 for (var row = 0; row < count; row++)

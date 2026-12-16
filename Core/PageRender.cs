@@ -85,22 +85,15 @@ internal sealed class PageRender(SKImage source, Scene scene, FrameStyle style)
         var result = CaptureSurface.Create(width, height);
         try
         {
-            using (var canvas = new SKCanvas(result))
+            var grid = new PreviewGrid(Size, result);
+            using var tile = CaptureSurface.Create(Size.Width, Math.Min(Size.Height, CaptureSurface.BandHeight(Size.Width)));
+            using var target = new SKCanvas(tile);
+            ForEachBand((top, count) =>
             {
-                canvas.Clear(SKColors.Transparent);
-                ForEachBand((top, count) =>
-                {
-                    using var tile = CaptureSurface.Create(Size.Width, count);
-                    using (var target = new SKCanvas(tile))
-                    {
-                        target.Clear(SKColors.Transparent);
-                        PaintBand(target, top, count);
-                    }
-                    var y = (float)((double)top * height / Size.Height);
-                    var bottom = (float)((double)(top + count) * height / Size.Height);
-                    canvas.DrawBitmap(tile, new SKRect(0, y, width, bottom), Pixels.Smooth);
-                }, token);
-            }
+                target.Clear(SKColors.Transparent);
+                using (var state = new SKAutoCanvasRestore(target)) PaintBand(target, top, count);
+                grid.Add(tile, 0, count);
+            }, token);
             result.SetImmutable();
             return result;
         }

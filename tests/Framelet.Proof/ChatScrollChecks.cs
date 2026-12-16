@@ -32,6 +32,8 @@ internal static class ChatScrollChecks
         Baselines(page, check);
         MarkerFree(check);
         GlyphGaps(page, check);
+        ScaledRows(page, check);
+        Boundaries(check);
     }
 
     private static void Series(SKBitmap page, int[] stops, int density, bool disappearing, string label,
@@ -57,6 +59,78 @@ internal static class ChatScrollChecks
         using var reference = View(page, stops.Min(), Height + total, density, !disappearing);
         using var assembled = join.Finish();
         check(valid && Same(reference, assembled), $"{label} · no missing rows or interior controls ({positions.Count} joins)");
+    }
+
+    private static void ScaledRows(SKBitmap page, Action<bool, string> check)
+    {
+        using var join = new ScrollJoiner(View(page, 0, Height, 2, true));
+        foreach (var stop in new[] { 348, 658, 995, 1439, 1860 })
+        {
+            using var next = View(page, stop, Height, 2, stop != 1860);
+            if (join.Append(next) != JoinState.Added) { check(false, $"lost row before 30% check at {stop}"); return; }
+        }
+        using var expected = View(page, 0, Height + 1860, 2, false);
+        using var stitched = join.Finish();
+        using var image = SKImage.FromBitmap(stitched);
+        var render = new PageRender(image, new Scene(new(0, 0, stitched.Width, stitched.Height), []), default);
+        var maxSide = (int)Math.Round(expected.Height * .30);
+        using var navigation = join.Thumbnail(476, maxSide);
+        using var scaled = render.Preview(maxSide, default);
+        using var stream = new MemoryStream();
+        using var exported = CaptureSurface.Create(scaled.Width, scaled.Height);
+        render.WritePng(stream, default, exported);
+        using var decoded = Pixels.Decode(stream.ToArray());
+        check(Same(expected, decoded), "a decoded long PNG matches every pixel of the continuous Retina chat document");
+        foreach (var (bitmap, name) in new[] { (navigation, "live"), (scaled, "preview"), (exported, "PNG navigator") })
+            CheckScale(expected, bitmap, "30% " + name, check);
+    }
+
+    private static void Boundaries(Action<bool, string> check)
+    {
+        using var source = PixelChecks.Pattern(83, 517);
+        // Exercise transparent pixels and full-contrast transitions immediately on
+        // either side of a seam. Render each test once as a whole and once per row.
+        using (var paint = new SKPaint { BlendMode = SKBlendMode.Src })
+        using (var canvas = new SKCanvas(source))
+        {
+            for (var n = 1; n < source.Height; n += 5)
+            {
+                paint.Color = SKColors.Transparent;
+                canvas.DrawRect(0, n - 1, source.Width, 1, paint);
+                paint.Color = SKColors.White;
+                canvas.DrawRect(0, n, source.Width, 1, paint);
+            }
+        }
+        foreach (var size in new[] { new SKSizeI(1, 1), new(7, 160), new(25, 155), new(71, 500), new(83, 516), new(83, 517) })
+        {
+            using var single = CaptureSurface.Create(size.Width, size.Height);
+            using var split = CaptureSurface.Create(size.Width, size.Height);
+            new PreviewGrid(source.Info.Size, single).Add(source, 0, source.Height);
+            var rows = new PreviewGrid(source.Info.Size, split);
+            for (var y = 0; y < source.Height; y++) rows.Add(source, y, 1);
+            check(Same(single, split), $"the same {size.Width} × {size.Height} preview across 516 single-row transparent seams");
+            CheckScale(source, split, "one-row bands", check);
+        }
+    }
+
+    private static void CheckScale(SKBitmap expected, SKBitmap scaled, string name, Action<bool, string> check)
+    {
+        using var reference = CaptureSurface.Create(scaled.Width, scaled.Height);
+        using (var canvas = new SKCanvas(reference))
+            canvas.DrawBitmap(expected, SKRect.Create(scaled.Width, scaled.Height), Pixels.Smooth);
+        var a = reference.GetPixelSpan();
+        var b = scaled.GetPixelSpan();
+        int worst = 0, errors = 0, first = -1, last = -1;
+        for (int i = 0; i < a.Length; i++)
+        {
+            var difference = Math.Abs(a[i] - b[i]);
+            worst = Math.Max(worst, difference);
+            if (difference <= 2) continue;
+            if (first < 0) first = i / reference.RowBytes;
+            last = i / reference.RowBytes;
+            errors++;
+        }
+        check(errors == 0, $"{name} follows a single continuous pixel grid ({scaled.Width}x{scaled.Height} · {errors} channels · max {worst} · rows {first}…{last})");
     }
 
     private static bool Same(SKBitmap expected, SKBitmap actual)

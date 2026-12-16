@@ -306,30 +306,64 @@ internal sealed class ScrollJoiner : IDisposable
         catch { overview.Dispose(); throw; }
     }
 
+    private void Reduce(SKBitmap result, int top, int rows)
+    {
+        var grid = new PreviewGrid(new(Width, rows), result);
+        var tail = _previous.Height - _cut;
+        if (Direction < 0)
+        {
+            if (top < tail) grid.Add(_previous, top, Math.Min(rows, tail - top));
+            var y = tail;
+            for (var i = _strips.Count - 1; i >= 0 && y < top + rows; i--)
+            {
+                _strips[i].Sample(grid, y, top, top + rows);
+                y += _strips[i].Height;
+            }
+        }
+        else
+        {
+            var y = 0;
+            foreach (var strip in _strips)
+            {
+                strip.Sample(grid, y, top, top + rows);
+                y += strip.Height;
+            }
+            var start = Math.Max(y, top);
+            if (start < top + rows) grid.Add(_previous, _cut + (start - y), top + rows - start);
+        }
+    }
+
     private SKBitmap Draw(int width, int height, int top = 0, int rows = 0)
     {
         var result = CaptureSurface.Create(width, height);
         try
         {
+            if (rows == 0) rows = Height;
+            // For very large pages use archived overview proxies to avoid paging
+            // in old screenfuls on every tick. The export always uses source rows.
+            var reduced = _archived == 0 && (width < Width || height < rows);
+            if (reduced) Reduce(result, top, rows);
             using (var canvas = new SKCanvas(result))
             {
-                canvas.Clear(SKColors.Transparent);
-                var sampling = width == Width && height == Height ? Pixels.Sharp : Pixels.Smooth;
-                if (rows == 0) rows = Height;
                 canvas.Scale(width / (float)Width, height / (float)rows);
                 if (top != 0) canvas.Translate(0, -top);
-                var y = Direction < 0 ? Height : 0;
-                foreach (var strip in _strips)
+                if (!reduced)
                 {
-                    if (Direction < 0) y -= strip.Height;
-                    if (y < top + rows && y + strip.Height > top) strip.Paint(canvas, y, rows == Height && width < Width && width <= 476);
-                    if (Direction >= 0) y += strip.Height;
+                    canvas.Clear(SKColors.Transparent);
+                    var sampling = width == Width && height == rows ? Pixels.Sharp : Pixels.Smooth;
+                    var y = Direction < 0 ? Height : 0;
+                    foreach (var strip in _strips)
+                    {
+                        if (Direction < 0) y -= strip.Height;
+                        if (y < top + rows && y + strip.Height > top) strip.Paint(canvas, y, rows == Height && width < Width && width <= 476);
+                        if (Direction >= 0) y += strip.Height;
+                    }
+                    var tail = _previous.Height - _cut;
+                    var origin = Direction < 0 ? 0 : _cut;
+                    canvas.DrawBitmap(_previous, SKRect.Create(0, origin, Width, tail),
+                        SKRect.Create(0, Direction < 0 ? 0 : y, Width, tail), sampling);
                 }
-                var tail = _previous.Height - _cut;
-                var origin = Direction < 0 ? 0 : _cut;
-                canvas.DrawBitmap(_previous, SKRect.Create(0, origin, Width, tail),
-                    SKRect.Create(0, Direction < 0 ? 0 : y, Width, tail), sampling);
-                _sides.Paint(canvas, _original, Height - _original.Height);
+                _sides.Paint(canvas, _original, Height - _original.Height, width < Width || height < rows);
             }
             result.SetImmutable();
             return result;

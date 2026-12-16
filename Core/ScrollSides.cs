@@ -197,9 +197,10 @@ internal readonly record struct ScrollSides(int Left, int Right, Rail LeftRail, 
         return parts?.ToArray();
     }
 
-    public void Paint(SKCanvas canvas, SKBitmap source, int added)
+    public void Paint(SKCanvas canvas, SKBitmap source, int added, bool reduced = false)
     {
         if (added <= 0) return;
+        var sampling = reduced ? Pixels.Smooth : Pixels.Sharp;
         if (LeftRail.Split > 0) Extend(0, Left, LeftRail);
         if (RightRail.Split > 0) Extend(Right, source.Width - Right, RightRail);
 
@@ -217,12 +218,12 @@ internal readonly record struct ScrollSides(int Left, int Right, Rail LeftRail, 
                 {
                     var original = SKRect.Create(area.Left, area.Top, area.Width, area.Height);
                     var footer = SKRect.Create(area.Left, area.Top + added, area.Width, area.Height);
-                    canvas.DrawBitmap(source, SKRect.Create(area.Left, area.Bottom, area.Width, 1), footer, Pixels.Sharp, paint);
-                    canvas.DrawBitmap(source, original, original, Pixels.Sharp, paint);
+                    canvas.DrawBitmap(source, SKRect.Create(area.Left, area.Bottom, area.Width, 1), footer, sampling, paint);
+                    canvas.DrawBitmap(source, original, original, sampling, paint);
                 }
             }
             void Blit(int y, int sourceHeight, int to, int height) => canvas.DrawBitmap(source,
-                SKRect.Create(x, y, width, sourceHeight), SKRect.Create(x, to, width, height), Pixels.Sharp, paint);
+                SKRect.Create(x, y, width, sourceHeight), SKRect.Create(x, to, width, height), sampling, paint);
         }
     }
 }
