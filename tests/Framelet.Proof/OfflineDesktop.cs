@@ -52,6 +52,7 @@ internal sealed class OfflineDesktop : IAsyncDisposable, IVisualElementBackend
     private bool _unavailable;
     private VisualElementLocator _lastScreen;
     private int _activeImages;
+    public Action? Sampling { get; set; }
     private readonly List<VisualElementQueryRequest> _queries = [];
 
     public VisualElementQueryResult? Query(VisualElementRetention retention, VisualElementLocator locator,
@@ -79,6 +80,7 @@ internal sealed class OfflineDesktop : IAsyncDisposable, IVisualElementBackend
         protected override Task<IVisualElementCapture> CaptureCoreAsync(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            backend.Sampling?.Invoke();
             Interlocked.Increment(ref backend._activeImages);
             return Task.FromResult<IVisualElementCapture>(new Capture(backend, backend._screen));
         }

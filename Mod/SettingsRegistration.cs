@@ -41,12 +41,18 @@ internal sealed class SettingsRegistration : IAsyncDisposable
             var migrate = !loaded.ContainsKey(promptRevision);
             if (migrate && engine.Settings.DefaultRecipe == Recipe.Explain && string.IsNullOrWhiteSpace(engine.Settings.CustomQuestion))
                 engine.Settings.DefaultRecipe = Recipe.Custom;
+            // 1.4.0 wrote true even for untouched installs. Apply the new default once,
+            // then honor the user's choice, including an explicit request to hide Chatlet.
+            const string captureRevision = "ChatletCaptureRevision";
+            var migrateCapture = !loaded.ContainsKey(captureRevision);
+            if (migrateCapture) engine.Settings.ShouldHideChatlet = false;
             var accepted = JsonSerializer.SerializeToNode(engine.Settings, json.FrameletSettings)!.AsObject();
-            if (migrate || accepted.Any(property => !JsonNode.DeepEquals(property.Value, loaded[property.Key])))
+            if (migrate || migrateCapture || accepted.Any(property => !JsonNode.DeepEquals(property.Value, loaded[property.Key])))
             {
                 engine.Storage.Edit(root =>
                 {
                     if (migrate) root[promptRevision] = 1;
+                    if (migrateCapture) root[captureRevision] = 1;
                     foreach (var (key, value) in accepted)
                         root[key] = value?.DeepClone();
                 }, signalChange: true);

@@ -14,7 +14,7 @@ Press **F2** to make a selection or use an existing one. A new image opens with 
 
 ## Continue in Chatlet
 
-With Chatlet 1.1 or later, **Show questions and drafts in** follows Chatlet’s scene rules or opens a bubble, capsule or full chat. Capture hides Chatlet by default. The bubble also offers annotation, scroll capture and clipboard editing. With text and companion pins enabled, click the pin to keep an answer or a usage snapshot from Context Insight 1.3 or later on your desktop without changing the clipboard.
+With Chatlet 1.1 or later, **Show questions and drafts in** follows Chatlet’s scene rules or opens a bubble, capsule or full chat. Screenshots now include the visible bubble or capsule. Upgrading from 1.4.0 resets **Temporarily hide Chatlet during capture** once. Turn it back on in Framelet settings to exclude conversations. The bubble also offers annotation, scroll capture and clipboard editing. With text and companion pins enabled, click the pin to keep an answer or a usage snapshot from Context Insight 1.3 or later on your desktop without changing the clipboard.
 
 ## Clipboard history
 

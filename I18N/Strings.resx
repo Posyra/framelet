@@ -129,6 +129,7 @@
   <data name="Framelet_AllowCompanionPins" xml:space="preserve"><value>Pin answers and context usage</value></data>
   <data name="Framelet_AllowCompanionPins_Help" xml:space="preserve"><value>Pin an answer from Chatlet or a usage snapshot from Context Insight without changing the clipboard. Requires text pins.</value></data>
   <data name="Framelet_ShouldHideChatlet" xml:space="preserve"><value>Temporarily hide Chatlet during capture</value></data>
+  <data name="Framelet_ShouldHideChatlet_Help" xml:space="preserve"><value>Leave off to include the visible bubble or capsule in screenshots. Turn on to keep your conversation out of captures.</value></data>
   <data name="Framelet_Chat" xml:space="preserve"><value>Send to</value></data>
   <data name="Framelet_Chat_Help" xml:space="preserve"><value>Existing drafts stay intact. A temporary chat can still send the image to your configured provider.</value></data>
   <data name="Framelet_DefaultRecipe" xml:space="preserve"><value>Initial action</value></data>

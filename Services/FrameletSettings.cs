@@ -505,9 +505,9 @@ public sealed partial class FrameletSettings : ObservableObject
     [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
     public bool AllowCompanionPins { get; set => SetProperty(ref field, value); } = true;
 
-    [DynamicLocaleKey(LocaleKey.Framelet_ShouldHideChatlet)]
+    [DynamicLocaleKey(LocaleKey.Framelet_ShouldHideChatlet, LocaleKey.Framelet_ShouldHideChatlet_Help)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
-    public bool ShouldHideChatlet { get; set => SetProperty(ref field, value); } = true;
+    public bool ShouldHideChatlet { get; set => SetProperty(ref field, value); }
 
     [DynamicLocaleKey(LocaleKey.Framelet_Chat, LocaleKey.Framelet_Chat_Help)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]

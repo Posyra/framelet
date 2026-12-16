@@ -68,6 +68,7 @@ try
         if (args.Contains("--picker")) { await PickerChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--vision")) { await VisionChecks.RunAsync(host, Check); return; }
         await desktop.CheckAsync(host, Check);
+        await CaptureVisibilityChecks.RunAsync(host, desktop, Check);
         if (args.Contains("--lifetime")) { await HostChecks.RunAsync(host, zip, output, Check); return; }
         if (args.Contains("--capture")) return;
         PixelChecks.Run(Check);

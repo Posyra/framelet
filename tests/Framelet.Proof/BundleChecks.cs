@@ -64,8 +64,17 @@ internal static class BundleChecks
             check(migrated["IsLightweightClipboard"]?.GetValue<bool>() == true && migrated["ShouldDismissClipboard"]?.GetValue<bool>() == true &&
                 migrated["ClipboardPopupRows"]?.GetValue<int>() == 7 && migrated["ShadeOtherDisplays"]?.GetValue<bool>() == true,
                 "upgrade fills the missing popup and display settings without a reset");
+            check(migrated["ShouldHideChatlet"]?.GetValue<bool>() == false && migrated["ChatletCaptureRevision"]?.GetValue<int>() == 1,
+                "the previous release's serialized capture default migrates to include Chatlet");
+            migrated["ShouldHideChatlet"] = true;
+            await File.WriteAllTextAsync(settingsFile, migrated.ToJsonString(), token);
             var restored = await session.SetModEnabledAsync(ModId, true, cancellationToken: token);
             check(restored.IsSuccess, "the upgraded profile reopens after flushing normalized settings");
+            var persist = await session.SetModEnabledAsync(ModId, false, cancellationToken: token);
+            var saved = JsonNode.Parse(await File.ReadAllTextAsync(settingsFile, token))!.AsObject();
+            check(persist.IsSuccess && saved["ShouldHideChatlet"]?.GetValue<bool>() == true,
+                "a later explicit hide choice is not reset on restart");
+            await session.SetModEnabledAsync(ModId, true, cancellationToken: token);
         }
         var stop = await session.SetModEnabledAsync(ModId, false, cancellationToken: token);
         check(stop.IsSuccess && !(await session.GetStatusAsync(token)).IsRestartRequired,

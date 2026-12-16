@@ -96,7 +96,7 @@ internal sealed partial class FrameletSession
             main = active;
             main.Hide();
         }
-        var bubble = Settings.ShouldHideChatlet ? ChatletBridge.HideBubble() : null;
+        var bubble = ChatletBridge.BeginCapture(Settings.ShouldHideChatlet);
         return new Restore(() =>
         {
             if (main is { IsVisible: false, PlatformImpl: not null }) main.Show();

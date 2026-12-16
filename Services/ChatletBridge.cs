@@ -30,12 +30,16 @@ internal static class ChatletBridge
         if (!accepted) WeakReferenceMessenger.Default.Send(new CloakChatWindowMessage(false));
     }
 
-    internal static IDisposable? HideBubble()
+    internal static IDisposable? BeginCapture(bool hide)
     {
         IDisposable? lease = null;
         try
         {
-            WeakReferenceMessenger.Default.Send(Tuple.Create("framelet.capture", new Action<IDisposable>(handle =>
+            // Older Chatlet versions only understand the hide request. They stay visible
+            // for the new request without needing a dependency or sharing any image data.
+            var intent = hide ? "framelet.capture" : "framelet.capture.visible";
+            using var scope = AssemblyLoadContext.EnterContextualReflection(null);
+            WeakReferenceMessenger.Default.Send(Tuple.Create(intent, new Action<IDisposable>(handle =>
             {
                 if (lease is null) lease = handle;
                 else handle.Dispose();

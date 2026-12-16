@@ -62,7 +62,7 @@ Enable [Chatlet 1.1 or later](https://github.com/Posyra/chatlet), press `F2` and
 
 [![A screenshot question, an answer ready to pin and a follow-up draft in Chatlet](docs/examples/chatlet.png)](docs/examples/chatlet.png)
 
-- Start a question, annotate a capture, stitch a page, edit the clipboard or repeat an available region from Chatlet’s attachment menu. Capture hides the bubble and capsule by default. Cancelling brings them back.
+- Start a question, annotate a capture, stitch a page, edit the clipboard or repeat an available region from Chatlet’s attachment menu. Screenshots now include the visible bubble or capsule. Upgrading from 1.4.0 resets **Temporarily hide Chatlet during capture** once. Turn it back on in Framelet settings to exclude conversations.
 - Click the pin under a reply to keep the final text on your desktop. With [Context Insight 1.3 or later](https://github.com/Posyra/context-insight), pin a usage snapshot from the inspector. Neither action changes the clipboard.
 - Configure Chatlet actions, companion pins and capture visibility separately. Pinning a reading or reply also requires text pins.
 
