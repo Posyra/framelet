@@ -52,6 +52,7 @@ try
     await ModTestHost.RunAsync(async host =>
     {
         Check(Dispatcher.UIThread.CheckAccess(), "isolated Everywhere UI thread");
+        if (args.Contains("--chat-scroll")) { ChatScrollChecks.Run(Check); return; }
         if (args.Contains("--walkthrough")) { await Walkthrough.RecordAsync(host, output, Check); return; }
         if (args.Contains("--gigapage")) { LongPageChecks.Storage(Check, true); return; }
         if (args.Contains("--large-file")) { await LongPageChecks.LargeFileAsync(host.DataDirectory, Check); return; }

@@ -7,6 +7,7 @@ internal static class StitchChecks
 {
     public static void Run(Action<bool, string> check)
     {
+        ChatScrollChecks.Run(check);
         ScrollingFixtures.Test(check);
         ScrollLayoutChecks.Run(check);
         ContinuousCapture(check);

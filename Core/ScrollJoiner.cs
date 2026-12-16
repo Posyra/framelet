@@ -63,7 +63,7 @@ internal sealed class ScrollJoiner : IDisposable
         if (before.Direction != 0 && Math.Sign(shift) != before.Direction) return JoinState.Reversed;
         var advance = Math.Abs(shift);
         if (CoveredRows(_obstruction, shift) > h - advance) return JoinState.Obstructed;
-        Commit(before, new(shift, (h - shift) / 2, 0), _previous, token, _obstruction);
+        Commit(before, ScrollAlignment.Manual(before.Previous, _previous, shift, token), _previous, token, _obstruction);
         return JoinState.Added;
     }
 
@@ -92,7 +92,7 @@ internal sealed class ScrollJoiner : IDisposable
         if (manualShift is { } forced && (forced < -h || forced > h || forced == 0)) return JoinState.Uncertain;
         using var masked = obstruction.HasArea ? MaskPanel(next, obstruction) : null;
         next = masked ?? next;
-        var measured = manualShift is { } amount ? new ScrollMatch(amount, (h - amount) / 2, 0) :
+        var measured = manualShift is { } amount ? ScrollAlignment.Manual(_previous, next, amount, token) :
             ScrollAlignment.Measure(_previous, next, token);
         if (measured is not { } match) return JoinState.Uncertain;
         var direction = Math.Sign(match.Shift);

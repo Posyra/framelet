@@ -29,7 +29,7 @@ With Chatlet 1.1 or later, **Show questions and drafts in** follows Chatlet’s 
 
 Choose Scroll or press **J** in the editor. Select the region and scroll in one direction, keeping some overlap. Click the thumbnail to resize it. A magnified view shows the newest part of a tall page. Drag the dimensions or status line to move the toolbar and double-click to reset. Sampling pauses during a drag and resumes on release. Each fixed side panel appears once, with its background extended to fill the gap.
 
-If you scroll too far, roll back slightly to restore overlap. Pause to step through captures. Use the adjustment control to refine difficult seams, or undo the join. If continuous capture stops working, pick an equally sized frame manually. **F1** finishes and reopens the image with editable annotations.
+For repeated tables and code blocks, Framelet checks distinctive words and numbers, looks for a gap between lines and avoids floating buttons and fixed inputs. If you scroll too far, roll back slightly to restore overlap. Pause to step through captures. Use the adjustment control to refine difficult seams, or undo the join. If continuous capture stops working, pick an equally sized frame manually. **F1** finishes and reopens the image with editable annotations.
 
 In the long-page editor, **W** fits the width. Use the wheel, right-hand slider or **Page Up / Page Down** to read. **Home / End** jump to the ends and **0** restores the full page. Framelet imposes no fixed sample count, edge length or total pixel limit. Large captures use private temporary files that are released after use. Free storage, memory and file formats affect practical size.
 

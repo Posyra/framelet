@@ -96,13 +96,13 @@ Framelet follows Everywhere’s light, dark and accent changes live, including t
 1. Choose Scroll in the workspace or press `J` before or after selecting a region. You can start with annotations in place. Scroll up or down, keeping some overlap between views.
 2. **Watch the thumbnail.** Click it to expand or collapse. As the page grows, a close-up shows the newest section beside the full page. Drag the dimensions or status line to move the toolbar and double-click to reset it. Capture pauses during a drag and resumes on release. Hover over a button for a hint in the same bar.
 3. **Scroll between fixed panels.** Framelet follows moving details, uses small identifiers to match similar rows and avoids fixed or frosted edges. Each static side panel appears once, with quiet space extended between its controls. You can turn off side filling, live preview or adaptive sampling separately.
-4. **Recover a seam.** Blank pages, identical rows or a jump over a whole screen can leave no shared anchor. Scroll back a little and matching resumes when overlap returns. Pause to step through captures, fine-tune the seam with the slider and `−` `+` buttons, or undo the last join. If live capture fails, use the system picker to add an equally sized area.
+4. **Recover a seam.** Repeated code and tables are checked against distinctive words and numbers. Joins favor clear gaps between lines away from floating buttons and sticky footers. Blank pages, identical rows or a jump over a whole screen can leave no shared anchor. Scroll back a little and matching resumes when overlap returns. Pause to step through captures, fine-tune the seam with the slider and `−` `+` buttons, or undo the last join. If live capture fails, use the system picker to add an equally sized area.
 5. **Press `F1` to finish.** Automatic capture checks the final scroll position. You can stop assembly without losing the joined sections. The first frame’s marks remain editable.
 6. **Press `W` to fit the width.** Use the wheel, the right-hand slider or `Page Up` / `Page Down` to read. `Home` and `End` jump to the first and last rows. `0` shows the whole page. Very tall pages open at full width automatically. Switching views preserves the crop and original pixels.
 
-| [![The full page and a sharp detail of its advancing edge](docs/examples/scroll.png)](docs/examples/scroll.png) | [![The seam control with two mint guides](docs/examples/seam.png)](docs/examples/seam.png) |
+| [![The full page and a sharp detail of its advancing edge](docs/examples/scroll.png)](docs/examples/scroll.png) | [![The seam control with two guides](docs/examples/seam.png)](docs/examples/seam.png) |
 | --- | --- |
-| **During capture**　[Collapse the toolbar](docs/examples/scroll-small.png) to free up space. | **While paused**　Check the seam between the two mint guides. |
+| **During capture**　[Collapse the toolbar](docs/examples/scroll-small.png) to free up space. | **While paused**　Check the seam between the two guides. |
 | [![A 3840 × 12374 page centered at 4% zoom](docs/examples/scroll-overview.png)](docs/examples/scroll-overview.png) | [![Reading the tram image with the slider on the right](docs/examples/scroll-reader.png)](docs/examples/scroll-reader.png) |
 | **Whole page**　Both ends fit between the toolbars and the crop handles disappear. | **Fit width**　Drag the right-hand slider to inspect any section. |
 
@@ -156,7 +156,7 @@ dotnet build Framelet.csproj -c Release -t:EverywherePack -warnaserror -p:Everyw
 python3 -m unittest discover -s tests/automation -v
 ```
 
-`--stitch-stress` checks all pixels in 672 synthetic page sequences, covering 3,360 seams with variable steps, text, sidebars and blurred footers.
+`./proof.sh --chat-scroll` exercises mixed scripts, repeated tables, jump buttons, manual corrections and glyph boundaries. `--stitch-stress` checks all pixels in 672 synthetic page sequences, covering 3,360 seams with variable steps, text, sidebars and blurred footers.
 
 The ZIP lands in `bin/Release/net11.0/`. Proof renders go to `proof-out/`. `--examples` refreshes only the bilingual examples. Isolated tests use synthetic inputs and a controlled chat handoff. They leave your personal clipboard, system shortcuts and model provider untouched. See the [release guide](docs/releasing.md) and [artwork and prompts](docs/artwork.md).
 

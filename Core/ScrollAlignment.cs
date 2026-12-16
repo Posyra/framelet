@@ -96,22 +96,31 @@ internal static class ScrollAlignment
             else if (entry.Score > alternate.Score && Math.Abs(shift - best.Shift) > 1) alternate = entry;
         }
         var ambiguous = best.Score < 4 || best.Good < best.Tested * .53 || alternate.Score > best.Score * .93;
-        if (ambiguous || alternate.Score > best.Score * .54)
+        var partial = best.Good < best.Tested * .88;
+        if (ambiguous || partial || alternate.Score > best.Score * .48)
         {
+            var words = ScrollRegistration.Resolve(a, b, height, stride, field, radius, token);
+            if (words != 0)
+            {
+                var clear = Verify(a, b, width, height, stride, field, words, horizontalDetail < 4, token);
+                if (clear.Good >= 5 && clear.Good >= clear.Tested * .75 && clear.Score >= 5 && clear.End - clear.Start >= 6)
+                    return new(words, ScrollSeam.Select(previous, next, clear.Shift, field, clear.Start, clear.End, token),
+                        Math.Clamp((int)Math.Round(97d * clear.Good / clear.Tested), 1, 100), field);
+            }
             // A full-line displacement may lose the first vote to an alias. Search
             // beyond the shortlist, then still demand broad agreement from the page.
             var shift = ScrollLandmarks.Resolve(a, b, width, height, stride, field, radius, token);
             if (shift != 0)
             {
                 var unique = Verify(a, b, width, height, stride, field, shift, horizontalDetail < 4, token);
-                if (unique.Good >= 4 && unique.Good >= unique.Tested * .66 && unique.Score >= 4 &&
+                if (unique.Good >= 4 && unique.Good >= unique.Tested * .82 && unique.Score >= 4 &&
                     unique.End - unique.Start >= Math.Max(6, minimum / 2))
-                    return new(shift, ChooseSeam(a, b, field, stride, unique),
+                    return new(shift, ScrollSeam.Select(previous, next, unique.Shift, field, unique.Start, unique.End, token),
                         Math.Clamp((int)Math.Round(93d * unique.Good / unique.Tested), 1, 100), field);
             }
-            if (ambiguous) return null;
+            if (ambiguous || partial && alternate.Score > best.Score * .34) return null;
         }
-        var seam = ChooseSeam(a, b, field, stride, best);
+        var seam = ScrollSeam.Select(previous, next, best.Shift, field, best.Start, best.End, token);
         var confidence = (int)Math.Round(100 * (best.Good / (double)best.Tested) * (1 - .28 * alternate.Score / best.Score));
         return new(best.Shift, seam, Math.Clamp(confidence, 1, 100), field);
     }
@@ -230,30 +239,19 @@ internal static class ScrollAlignment
         return chosen;
     }
 
-    private static int ChooseSeam(ReadOnlySpan<uint> a, ReadOnlySpan<uint> b, ScrollField field, int stride, Evidence match)
+    // Manual adjustment chooses a displacement, not a cut line. When the user
+    // corrects the distance, still find the clear interior in the original pixels.
+    public static ScrollMatch Manual(SKBitmap previous, SKBitmap next, int shift, CancellationToken token)
     {
-        // Avoid both edges and prefer a flat gap between lines. Compare the complete
-        // row in the final pass so a caret or a floating button will not be cut in half.
-        var margin = Math.Max(1, (match.End - match.Start) / 5);
-        var center = (match.Start + match.End) / 2;
-        var best = double.MaxValue;
-        var seam = center;
-        var low = Math.Max(1 - Math.Min(0, match.Shift), match.Start + margin);
-        var high = match.End - margin;
-        for (var y = low; y < high; y += Math.Max(1, (high - low) / 96))
-        {
-            var score = 0L;
-            for (var x = field.Left; x < field.Right; x++)
-            {
-                var j = y * stride + x;
-                var i = j + match.Shift * stride;
-                score += 4 * Difference(a[i], b[j]) + 3 * Difference(a[i - stride], b[j - stride]) + Difference(b[j], b[j - stride]);
-            }
-            var cost = score / (double)field.Width + 3d * Math.Abs(y - center) / margin;
-            if (cost >= best) continue;
-            best = cost;
-            seam = y;
-        }
-        return seam;
+        var h = previous.Height;
+        var w = previous.Width;
+        var field = ScrollField.Scan(previous, next, token);
+        if (field.Width == 0 || h - Math.Abs(shift) < 6) return new(shift, (h - shift) / 2, 0, field);
+        var a = MemoryMarshal.Cast<byte, uint>(previous.GetPixelSpan());
+        var b = MemoryMarshal.Cast<byte, uint>(next.GetPixelSpan());
+        var matches = Verify(a, b, w, h, previous.RowBytes / 4, field, shift, false, token);
+        var low = matches.Good > 3 ? matches.Start : Math.Max(0, -shift);
+        var high = matches.Good > 3 ? matches.End : h - Math.Max(0, shift);
+        return new(shift, ScrollSeam.Select(previous, next, shift, field, low, high, token), 0, field);
     }
 }
