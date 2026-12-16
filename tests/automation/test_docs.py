@@ -43,7 +43,7 @@ class DocumentationTests(unittest.TestCase):
             self.assertTrue(versions.endswith(',2.0.0)'))
             self.assertIn('>=' + versions[1:].split(',')[0], readme)
             self.assertIn('<2.0.0', readme)
-            extras = ('look', 'frame', 'detailed', 'assistants', 'ask-empty', 'seam', 'margins')
+            extras = ('look', 'frame', 'detailed', 'assistants', 'ask-empty', 'ask-tab', 'seam', 'margins')
             for name in ('home', 'select', 'editor', 'ask', 'pin', 'clipboard', *extras):
                 directory = 'examples' if name in extras else 'images'
                 file = f'docs/{directory}/{name}{lang}.png'
