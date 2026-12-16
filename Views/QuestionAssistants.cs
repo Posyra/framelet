@@ -36,8 +36,8 @@ internal sealed partial class QuestionPanel
                 : Of("在新对话中发送选区和问题，不带入其他对话。", "Start a new chat with this selection and question only.");
         _policy.Foreground = unavailable ? _kit.Danger : _kit.Muted;
         _shortcut.Text = _send.IsVisible
-            ? Of("Tab 切换模板    Shift+Enter 换行    Enter 发送", "Tab recipe    Shift+Enter newline    Enter to send")
-            : Of("Tab 切换模板    Shift+Enter 换行    Enter 放入草稿", "Tab recipe    Shift+Enter newline    Enter for draft");
+            ? Of("Tab 切换模板    Shift+Enter 换行    Enter 发送", "Tab to cycle    Shift+Enter newline    Enter to send")
+            : Of("Tab 切换模板    Shift+Enter 换行    Enter 放入草稿", "Tab to cycle    Shift+Enter newline    Enter for draft");
         UpdateInput();
     }
 

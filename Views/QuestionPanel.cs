@@ -126,6 +126,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         }
         _shortcut = kit.Text("", 11, kit.Muted).Named("QuestionShortcut");
         _shortcut.TextWrapping = TextWrapping.Wrap;
+        _shortcut.TextTrimming = TextTrimming.None;
         _shortcut.TextAlignment = TextAlignment.Right;
         _metrics = Columns("Auto,*", 5, _count, _shortcut);
         _shortcut.HorizontalAlignment = HorizontalAlignment.Right;

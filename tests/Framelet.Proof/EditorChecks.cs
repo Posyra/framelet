@@ -193,8 +193,13 @@ internal static class EditorChecks
                     prompt.SelectionStart = prompt.SelectionEnd = prompt.CaretIndex;
                     await SettleAsync(host, editor);
                     var written = prompt.Text;
-                    Press(prompt, Key.Tab);
-                    Type(prompt, "新问题");
+                    editor.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                    editor.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                    await SettleAsync(host, editor);
+                    check(prompt.IsFocused && prompt.SelectedText?.Length > 0 && prompt.SelectedText == prompt.Text,
+                        "a platform-routed Tab keeps the entire next preset selected through layout");
+                    Renders.Save(surface, output, "ask-tab" + suffix);
+                    editor.KeyTextInput("新问题");
                     Press(prompt, Key.Tab);
                     Press(prompt, Key.Tab, KeyModifiers.Shift);
                     check(prompt.Text == "新问题" && prompt.SelectedText == "新问题" && deliveries == 0,
@@ -440,13 +445,17 @@ internal static class EditorChecks
                 await editor.Pending;
                 await SettleAsync(host, editor);
                 var input = Find<TextBox>(editor, "Question");
-                Press(input, Key.Tab);
+                editor.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
+                editor.KeyRelease(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
                 var accepted = input.Text;
-                if (!canSend) { Type(input, "One image"); accepted = "One image"; }
+                check(input.IsFocused && input.SelectedText == Prompts.Compose(Recipe.Summarize, settings, 0, 0),
+                    "a platform Shift+Tab selects the last recipe in the narrow editor");
+                if (!canSend) { editor.KeyTextInput("One image"); accepted = "One image"; }
                 var shortcut = Find<TextBlock>(editor, "QuestionShortcut");
                 check(shortcut.Text!.Contains(canSend ? Of("发送", "send") : Of("草稿", "draft")) && shortcut.Text.Contains("Shift") && shortcut.Text.Contains("Tab"),
                     "the shortcut matches the actual primary action and explains Shift+Enter");
-                Return(input);
+                editor.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                editor.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
                 Return(input);
                 KeyPress(editor, Key.Enter, KeyModifiers.Control);
                 check(!string.IsNullOrWhiteSpace(accepted) && received is [{ Question: { } question, Image: not null }] &&
@@ -461,9 +470,6 @@ internal static class EditorChecks
             }
         }
     }
-
-    private static void Type(TextBox input, string text) =>
-        input.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = text });
 
     private static void Return(TextBox input, KeyModifiers modifiers = default) => Press(input, Key.Enter, modifiers);
 
