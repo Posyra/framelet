@@ -37,8 +37,10 @@ internal static class EditorChecks
                 var settings = new FrameletSettings { Theme = chinese ? ThemeChoice.Dark : ThemeChoice.Light, TextSize = 31, StrokeWidth = 6, PenColor = "#FF603E" };
                 var suffix = chinese ? ".zh-Hans" : "";
                 EditorResult? received = null;
+                var deliveries = 0;
                 var editor = new EditorWindow(Pixels.Decode(source), settings, () => assistant, (_, result, _) =>
                 {
+                    deliveries++;
                     received = result;
                     return Task.FromResult(false);
                 }, new PixelRect(0, 0, 1254, 706), isNewCapture: true);
@@ -118,6 +120,7 @@ internal static class EditorChecks
                     check(!editor.Topmost && layers is [true, false, true] && prompt.IsFocused,
                         "the overlay yields its level before the question input gains focus");
                     await VerifyCompositionAsync(host, editor, prompt, check);
+                    KeyPress(editor, Key.Enter);
                     KeyPress(editor, Key.Enter, KeyModifiers.Meta);
                     KeyPress(editor, Key.Escape);
                     check(prompt.IsFocused && !editor.Topmost && received is null,
@@ -126,6 +129,8 @@ internal static class EditorChecks
                     check(received is null && string.IsNullOrEmpty(prompt.Text) &&
                         Find<Button>(editor, "Recipe.Custom").Tag is Tone.Accent && !Find<Button>(editor, "Send").IsEnabled,
                         "F2 defaults to an empty, focused custom question with no accidental send");
+                    Return(prompt);
+                    check(deliveries == 0 && string.IsNullOrEmpty(prompt.Text), "plain Enter ignores an empty question without inserting a blank line");
                     await Task.Delay(242);
                     Renders.Save(surface, output, "ask-empty" + suffix);
                     Click(editor, Find<Button>(editor, "ChooseAssistant"));
@@ -138,7 +143,7 @@ internal static class EditorChecks
                     await SettleAsync(host, editor);
                     await Task.Delay(170);
                     Renders.Save(surface, output, "assistant" + suffix);
-                    Click(editor, Find<Button>(editor, "AssistantChoice.0"));
+                    Return(filter);
                     await SettleAsync(host, editor);
                     check(prompt.IsFocused && Find<TextBlock>(editor, "AssistantName").Text == alt.Name && received is null,
                         "choosing another assistant returns focus without submitting anything");
@@ -170,6 +175,25 @@ internal static class EditorChecks
                     KeyPress(editor, Key.Escape);
                     await SettleAsync(host, editor);
                     check(prompt.IsFocused && prompt.Text == written, "Escape from enlarged review returns to the exact question");
+                    prompt.CaretIndex = written!.Length;
+                    prompt.SelectionStart = prompt.SelectionEnd = prompt.CaretIndex;
+                    Return(prompt, KeyModifiers.Shift);
+                    check(deliveries == 0 && prompt.Text?.Replace("\r", "") == written + "\n", "Shift+Enter inserts a line break in the real multiline question");
+                    prompt.Text = written;
+                    var composing = CompositionClient(prompt);
+                    composing.SetPreeditText("tu", 2);
+                    KeyPress(editor, Key.Enter);
+                    check(deliveries == 0 && Kit.IsComposing(prompt), "Enter while choosing Chinese characters cannot send even with an existing question");
+                    composing.SetPreeditText(null);
+                    foreach (var modifier in new[] { KeyModifiers.None, KeyModifiers.Meta, KeyModifiers.Control })
+                    {
+                        prompt.Focus();
+                        var before = deliveries;
+                        Return(prompt, modifier);
+                        await editor.Pending;
+                        check(deliveries == before + 1 && received?.Question is { IsDraft: false } questionResult && questionResult.Text == written &&
+                            questionResult.AssistantId == alt.Id && received.Image is not null, $"{modifier} Enter sends the exact image question once to the chosen assistant");
+                    }
                     Click(editor, Find<Button>(editor, "Draft"));
                     await editor.Pending;
                     var inset = FrameStyle.SuggestedPadding(editor.Selection.Width, editor.Selection.Height);
@@ -265,6 +289,7 @@ internal static class EditorChecks
                 }
                 finally { if (editor.IsVisible) editor.Close(); }
             }
+            await VerifyQuestionSubmitAsync(host, source, assistant, check);
             await MonitorChecksAsync(host, source, assistant, check);
             EditorResult? pendingScroll = null;
             var handoffs = 0;
@@ -349,6 +374,51 @@ internal static class EditorChecks
             finally { narrow.Close(); }
         }
         finally { LocaleManager.CurrentLocale = previous; }
+    }
+
+    private static async Task VerifyQuestionSubmitAsync(IModTestContext host, byte[] source, AssistantLabel assistant, Action<bool, string> check)
+    {
+        foreach (var canSend in new[] { false, true })
+        {
+            var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var received = new List<EditorResult>();
+            var settings = new FrameletSettings { CanSend = canSend, Motion = MotionChoice.Off };
+            var editor = new EditorWindow(Pixels.Decode(source), settings, () => assistant, (_, result, _) =>
+            {
+                received.Add(result);
+                return gate.Task;
+            }) { Width = 525, Height = 480 };
+            try
+            {
+                editor.Show();
+                await SettleAsync(host, editor);
+                KeyPress(editor, Key.F2);
+                await editor.Pending;
+                await SettleAsync(host, editor);
+                var input = Find<TextBox>(editor, "Question");
+                input.Text = "One image";
+                var shortcut = Find<TextBlock>(editor, "QuestionShortcut");
+                check(shortcut.Text!.Contains(canSend ? Of("发送", "send") : Of("草稿", "draft")) && shortcut.Text.Contains("Shift"),
+                    "the shortcut matches the actual primary action and explains Shift+Enter");
+                Return(input);
+                Return(input);
+                KeyPress(editor, Key.Enter, KeyModifiers.Control);
+                check(received is [{ Question: { Text: "One image" } question, Image: not null }] && question.IsDraft != canSend,
+                    $"only one handoff during pending delivery, honoring draft-only mode (CanSend={canSend})");
+            }
+            finally
+            {
+                gate.TrySetResult(false);
+                await editor.Pending;
+                editor.Close();
+            }
+        }
+    }
+
+    private static void Return(TextBox input, KeyModifiers modifiers = default)
+    {
+        input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter, KeyModifiers = modifiers });
+        input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = Key.Enter, KeyModifiers = modifiers });
     }
 
     private static TextInputMethodClient CompositionClient(TextBox input)

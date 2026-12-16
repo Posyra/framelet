@@ -10,7 +10,7 @@
 
 ## Ask Everywhere
 
-Press **F2** to make a selection or use an existing one. A new image opens with an empty Custom question. Choose a recipe or type your own. Click the assistant name to search for a different image-capable assistant for this send. Enlarge the preview to inspect it. Finish IME composition before pressing **Ctrl/⌘+Enter**. Direct send passes the marked image and question without chat history. Drafts use the assistant in the destination chat and wait for your review.
+Press **F2** to make a selection or use an existing one. A new image opens with an empty Custom question. Choose a recipe or type your own. Click the assistant name to search for a different image-capable assistant for this send. Enlarge the preview to inspect it. After confirming any IME candidates, press **Enter** to send or **Shift+Enter** for a new line. **Ctrl/⌘+Enter** still works. With direct sending unavailable, Enter creates a draft for review. Direct send passes the marked image and question without chat history. Drafts use the assistant in the destination chat and wait for your review.
 
 ## Continue in Chatlet
 

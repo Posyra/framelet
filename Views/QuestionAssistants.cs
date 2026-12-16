@@ -33,8 +33,9 @@ internal sealed partial class QuestionPanel
             _draft.ChosenAssistant.HasValue ? Of("此助手仅用于本次发送。草稿沿用聊天助手。", "This choice applies to Send only. Drafts use the chat assistant.") :
             Of("仅发送标注后的选区和问题，不附带历史消息。", "Only this marked image and question are sent. No chat history.");
         _policy.Foreground = unavailable ? _kit.Danger : _kit.Muted;
-        var key = OperatingSystem.IsMacOS() ? "⌘ ↵" : "Ctrl + Enter";
-        _shortcut.Text = key + "  " + (_send.IsVisible ? Of("发送", "Send") : Of("放入草稿", "Create draft"));
+        _shortcut.Text = _send.IsVisible
+            ? Of("Shift + Enter 换行    Enter 发送", "Shift + Enter for newline    Enter to send")
+            : Of("Shift + Enter 换行    Enter 放入草稿", "Shift + Enter for newline    Enter for draft");
         UpdateInput();
     }
 

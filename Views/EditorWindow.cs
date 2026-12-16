@@ -281,7 +281,7 @@ internal sealed partial class EditorWindow : Window
         }
         if (_ask is not null)
         {
-            if (primary && key == Key.Enter) { _ask.Confirm(); e.Handled = true; }
+            if (key == Key.Enter) e.Handled = _ask.HandleEnter(e.KeyModifiers);
             return;
         }
         if (_textEditor is not null)

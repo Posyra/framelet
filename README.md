@@ -122,7 +122,7 @@ Filter history by type, or search as you type. Press `F4` to [preview an image, 
 
 ### Ask Everywhere
 
-A new image opens with an empty Custom question. Start from scratch or choose a recipe for explanation, OCR, translation, tables, troubleshooting or summary. Each recipe keeps its own edits. Return to the same image to keep writing. Click the preview to enlarge it, or use the thumbnail beside the assistant on narrow screens. `Esc` steps back. Complete IME composition before pressing `Ctrl/⌘+Enter`.
+A new image opens with an empty Custom question. Start from scratch or choose a recipe for explanation, OCR, translation, tables, troubleshooting or summary. Each recipe keeps its own edits. Return to the same image to keep writing. Click the preview to enlarge it, or use the thumbnail beside the assistant on narrow screens. `Esc` steps back. After confirming any IME candidates, press **Enter** to send or **Shift+Enter** for a new line. **Ctrl/⌘+Enter** still works. With direct sending unavailable, Enter creates a draft for review.
 
 [Select the assistant name](docs/examples/assistants.png) to search by assistant or model. Use the arrow keys and `Enter` to choose. The override applies to direct sends for this image, leaving your usual chat settings alone. Choose a vision-capable assistant or set an image understanding assistant in Everywhere. The destination is checked again before sending. Drafts follow the assistant in the destination chat.
 

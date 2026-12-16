@@ -88,7 +88,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
             Of("切换对话目标", "Switch chat destination"), CycleTarget, Tone.Accent).Named("Target");
         HintTip.Set(_target, Of("切换临时、新建或当前对话", "Cycle between temporary, new and current chat"));
         _target.Padding = new Thickness(9, 6);
-        _send = kit.Button(Glyph.Send, Of("发送", "Send"), Of("发送至当前助手  ⌘ / Ctrl + Enter", "Send to the selected assistant  ⌘ / Ctrl + Enter"),
+        _send = kit.Button(Glyph.Send, Of("发送", "Send"), Of("发送至所选助手  Enter 或 ⌘ / Ctrl + Enter", "Send to the selected assistant  Enter or ⌘ / Ctrl + Enter"),
             () => Submit(false), Tone.Solid, 39).Named("Send");
         _save = kit.Button(Glyph.MessageCirclePlus, Of("放入草稿", "Create draft"), Of("只放入聊天，不发送", "Review in chat without sending"),
             () => Submit(true), Tone.Soft, 39).Named("Draft");
@@ -117,8 +117,9 @@ internal sealed partial class QuestionPanel : Border, IDisposable
             _recipes.Add(kind, item);
             recipes.Children.Add(item);
         }
-        _shortcut = kit.Text("", 11, kit.Muted);
-        _metrics = Columns("*,Auto", 5, _count, _shortcut);
+        _shortcut = kit.Text("", 11, kit.Muted).Named("QuestionShortcut");
+        _metrics = Columns("Auto,*", 5, _count, _shortcut);
+        _shortcut.HorizontalAlignment = HorizontalAlignment.Right;
         _metrics.Margin = new Thickness(12, 0, 12, 9);
         var field = new Border
         {
@@ -307,7 +308,16 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         _kit.Motion.Enter(_destination, y: 2, duration: 115);
     }
 
-    public void Confirm() { if (_detail is null) Submit(!_send.IsVisible); }
+    public bool HandleEnter(KeyModifiers modifiers)
+    {
+        // Leave Enter on a focused button or in the assistant search to that control.
+        // Shift+Enter must reach TextBox so selection, undo and newline handling stay native.
+        if (_disposed || _picker is not null || _detail is not null || IsComposing(_question)) return false;
+        var plain = modifiers == KeyModifiers.None;
+        if (plain ? !_question.IsFocused : modifiers is not (KeyModifiers.Meta or KeyModifiers.Control)) return false;
+        if (!plain || !string.IsNullOrWhiteSpace(_question.Text)) Submit(!_send.IsVisible);
+        return true;
+    }
 
     private void Submit(bool draft)
     {
