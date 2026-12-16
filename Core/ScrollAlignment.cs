@@ -153,7 +153,11 @@ internal static class ScrollAlignment
                            Difference(b[j], b[j - 2]) + Difference(b[j], b[j + 2]);
                 if (edge < 96) continue;
                 observed++;
-                if (Difference(a[i], b[j]) > 96) inconsistent++;
+                if (Difference(a[i], b[j]) <= 96) continue;
+                // A scrolling viewport may snap one text lane to an adjacent
+                // pixel. Accept the same stroke one pixel either way only if
+                // its neighbours also agree, not merely the paper behind it.
+                if (!SameStroke(a, i - 1, b, j) && !SameStroke(a, i + 1, b, j)) inconsistent++;
             }
             if (observed < 4) continue;
             textured++;
@@ -163,6 +167,9 @@ internal static class ScrollAlignment
             disputed++;
         }
         return disputed >= 6 && disputed * 4 > textured && last - first >= 28;
+
+        static bool SameStroke(ReadOnlySpan<uint> a, int i, ReadOnlySpan<uint> b, int j) =>
+            Difference(a[i], b[j]) <= 12 && Difference(a[i - 1], b[j - 1]) <= 12 && Difference(a[i + 1], b[j + 1]) <= 12;
     }
 
     private static List<Patch> FindPatches(ReadOnlySpan<uint> a, ReadOnlySpan<uint> b, int w, int h, int stride,
