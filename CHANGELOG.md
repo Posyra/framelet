@@ -1,18 +1,22 @@
 # 更新日志 / Changelog
 
-## [1.4.2] - 2026-12-16
+## [1.4.2] - 2026-12-17
 
-### 用键盘切换截图提问模板
+### 截图后用键盘提问
 
-- 在提问框中按 `Tab` 依次选择七个模板，`Shift+Tab` 反向切换。切换后自动选中整段文字，直接输入即可替换。每个模板分别保留这张截图的草稿。
-- `Enter` 发送当前内容，`Shift+Enter` 换行。中文选词不会切换模板或发送。无法直接发送时仍按原设置放入草稿。
-- `F6` 可在输入框、操作按钮和助手选择区之间移动。更新中英文快捷键提示和示例图。
+- 在提问框按 `Tab` 顺序切换七个模板，`Shift+Tab` 反向切换。模板文字自动全选，直接输入即可替换。切回之前的模板可接着改这张截图的草稿。
+- `Enter` 发送，`Shift+Enter` 换行，`F6` 在输入框、操作按钮和助手选择区之间移动。中文选词时不会切换模板或发送。仅草稿模式会把问题放入草稿。
+- 滚动截图会核对重复表格和代码中的局部文字，优先在行间拼接，避开固定输入框和浮动按钮。末帧接不上时可回滚重试，或再按 `F1` 保留已拼部分。
+- 图片直发改用 Everywhere 聊天流程，可流式查看回复和模型返回的可见思考。支持图片的助手默认可在当前会话追问时继续查看最近两张直发截图，数量可设为 0–4。旧版未记录的思考无法补回。
+- **升级提示**　截图默认包含浮语气泡和胶囊。旧版隐藏选项会重置一次，分享截图前可重新启用。明暗和强调色默认跟随客户端，原有自动明暗搭配薄荷色的配置会迁移一次。
 
-### Switch screenshot prompts from the keyboard
+### Ask about a screenshot from the keyboard
 
-- Press `Tab` or `Shift+Tab` in the question field to cycle through the seven recipes. Type to replace the selected text. Each recipe keeps your edits for the current image.
-- `Enter` submits and `Shift+Enter` inserts a line break. IME composition takes priority. If direct sending is unavailable, Enter prepares a draft.
-- Use `F6` to move among the prompt, actions and assistant controls. Updated the bilingual shortcut hints and examples.
+- Press `Tab` or `Shift+Tab` in the question box to cycle through seven prompts. Type to replace the selected text. Returning to a prompt restores your edits for this image.
+- Use `Enter` to submit, `Shift+Enter` for a new line and `F6` to move between sections. IME composition takes priority. Draft-only mode keeps the question in your draft.
+- Scrolling capture checks distinctive text in repeated rows and joins between lines, avoiding fixed inputs and floating controls. If the last frame cannot be matched, scroll back to retry or press `F1` again to keep the verified part.
+- Direct questions now use Everywhere’s chat flow for streaming and provider-visible reasoning. Vision assistants can revisit the last two direct captures in the current chat by default. Choose 0–4 in settings. Older, unrecorded reasoning cannot be recovered.
+- **Upgrading**　Captures include Chatlet by default. The exclusion setting resets once. Re-enable it before sharing if needed. Theme and accent follow Everywhere. The old automatic theme with Mint migrates once.
 
 ## [1.4.1] - 2026-12-16
 
