@@ -28,6 +28,15 @@ internal static class ScrollChecks
             "negative display origins and Retina backing pixels round-trip");
         var clipped = Region.ToSource(desktop, image, new PixelRect(-10, -140, 100, 70));
         check(clipped == new Box(3820, 0, 20, 120), "window hints are clipped to the active display");
+        var tracking = new ScrollCadence(360, true);
+        var fixedRate = new ScrollCadence(360, false);
+        var pace = tracking.Initial;
+        var slow = tracking.Advance(JoinState.Added, 32, 900, 0);
+        var fast = tracking.Advance(JoinState.Added, 560, 900, 0);
+        var quiet = Enumerable.Range(0, 8).Select(_ => tracking.Advance(JoinState.Unchanged, 0, 900, 0)).ToArray();
+        check(pace < 160 && slow < 160 && fast < slow && quiet[^1] == 360 && fixedRate.Initial == 360 &&
+            fixedRate.Advance(JoinState.Added, 560, 900, 0) == 360 && new ScrollCadence(2500, true).Initial == 2500,
+            $"adaptive capture primes the first flick, follows momentum and returns to idle ({pace}/{slow}/{fast}/{quiet[^1]} ms)");
         var settings = new FrameletSettings { ScrollInterval = 300 };
         var work = new PixelRect(-2560, -512, 2560, 1440);
         var safe = ScrollDock.Choose(work, new(-2290, -405, 1730, 1025), 1.5, true);
@@ -276,12 +285,13 @@ internal static class ScrollChecks
     {
         var settings = new FrameletSettings { ScrollInterval = 2500, Motion = MotionChoice.Off };
         var helper = host.Services.GetRequiredService<IWindowHelper>();
-        foreach (var mode in new[] { "active", "paused", "interrupted" })
+        foreach (var mode in new[] { "active", "paused", "interrupted", "resized" })
         {
             var calls = 0;
             var dock = new ScrollWindow(PixelChecks.Pattern(310, 250), region, settings, helper, _ =>
             {
                 calls++;
+                if (mode == "resized") return Task.FromResult(PixelChecks.Pattern(312, 250, 93));
                 if (mode == "interrupted") throw new IOException("Synthetic interruption");
                 return Task.FromResult(PixelChecks.Pattern(310, 250, 93));
             }, 1, default);
@@ -292,6 +302,13 @@ internal static class ScrollChecks
                 if (mode == "paused") Click(dock, Find<Button>(dock, "PauseScroll"));
                 dock.Stop(true);
                 dock.Stop(true);
+                if (mode is "interrupted" or "resized")
+                {
+                    var retry = Find<Button>(dock, "ScrollNext");
+                    await AppearanceChecks.UntilAsync(host, () => retry.IsVisible && retry.IsEnabled || dock.Completion.IsCompleted);
+                    check(!dock.Completion.IsCompleted && retry.IsVisible && retry.IsEnabled, $"failed last read invites a retry ({mode})");
+                    dock.Stop(true);
+                }
                 using var output = await dock.Completion.WaitAsync(TimeSpan.FromSeconds(3));
                 using var reference = PixelChecks.Pattern(310, mode == "active" ? 343 : 250);
                 check(calls == (mode == "paused" ? 0 : 1) && output is not null && output.GetPixelSpan().SequenceEqual(reference.GetPixelSpan()),
@@ -303,6 +320,23 @@ internal static class ScrollChecks
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int active = 0, peak = 0, reads = 0;
+        var missing = new ScrollWindow(PixelChecks.Pattern(310, 250), region, settings, helper,
+            _ => Task.FromResult(PixelChecks.Pattern(310, 250, 1500)), 1, default);
+        missing.Show();
+        try
+        {
+            missing.Stop(true);
+            var review = Find<Button>(missing, "ReviewScroll");
+            await AppearanceChecks.UntilAsync(host, () => review.IsEnabled || missing.Completion.IsCompleted);
+            check(!missing.Completion.IsCompleted && missing.IsVisible && review.IsEnabled,
+                "a final unregistered jump pauses with a correctable frame rather than silently dropping the last screen");
+            missing.Stop(true);
+            using var joined = await missing.Completion.WaitAsync(TimeSpan.FromSeconds(4));
+            using var original = PixelChecks.Pattern(310, 250);
+            check(joined is not null && original.GetPixelSpan().SequenceEqual(joined.GetPixelSpan()),
+                "a second Finish explicitly keeps only the verified page");
+        }
+        finally { if (!missing.Completion.IsCompleted) missing.Stop(false); }
         var busy = new ScrollWindow(PixelChecks.Pattern(310, 250), region, new FrameletSettings { ScrollInterval = 160 }, helper, async token =>
         {
             var index = ++reads;

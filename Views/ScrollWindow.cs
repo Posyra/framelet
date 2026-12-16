@@ -39,7 +39,7 @@ internal sealed partial class ScrollWindow : Window
     private readonly ScrollBarLayout _panel;
     private readonly PixelRect _work;
     private readonly double _density;
-    private readonly int _interval;
+    private readonly ScrollCadence _cadence;
     private readonly bool _manual, _adaptive;
     private bool _showPreview;
     private readonly PixelRect? _selection;
@@ -55,7 +55,7 @@ internal sealed partial class ScrollWindow : Window
     private bool _isPaused, _isFinishing, _isClosed, _busy, _step;
     private bool? _lastPause;
     private int? _adjustment;
-    private int _misses, _quickSamples;
+    private int _misses;
     private JoinState? _candidate, _notice;
     private int _observations;
     private Action? _afterSample;
@@ -75,7 +75,7 @@ internal sealed partial class ScrollWindow : Window
         _choose = choose;
         _manual = !region.HasValue;
         _isPaused = _manual;
-        _interval = settings.ScrollInterval;
+        _cadence = new ScrollCadence(settings.ScrollInterval, _adaptive && !_manual);
         _k = Kit.For(settings);
         _trajectory = new WindowMotion(this, _k.Motion);
         RequestedThemeVariant = _k.Theme;
@@ -518,12 +518,24 @@ internal sealed partial class ScrollWindow : Window
         return true;
     }
 
+    private void PauseForLastFrame(SKBitmap? pending = null)
+    {
+        _finalSample = false;
+        _bar.IsHitTestVisible = true;
+        _isPaused = true;
+        _pending?.Dispose();
+        _pending = pending;
+        _pendingObstruction = _obstruction;
+        State(Of("末帧未接上 · 回滚后继续，或再按 F1 保留已拼接部分", "Last frame missed · Scroll back and resume, or F1 to keep joined rows"),
+            Of("末帧未接上 · F1 保留已拼接部分", "Last frame missed · F1 keeps joined rows"));
+    }
+
     private async Task SampleAsync()
     {
         var token = _sampling.Token;
         SKBitmap? assembled = null;
         var lastProgress = Environment.TickCount64;
-        var due = lastProgress + _interval;
+        var due = lastProgress + _cadence.Initial;
         try
         {
             while (!token.IsCancellationRequested)
@@ -541,6 +553,8 @@ internal sealed partial class ScrollWindow : Window
                     continue;
                 }
                 var finishing = _finalSample;
+                JoinState? observation = null;
+                var sampleHeight = 0;
                 _busy = true;
                 EnableActions();
                 try
@@ -565,7 +579,18 @@ internal sealed partial class ScrollWindow : Window
                     var received = forced.HasValue ? _pending : await ReadAsync(timeout?.Token ?? token);
                     if (forced.HasValue) { _pending = null; _obstruction = _pendingObstruction; }
                     using var next = received;
-                    if (forced is null && placement != _placementRevision) { _step |= single; continue; }
+                    if (forced is null && placement != _placementRevision)
+                    {
+                        _step |= single;
+                        finishing = false;
+                        continue;
+                    }
+                    if (finishing && next is null && !_isClosed && !token.IsCancellationRequested)
+                    {
+                        PauseForLastFrame();
+                        finishing = false;
+                        continue;
+                    }
                     if (!revise && (next is null || _isPaused && !single && forced is null)) continue;
                     token.ThrowIfCancellationRequested();
                     var show = _showPreview && !finishing;
@@ -576,7 +601,20 @@ internal sealed partial class ScrollWindow : Window
                         return (status, preview);
                     }, token);
                     using var preview = sample.preview;
-                    if (_isClosed || token.IsCancellationRequested || finishing) continue;
+                    if (_isClosed || token.IsCancellationRequested) continue;
+                    observation = sample.status;
+                    sampleHeight = next?.Height ?? 0;
+                    if (finishing)
+                    {
+                        // A keypress after a large jump should not silently crop away
+                        // the entire last screen. Keep the previous reference for a retry.
+                        if (sample.status is JoinState.Uncertain or JoinState.Obstructed or JoinState.MovePanel or JoinState.Resized)
+                        {
+                            PauseForLastFrame(sample.status == JoinState.Uncertain ? _join.MaskPanel(next!, _obstruction) : null);
+                            finishing = false;
+                        }
+                        continue;
+                    }
                     if (!Publish(sample.status, single || forced.HasValue || _isPaused)) continue;
                     _pending?.Dispose();
                     _pending = null;
@@ -585,8 +623,6 @@ internal sealed partial class ScrollWindow : Window
                         case JoinState.Added:
                             if (preview is not null) DisplayPreview(preview);
                             lastProgress = Environment.TickCount64;
-                            if (_adaptive && next is not null && Math.Abs(_join.LastShift) * 5 >= next.Height)
-                                _quickSamples = 4;
                             if (!_isPaused) Tracking();
                             else
                             {
@@ -635,7 +671,12 @@ internal sealed partial class ScrollWindow : Window
                 }
                 catch (Exception error) when (!token.IsCancellationRequested && error is not OutOfMemoryException)
                 {
-                    if (finishing) continue;
+                    if (finishing)
+                    {
+                        if (!_isClosed) PauseForLastFrame();
+                        finishing = false;
+                        continue;
+                    }
                     _isPaused = true;
                     State(!_manual && _choose is not null
                         ? Of("取屏失败 · 重试或用裁剪按钮手选一帧", "Capture failed · Retry or pick a frame")
@@ -652,14 +693,7 @@ internal sealed partial class ScrollWindow : Window
                     // Catch momentum scrolling early; slow down again on an idle page.
                     // If the user overshoots, keep the last trusted reference and try
                     // to reconnect when overlap returns. Never start a second reader.
-                    var delay = !_adaptive ? _interval : _misses switch
-                    {
-                        > 7 => Math.Clamp(_interval, 260, 520),
-                        > 0 => Math.Min(_interval, 155),
-                        _ when _quickSamples > 0 => Math.Clamp(_interval / 3, 95, 165),
-                        _ => _interval
-                    };
-                    if (_quickSamples > 0) _quickSamples--;
+                    var delay = _cadence.Advance(observation, _join.LastShift, sampleHeight, _misses);
                     due = Math.Max(now + delay, Environment.TickCount64 + 16);
                 }
             }
