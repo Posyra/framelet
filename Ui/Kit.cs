@@ -109,6 +109,13 @@ internal sealed partial class Kit
                 [!ContentPresenter.VerticalContentAlignmentProperty] = owner[!ContentControl.VerticalContentAlignmentProperty]
             })
         };
+        // Keep a real directional / Tab focus cue without the platform's square
+        // dotted adorner. This template is local to the controls the mod owns.
+        b.FocusAdorner = new FuncTemplate<Control>(() => new Border
+        {
+            IsHitTestVisible = false, BorderThickness = new Thickness(1.5), CornerRadius = b.CornerRadius,
+            BorderBrush = b.Tag is Tone.Solid ? OnSolid : Accent, Margin = new Thickness(1)
+        });
         AutomationProperties.SetName(b, name);
         b.Tag = tone;
         Motion.Interactive(b);

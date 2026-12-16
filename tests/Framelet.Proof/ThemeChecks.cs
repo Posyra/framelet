@@ -39,6 +39,8 @@ internal static class ThemeChecks
         try
         {
             win.Show();
+            check(active.FocusAdorner?.Build() is Border { CornerRadius.TopLeft: > 0, IsHitTestVisible: false, BorderThickness.Top: > 0 },
+                "keyboard focus uses a rounded client-color outline");
             check(settings.Palette == PaletteChoice.Everywhere && settings.Theme == ThemeChoice.System, "client theme and accent are both defaults");
             foreach (var variant in new[] { ThemeVariant.Dark, ThemeVariant.Light })
             {
