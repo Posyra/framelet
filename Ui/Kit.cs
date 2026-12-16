@@ -19,13 +19,8 @@ namespace Posyra.Framelet.Ui;
 internal enum Tone { Plain, Soft, Accent, Solid, Warning, Key }
 
 /// <summary>Floating controls need a predictable contrast ratio against arbitrary desktop content.</summary>
-internal sealed partial class Kit(bool isDark, PaletteChoice palette, MotionChoice motion)
+internal sealed partial class Kit
 {
-    public ThemeVariant Theme => IsDark ? ThemeVariant.Dark : ThemeVariant.Light;
-
-    private static bool Dark(FrameletSettings settings) => settings.Theme == ThemeChoice.Dark ||
-        settings.Theme == ThemeChoice.System && Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
-    public static Kit For(FrameletSettings settings) => new(Dark(settings), settings.Palette, settings.Motion) { SourceTheme = settings.Theme };
     public static IBrush Brush(string hex) => new ImmutableSolidColorBrush(Color.Parse(hex));
     public static IBrush Brush(SkiaSharp.SKColor color) => new ImmutableSolidColorBrush(Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue));
 

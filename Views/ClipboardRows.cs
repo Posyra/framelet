@@ -102,7 +102,7 @@ internal sealed partial class ClipboardBrowser
         {
             thumbnail.Background = Brush(entry.Color);
             thumbnail.BorderThickness = new Thickness(1);
-            thumbnail.BorderBrush = Brush("#220E1B30");
+            thumbnail.BorderBrush = _k.Line;
         }
         else if (entry.Thumbnail is { } bytes)
         {

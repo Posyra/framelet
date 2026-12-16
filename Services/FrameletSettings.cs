@@ -49,6 +49,7 @@ public enum PaletteChoice
     [DynamicLocaleKey(LocaleKey.Framelet_Palette_Sky)] Sky,
     [DynamicLocaleKey(LocaleKey.Framelet_Palette_Iris)] Iris,
     [DynamicLocaleKey(LocaleKey.Framelet_Palette_Peach)] Peach,
+    [DynamicLocaleKey(LocaleKey.Framelet_Palette_Everywhere)] Everywhere,
 }
 
 public enum MotionChoice
@@ -238,7 +239,7 @@ public sealed partial class FrameletSettings : ObservableObject
 
     [DynamicLocaleKey(LocaleKey.Framelet_Palette)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Appearance)]
-    public PaletteChoice Palette { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : PaletteChoice.Mint); }
+    public PaletteChoice Palette { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : PaletteChoice.Everywhere); } = PaletteChoice.Everywhere;
 
     [DynamicLocaleKey(LocaleKey.Framelet_Motion, LocaleKey.Framelet_Motion_Help)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Appearance)]

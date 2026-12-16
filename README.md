@@ -77,7 +77,7 @@ Enable [Chatlet 1.1 or later](https://github.com/Posyra/chatlet), press `F2` and
 
 ### Choose colors and motion
 
-Use the four dots in the workspace to switch between fresh mint, morning sky, soft iris and peach blossom. The adjacent button cycles through light, dark and the Everywhere theme. In narrow windows use **Mods → Framelet → Settings → Appearance and motion**. System motion respects reduced motion on Mac and Windows. Choose fades only or turn motion off entirely. Capture pixels stay still while the interface moves.
+Framelet follows Everywhere’s light, dark and accent changes live, including the selection border and loupe. Annotations and exported pixels keep their original colors. The first dot restores the client accent. The next four choose mint, sky, iris or peach. The old default of automatic brightness with Mint migrates once. Choose Mint again to keep it. The adjacent button cycles through light, dark and the Everywhere theme. In narrow windows use **Mods → Framelet → Settings → Appearance and motion**. System motion respects reduced motion on Mac and Windows. Choose fades only or turn motion off entirely. Capture pixels stay still while the interface moves.
 
 ### Select, annotate and stitch
 

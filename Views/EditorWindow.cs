@@ -67,7 +67,7 @@ internal sealed partial class EditorWindow : Window
         _scrollFirst = scrollFirst;
         _isNewCapture = isNewCapture;
         var frozen = desktop is not null;
-        _canvas = new PixelCanvas(source, settings, frozen) { WindowHint = hint }.Named("Canvas");
+        _canvas = new PixelCanvas(source, settings, frozen, _k) { WindowHint = hint }.Named("Canvas");
         Title = Of("帧贴 · 编辑截图", "Framelet · Edit image");
         RequestedThemeVariant = _k.Theme;
         Background = _k.Ground;

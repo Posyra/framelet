@@ -8,18 +8,24 @@ using SkiaSharp;
 
 namespace Posyra.Framelet.Views;
 
+/// <summary>Snapshot only value colors on the UI thread. Presentation colors never enter a document or export.</summary>
+internal readonly record struct CanvasColors(SKColor Accent, SKColor Text, SKColor Paper, SKColor Muted, SKColor OnAccent)
+{
+    public static CanvasColors From(Ui.Kit kit)
+    {
+        static SKColor Read(SolidColorBrush brush) => new(brush.Color.R, brush.Color.G, brush.Color.B, brush.Color.A);
+        return new(Read(kit.Main.Solid), Read(kit.Ink), Read(kit.Paper), Read(kit.Main.Ink), Read(kit.OnSolid));
+    }
+}
+
 /// <summary>One immutable frame for Avalonia's compositor. Its SKImage holds the source pixels across window closure.</summary>
 internal sealed class CanvasDraw(Rect bounds, SKImage image, PageTiles? tiles, Viewport view, Scene scene, int selected, Box hint,
-    SKPoint hover, SKColor? sample, bool hasCrosshair, int dim, CopyColor format, bool isFrozen, bool editingCrop, PaletteChoice palette,
+    SKPoint hover, SKColor? sample, bool hasCrosshair, int dim, CopyColor format, bool isFrozen, bool editingCrop, CanvasColors colors,
     int magnification, float guidesOpacity, float shade, float cornerRadius) : ICustomDrawOperation
 {
     public Rect Bounds { get; } = bounds;
-    private SKColor Accent => palette switch
-    {
-        PaletteChoice.Iris => new(200, 183, 255), PaletteChoice.Peach => new(255, 166, 185),
-        PaletteChoice.Sky => new(126, 213, 255), _ => new(105, 244, 205)
-    };
-    private static SKColor Ink => new(20, 37, 56, 243);
+    private SKColor Accent => colors.Accent;
+    private SKColor Ink => colors.OnAccent;
     private float Width => (float)Bounds.Width;
     private float Height => (float)Bounds.Height;
 
@@ -65,7 +71,7 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, PageTiles? tiles, V
             mask.AddRect(page);
             if (rounded) mask.AddRoundRect(rect, rx, ry);
             else if (crop.HasArea) mask.AddRect(rect);
-            p.Color = new SKColor(11, 24, 43, (byte)((crop.HasArea ? dim : Math.Min(29, dim)) * shade * 255 / 100));
+            p.Color = new SKColor(0, 0, 0, (byte)((crop.HasArea ? dim : Math.Min(29, dim)) * shade * 255 / 100));
             using var shape = mask.Detach();
             canvas.DrawPath(shape, p);
         }
@@ -98,7 +104,7 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, PageTiles? tiles, V
                     var gx = rect.Left + rect.Width * ratio;
                     var gy = rect.Top + rect.Height * ratio;
                     p.StrokeWidth = 1.8f;
-                    p.Color = Ink.WithAlpha((byte)(95 * guidesOpacity));
+                    p.Color = SKColors.Black.WithAlpha((byte)(95 * guidesOpacity));
                     canvas.DrawLine(gx, rect.Top, gx, rect.Bottom, p);
                     canvas.DrawLine(rect.Left, gy, rect.Right, gy, p);
                     p.StrokeWidth = .85f;
@@ -111,7 +117,7 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, PageTiles? tiles, V
         if (editingCrop && crop.HasArea)
         {
             p.Style = SKPaintStyle.Stroke;
-            p.Color = SKColors.Black.WithAlpha(111);
+            p.Color = colors.OnAccent.WithAlpha(185);
             p.StrokeWidth = 3;
             if (rounded) canvas.DrawRoundRect(rect, rx, ry, p); else canvas.DrawRect(rect, p);
             p.StrokeWidth = 1.6f;
@@ -123,11 +129,11 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, PageTiles? tiles, V
             var x = Math.Clamp(rect.Left, 5, Math.Max(5, Width - width - 5));
             var y = Math.Clamp(rect.Top >= 34 ? rect.Top - 32 : rect.Top + 9, 4, Math.Max(4, Height - 30));
             p.Style = SKPaintStyle.Fill;
-            p.Color = Ink;
+            p.Color = colors.Paper;
             canvas.DrawRoundRect(SKRect.Create(x, y, width, 24), 9, 9, p);
             p.Color = Accent;
             canvas.DrawCircle(x + 12, y + 12, 3, p);
-            Write(canvas, p, title, x + width / 2 + 6, y + 16, 12, SKColors.White);
+            Write(canvas, p, title, x + width / 2 + 6, y + 16, 12, colors.Text);
         }
         if ((uint)selected < (uint)scene.Marks.Length)
         {
@@ -190,11 +196,11 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, PageTiles? tiles, V
         var px = Math.Clamp((int)hover.X, 0, image.Width - 1);
         var py = Math.Clamp((int)hover.Y, 0, image.Height - 1);
         p.Style = SKPaintStyle.Fill;
-        p.Color = Ink;
+        p.Color = colors.Paper;
         var lens = SKRect.Create(x, y, w, h);
         canvas.DrawRoundRect(lens, 15, 15, p);
         p.Style = SKPaintStyle.Stroke;
-        p.Color = SKColors.White.WithAlpha(96);
+        p.Color = colors.Text.WithAlpha(65);
         p.StrokeWidth = 1;
         canvas.DrawRoundRect(lens, 15, 15, p);
         using (var mask = new SKAutoCanvasRestore(canvas))
@@ -216,7 +222,7 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, PageTiles? tiles, V
                 canvas.DrawLine(center.X + offset, y, center.X + offset, y + 97, p);
                 canvas.DrawLine(x, center.Y + offset, x + w, center.Y + offset, p);
             }
-            p.Color = Ink;
+            p.Color = SKColors.Black;
             p.StrokeWidth = 3.5f;
             var focus = SKRect.Create(center.X - unit * .5f, center.Y - unit * .5f, unit, unit);
             canvas.DrawRect(focus, p);
@@ -230,8 +236,8 @@ internal sealed class CanvasDraw(Rect bounds, SKImage image, PageTiles? tiles, V
         p.Color = color;
         canvas.DrawRoundRect(SKRect.Create(x + 12, y + 107, 29, 30), 7, 7, p);
         var hex = format == CopyColor.Hex;
-        Write(canvas, p, hex ? Pixels.Hex(color) : Pixels.Rgb(color), x + 100, y + 117, hex ? 13 : 10.5f, SKColors.White);
-        Write(canvas, p, $"{px}, {py}   ·   C", x + 100, y + 135, 11, Accent);
+        Write(canvas, p, hex ? Pixels.Hex(color) : Pixels.Rgb(color), x + 100, y + 117, hex ? 13 : 10.5f, colors.Text);
+        Write(canvas, p, $"{px}, {py}   ·   C", x + 100, y + 135, 11, colors.Muted);
     }
 
     private static void Write(SKCanvas canvas, SKPaint paint, string text, float x, float y, float size, SKColor color)

@@ -197,6 +197,7 @@
   <data name="Framelet_ShouldDismissClipboard_Help" xml:space="preserve"><value>Dismiss when focus moves to another window. This never selects, copies or pastes an item.</value></data>
   <data name="Framelet_Group_Appearance" xml:space="preserve"><value>Appearance and motion</value></data>
   <data name="Framelet_Palette" xml:space="preserve"><value>Accent palette</value></data>
+  <data name="Framelet_Palette_Everywhere" xml:space="preserve"><value>Everywhere colors</value></data>
   <data name="Framelet_Palette_Mint" xml:space="preserve"><value>Fresh mint</value></data>
   <data name="Framelet_Palette_Sky" xml:space="preserve"><value>Morning sky</value></data>
   <data name="Framelet_Palette_Iris" xml:space="preserve"><value>Soft iris</value></data>

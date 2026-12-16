@@ -46,13 +46,20 @@ internal sealed class SettingsRegistration : IAsyncDisposable
             const string captureRevision = "ChatletCaptureRevision";
             var migrateCapture = !loaded.ContainsKey(captureRevision);
             if (migrateCapture) engine.Settings.ShouldHideChatlet = false;
+            // Earlier versions materialized Mint even when the user never touched it.
+            // Migrate only the default pair, once. All explicit overrides remain available.
+            const string paletteRevision = "ClientPaletteRevision";
+            var migratePalette = !loaded.ContainsKey(paletteRevision);
+            if (migratePalette && engine.Settings is { Theme: ThemeChoice.System, Palette: PaletteChoice.Mint })
+                engine.Settings.Palette = PaletteChoice.Everywhere;
             var accepted = JsonSerializer.SerializeToNode(engine.Settings, json.FrameletSettings)!.AsObject();
-            if (migrate || migrateCapture || accepted.Any(property => !JsonNode.DeepEquals(property.Value, loaded[property.Key])))
+            if (migrate || migrateCapture || migratePalette || accepted.Any(property => !JsonNode.DeepEquals(property.Value, loaded[property.Key])))
             {
                 engine.Storage.Edit(root =>
                 {
                     if (migrate) root[promptRevision] = 1;
                     if (migrateCapture) root[captureRevision] = 1;
+                    if (migratePalette) root[paletteRevision] = 1;
                     foreach (var (key, value) in accepted)
                         root[key] = value?.DeepClone();
                 }, signalChange: true);

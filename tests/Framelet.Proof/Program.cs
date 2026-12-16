@@ -67,6 +67,8 @@ try
         if (args.Contains("--editor")) { await EditorChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--picker")) { await PickerChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--vision")) { await VisionChecks.RunAsync(host, Check); return; }
+        await ThemeChecks.RunAsync(host, Check);
+        if (args.Contains("--theme")) return;
         await desktop.CheckAsync(host, Check);
         await CaptureVisibilityChecks.RunAsync(host, desktop, Check);
         if (args.Contains("--lifetime")) { await HostChecks.RunAsync(host, zip, output, Check); return; }

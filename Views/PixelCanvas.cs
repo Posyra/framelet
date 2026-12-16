@@ -57,6 +57,12 @@ internal sealed class PixelCanvas : Control, IDisposable
     public event Action<int>? SizeStep;
 
     private readonly SKBitmap _source;
+    private readonly Kit _kit;
+    internal CanvasColors LiveColors => CanvasColors.From(_kit);
+    private void ThemeChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (!_isDisposed && e.Property == SolidColorBrush.ColorProperty) InvalidateVisual();
+    }
     private readonly PageTiles? _tiles;
     private readonly FrameletSettings _settings;
     private readonly List<SKPoint> _stroke = [];
@@ -77,8 +83,12 @@ internal sealed class PixelCanvas : Control, IDisposable
     private bool _isDisposed;
     private StandardCursorType? _cursor;
 
-    public PixelCanvas(SKBitmap source, FrameletSettings settings, bool isFrozen)
+    public PixelCanvas(SKBitmap source, FrameletSettings settings, bool isFrozen, Kit? kit = null)
     {
+        _kit = kit ?? Kit.For(settings);
+        _kit.Main.Solid.PropertyChanged += ThemeChanged;
+        _kit.Paper.PropertyChanged += ThemeChanged;
+        _kit.Ink.PropertyChanged += ThemeChanged;
         _settings = settings;
         _motion = MotionPreference.Resolve(settings.Motion);
         _zoom = new(this);
@@ -378,7 +388,7 @@ internal sealed class PixelCanvas : Control, IDisposable
         var editingCrop = IsFrozen || Scene.Crop != Document.Image || _drag is Gesture.Select or Gesture.Adjust;
         context.Custom(new CanvasDraw(new Rect(Bounds.Size), Snapshot(), _tiles, View, Scene, Selected, hint, _hover,
             hasLens ? ColorAt(_hover) : null, _settings.HasCrosshair && _hasHover && (!Scene.Crop.HasArea || _drag == Gesture.Select),
-            _settings.DimPercent, _settings.ColorFormat, IsFrozen, editingCrop, _settings.Palette, _settings.LensZoom,
+            _settings.DimPercent, _settings.ColorFormat, IsFrozen, editingCrop, LiveColors, _settings.LensZoom,
             !IsBlocked && (Tool == Tool.Select || _drag is Gesture.Select or Gesture.Adjust) ? _guides : 0, _shade,
             Style.EffectiveRadius(Scene.Crop.Width, Scene.Crop.Height)));
     }
@@ -640,6 +650,9 @@ internal sealed class PixelCanvas : Control, IDisposable
     {
         if (_isDisposed) return;
         _isDisposed = true;
+        _kit.Main.Solid.PropertyChanged -= ThemeChanged;
+        _kit.Paper.PropertyChanged -= ThemeChanged;
+        _kit.Ink.PropertyChanged -= ThemeChanged;
         StopZoom();
         _guideFade.Cancel();
         _maskFade.Cancel();

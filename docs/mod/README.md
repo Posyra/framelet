@@ -39,7 +39,7 @@ Save with **Ctrl/⌘+S**. If the page exceeds JPEG or WebP dimensions, quick sav
 
 New captures have 32 px corners, automatic transparent margins and a soft shadow. Preview with **G**. Choose Auto to fit the image or drag the slider for a fixed width. Enabling the shadow turns on margins. Set the margin to zero to remove both. Choose Original for just the marked crop or select Use as default to keep your settings.
 
-PNG and WebP retain alpha. JPEG uses white. Choose Mint, Sky, Iris or Peach in the workspace and reduce or turn off animation in settings.
+PNG and WebP retain alpha. JPEG uses white. Colors and brightness follow Everywhere by default. Choose the first dot to follow the client or override it with Mint, Sky, Iris or Peach. Adjust animation in settings.
 
 ## Access and privacy
 

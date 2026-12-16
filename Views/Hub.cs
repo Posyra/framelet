@@ -103,7 +103,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         if (!_isAttached || _isDisposed) return;
         _k.Motion.ClearOutgoing(_body);
         _k = Kit.For(_session.Settings);
-        Background = Wash(_k.Ground, _k.IsDark ? Brush("#152030") : Brush("#F4F9F8"));
+        Background = Wash(_k.Ground, _k.Paper);
         _root.Children.Clear();
         _tabButtons.Clear();
         _commandKey = null;
@@ -159,17 +159,18 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
     {
         var options = _session.Settings;
         var row = Row(3);
-        foreach (var value in Enum.GetValues<PaletteChoice>())
+        foreach (var value in Enum.GetValues<PaletteChoice>().OrderByDescending(p => p == PaletteChoice.Everywhere))
         {
-            var (name, hex) = value switch
+            var name = value switch
             {
-                PaletteChoice.Sky => (Of("晴空蓝", "Morning sky"), "#71BDF0"),
-                PaletteChoice.Iris => (Of("鸢尾紫", "Soft iris"), "#A898F0"),
-                PaletteChoice.Peach => (Of("蜜桃粉", "Peach blossom"), "#F793A6"),
-                _ => (Of("薄荷青", "Fresh mint"), "#55D3B3")
+                PaletteChoice.Everywhere => Of("跟随 Everywhere 配色", "Everywhere colors"),
+                PaletteChoice.Sky => Of("晴空蓝", "Morning sky"),
+                PaletteChoice.Iris => Of("鸢尾紫", "Soft iris"),
+                PaletteChoice.Peach => Of("蜜桃粉", "Peach blossom"),
+                _ => Of("薄荷青", "Fresh mint")
             };
-            var dot = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), Background = Brush(hex) }.Center();
-            if (options.Palette == value) dot.Child = _k.Icon(Glyph.Check, 12, Brush("#172B46"));
+            var dot = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), Background = _k.Sample(value) }.Center();
+            if (options.Palette == value) dot.Child = _k.Icon(Glyph.Check, 12, _k.OnSolid);
             var button = _k.Surface(dot, name, () => options.Palette = value).Named("Palette." + value);
             button.BorderBrush = options.Palette == value ? _k.Accent : Brushes.Transparent;
             button.BorderThickness = new Thickness(1.25);
@@ -180,7 +181,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         }
         var (icon, tip) = options.Theme switch
         {
-            ThemeChoice.Dark => (Glyph.Moon, Of("深色 · 切换为跟随系统", "Dark · Follow system")),
+            ThemeChoice.Dark => (Glyph.Moon, Of("深色 · 切换为跟随 Everywhere", "Dark · Follow Everywhere")),
             ThemeChoice.Light => (Glyph.Sun, Of("浅色 · 切换为深色", "Light · Use dark theme")),
             _ => (Glyph.SunMoon, Of("跟随宿主 · 切换为浅色", "Follow Everywhere · Use light theme"))
         };
@@ -305,8 +306,8 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         var active = _session.Keys.Bindings.GetValueOrDefault(command);
         var label = active.Label ?? "—";
         var key = _k.Keycap(label);
-        key.Background = _k.IsDark ? Brush("#55384158") : colors.Tint;
-        key.BorderBrush = _k.IsDark ? Brush("#36FFFFFF") : Brush("#150F6583");
+        key.Background = colors.Tint;
+        key.BorderBrush = _k.Line;
         key.CornerRadius = new CornerRadius(7);
         key.HorizontalAlignment = HorizontalAlignment.Left;
         key.MaxWidth = _isStacked ? 112 : 135;

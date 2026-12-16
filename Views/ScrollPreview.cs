@@ -10,7 +10,7 @@ namespace Posyra.Framelet.Views;
 /// <summary>One opaque page, with a sliding reading window that follows the newest content.</summary>
 internal sealed class ScrollPreview(Kit kit) : Control, IDisposable
 {
-    private readonly Pen _edge = new(Kit.Brush(kit.IsDark ? "#38FFFFFF" : "#18213349"), 1);
+    private readonly Pen _edge = new(kit.Line, 1);
     private readonly Pen _focus = new(kit.Solid, 1.65);
     private sealed class PreviewImage : IDisposable
     {

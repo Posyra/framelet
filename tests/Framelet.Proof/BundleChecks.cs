@@ -58,6 +58,9 @@ internal static class BundleChecks
             var flush = await session.SetModEnabledAsync(ModId, false, cancellationToken: token);
             check(flush.IsSuccess, "the updated mod closes its settings engine cleanly");
             var migrated = JsonNode.Parse(await File.ReadAllTextAsync(settingsFile, token))!.AsObject();
+            check(migrated["Palette"]?.GetValue<int>() == (int)Posyra.Framelet.Services.PaletteChoice.Everywhere &&
+                migrated["ClientPaletteRevision"]?.GetValue<int>() == 1, "the old default color pair now follows the client");
+            migrated["Palette"] = (int)Posyra.Framelet.Services.PaletteChoice.Mint;
             check(migrated["CaptureKey"]?.GetValue<string>() == "Ctrl+Shift+F8" && migrated["PinOpacity"]?.GetValue<int>() == 73 &&
                 migrated["IsCompactClipboard"]?.GetValue<bool>() == true && migrated["FutureSetting"]?.GetValue<string>() == "preserved" &&
                 migrated["CanPersistHistory"]?.GetValue<bool>() == false, "upgrade retains custom shortcuts, pin opacity, row density, privacy and unknown fields");
@@ -72,6 +75,8 @@ internal static class BundleChecks
             check(restored.IsSuccess, "the upgraded profile reopens after flushing normalized settings");
             var persist = await session.SetModEnabledAsync(ModId, false, cancellationToken: token);
             var saved = JsonNode.Parse(await File.ReadAllTextAsync(settingsFile, token))!.AsObject();
+            check(persist.IsSuccess && saved["Palette"]?.GetValue<int>() == (int)Posyra.Framelet.Services.PaletteChoice.Mint,
+                "a later explicit Mint selection survives another restart");
             check(persist.IsSuccess && saved["ShouldHideChatlet"]?.GetValue<bool>() == true,
                 "a later explicit hide choice is not reset on restart");
             await session.SetModEnabledAsync(ModId, true, cancellationToken: token);

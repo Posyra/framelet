@@ -45,6 +45,8 @@ internal static class HostChecks
             "a persisted legacy Explain default migrates to the empty custom box exactly once");
         check(!data.GetProperty("ShouldHideChatlet").GetBoolean() && data.GetProperty("ChatletCaptureRevision").GetInt32() == 1,
             "the persisted Chatlet capture default migrates and survives multiple restarts");
+        check(data.GetProperty("ClientPaletteRevision").GetInt32() == 1 && data.GetProperty("Palette").GetInt32() == (int)Posyra.Framelet.Services.PaletteChoice.Everywhere,
+            "a fresh profile inherits the client accent after two unloads");
         check(data.GetProperty("FutureOption").GetInt32() == 42 && data.GetProperty("PinOpacity").GetInt32() == 100 &&
             data.GetProperty("UndoLimit").GetInt32() == 4 && data.GetProperty("Theme").GetInt32() == 0 &&
             data.GetProperty("IsLightweightClipboard").GetBoolean() && data.GetProperty("ShouldDismissClipboard").GetBoolean() &&

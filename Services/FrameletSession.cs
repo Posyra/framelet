@@ -106,8 +106,11 @@ internal sealed partial class FrameletSession : IAsyncDisposable
 
     private PixelPoint? Pointer() => _isIsolated ? null : PointerLocation.Read();
 
+    private Ui.ClientTheme? _clientTheme;
+
     public void Start()
     {
+        _clientTheme = new();
         try { _images = new FrameletImages(_services.GetRequiredService<IBlobStorage>(), Settings); }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -412,6 +415,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     {
         if (_isStopping) return;
         _isStopping = true;
+        _clientTheme?.Dispose();
         WeakReferenceMessenger.Default.UnregisterAll(this);
         _lifetime.Cancel();
         Settings.PropertyChanged -= OptionsChanged;

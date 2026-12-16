@@ -197,6 +197,7 @@
   <data name="Framelet_ShouldDismissClipboard_Help" xml:space="preserve"><value>点击其他窗口或切换应用时关闭，不选择、复制或粘贴任何内容。</value></data>
   <data name="Framelet_Group_Appearance" xml:space="preserve"><value>外观与动效</value></data>
   <data name="Framelet_Palette" xml:space="preserve"><value>主题配色</value></data>
+  <data name="Framelet_Palette_Everywhere" xml:space="preserve"><value>跟随 Everywhere 配色</value></data>
   <data name="Framelet_Palette_Mint" xml:space="preserve"><value>薄荷青</value></data>
   <data name="Framelet_Palette_Sky" xml:space="preserve"><value>晴空蓝</value></data>
   <data name="Framelet_Palette_Iris" xml:space="preserve"><value>鸢尾紫</value></data>
