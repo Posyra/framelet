@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Posyra.Framelet.Core;
 using SkiaSharp;
 
@@ -30,6 +31,7 @@ internal static class ChatScrollChecks
         Fractional(page, check);
         NoOverlap(page, check);
         Baselines(page, check);
+        RepeatedScanLines(check);
         MarkerFree(check);
         GlyphGaps(page, check);
         ScaledRows(page, check);
@@ -241,6 +243,38 @@ internal static class ChatScrollChecks
             if (clear) safe++;
         }
         check(safe == 25, $"seam selection protects tall vertical strokes even where two consecutive rows repeat ({safe}/25)");
+    }
+
+    private static void RepeatedScanLines(Action<bool, string> check)
+    {
+        // No font dependencies. A row repeated by pixel density is one feature,
+        // while a second block containing the same text makes it ambiguous.
+        const int width = 192, rows = 52, offset = 23;
+        using var pattern = PixelChecks.Pattern(width, rows + offset);
+        static uint[] Expand(SKBitmap source, int start, int repeat, int period = int.MaxValue)
+        {
+            var result = new uint[width * rows * repeat];
+            for (var y = 0; y < rows * repeat; ++y)
+            {
+                var line = (start + y / repeat) % period;
+                MemoryMarshal.Cast<byte, uint>(source.GetPixelSpan(0, line))[..width]
+                    .CopyTo(result.AsSpan(y * width, width));
+            }
+            return result;
+        }
+        foreach (var scale in new[] { 1, 2, 3 })
+        {
+            var field = new ScrollField(0, width, 0, rows * scale);
+            int Find(uint[] a, uint[] b) => ScrollRegistration.Resolve(a, b, field.Height, width, field, field.Height - 2, default);
+            var above = Expand(pattern, 0, scale);
+            var below = Expand(pattern, offset, scale);
+            check(Find(above, below) == offset * scale && Find(below, above) == -offset * scale,
+                $"adjacent identical scan lines retain a bidirectional registration at {scale}x");
+            var repeated = Expand(pattern, 0, scale, 13);
+            var shifted = Expand(pattern, offset, scale, 13);
+            check(Find(repeated, shifted) == 0 && Find(above, shifted) == 0 && Find(repeated, below) == 0,
+                $"non-adjacent duplicates in either viewport remain ambiguous at {scale}x");
+        }
     }
 
     private static void MarkerFree(Action<bool, string> check)

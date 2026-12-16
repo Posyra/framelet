@@ -10,7 +10,15 @@ namespace Posyra.Framelet.Core;
 /// </summary>
 internal static class ScrollRegistration
 {
-    private readonly record struct Rows(int A, int B);
+    // Nearest-neighbour backing scales can repeat every text scan line two
+    // or three times. Treat an adjacent identical run as one landmark. The
+    // same fingerprint elsewhere in either viewport still disqualifies it.
+    private readonly record struct Rows(int A, int B = 0, int HeightA = 1, int HeightB = 0)
+    {
+        public Rows NextA(int y) => A > 0 && y == A + HeightA ? this with { HeightA = HeightA + 1 } : default;
+        public Rows NextB(int y) => B == 0 ? this with { B = y, HeightB = 1 } :
+            y == B + HeightB ? this with { HeightB = HeightB + 1 } : default;
+    }
     private struct Vote
     {
         private int _top, _bottom, _count;
@@ -43,18 +51,18 @@ internal static class ScrollRegistration
             {
                 if ((y & 1023) == 0) token.ThrowIfCancellationRequested();
                 var key = Fingerprint(a.Slice(y * stride + x, width));
-                if (key != 0 && !rows.TryAdd(key, new(y + 1, 0))) rows[key] = default;
+                if (key != 0 && !rows.TryAdd(key, new(y + 1))) rows[key] = rows[key].NextA(y + 1);
             }
             for (var y = 0; y < height; y++)
             {
                 if ((y & 1023) == 0) token.ThrowIfCancellationRequested();
                 var key = Fingerprint(b.Slice(y * stride + x, width));
                 if (key == 0 || !rows.TryGetValue(key, out var hit) || hit.A == 0) continue;
-                rows[key] = hit.B == 0 ? hit with { B = y + 1 } : default;
+                rows[key] = hit.NextB(y + 1);
             }
             foreach (var hit in rows.Values)
             {
-                if (hit.B == 0) continue;
+                if (hit.B == 0 || hit.HeightA != hit.HeightB) continue;
                 var shift = hit.A - hit.B;
                 if (shift == 0 || Math.Abs(shift) > radius) continue;
                 votes[shift + radius].Add(hit.B - 1, band);
