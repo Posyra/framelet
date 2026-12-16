@@ -70,21 +70,27 @@ internal static class ScrollChecks
         finally { countdown.Close(); }
         var first = PixelChecks.Pattern(310, 250);
         var region = new Region(new PixelRect(0, 0, 1280, 720), new Box(0, 0, 1280, 720), new Box(10, 70, 310, 250));
-        var events = 0;
+        int events = 0, movements = 0;
+        var scrolling = false;
         var controls = new ScrollWindow(first, region, settings, host.Services.GetRequiredService<IWindowHelper>(), _ =>
         {
             events++;
-            return Task.FromResult(PixelChecks.Pattern(310, 250, events == 1 ? 60 : 135));
+            return Task.FromResult(PixelChecks.Pattern(310, 250, !scrolling ? 0 : ++movements == 1 ? 60 : 135));
         }, 1, default);
         controls.Show();
         try
         {
             await SettleAsync(host, controls);
             Click(controls, Find<Button>(controls, "PauseScroll"));
+            // The initial burst may already have sampled the stationary desktop
+            // while native layout settled. Count only reads after the pause click.
+            var atPause = events;
             await Task.Delay(370);
-            check(events == 0, "paused scroll control never requests a frame");
+            check(events == atPause, "paused scroll control never requests a frame");
+            scrolling = true;
             Click(controls, Find<Button>(controls, "PauseScroll"));
-            for (var n = 0; n < 40 && events < 2; n++) await Task.Delay(65);
+            for (var n = 0; n < 40 && movements < 2; n++) await Task.Delay(65);
+            check(movements >= 2, "adaptive sampling resumes after the pause");
             await Task.Delay(100);
             Click(controls, Find<Button>(controls, "FinishScroll"));
             using var assembled = await controls.Completion.WaitAsync(TimeSpan.FromSeconds(3));
