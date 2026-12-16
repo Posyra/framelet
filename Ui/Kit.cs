@@ -201,10 +201,18 @@ internal sealed partial class Kit
         return panel;
     }
 
-    public static ScrollViewer Scroll(Control content) => new()
+    public static ScrollViewer Scroll(Control content)
     {
-        Content = content, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-    };
+        var scroll = new ScrollViewer
+        {
+            Content = content, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
+        // Avoid switching a full-surface opacity mask every time scrolling
+        // reaches or leaves the bottom. Do not change the host scroll style.
+        ShadUI.ScrollViewerAssist.SetIsScrollEdgeFadeEnabled(scroll, false);
+        return scroll;
+    }
 }
 
 internal static class Placement

@@ -83,6 +83,8 @@ internal static class PickerChecks
                 picker.Show();
                 await SettleAsync(host, picker);
                 var surface = Find<Border>(picker, "ClipboardChooser");
+                check(surface.GetVisualDescendants().OfType<ScrollViewer>().Any(s => !ShadUI.ScrollViewerAssist.GetIsScrollEdgeFadeEnabled(s)),
+                    "clipboard history uses a native scroll surface without toggling an edge mask");
                 var input = Find<TextBox>(picker, "SearchHistory").GetVisualDescendants().OfType<TextPresenter>().First();
                 input.PreeditText = "jian tie";
                 KeyPress(picker, Key.Down);
