@@ -1,5 +1,21 @@
 # 更新日志 / Changelog
 
+## [1.4.1] - 2026-12-16
+
+### 把长图接在行间
+
+- 滚动截图核对重复表格和代码中的局部文字，优先在行间拼接，避开固定输入框与浮动按钮。预览使用整页坐标，减少字形断层。自适应采集更快跟上惯性滚动。末帧接不上时会暂停，可回滚重试，或再按 `F1` 保留已拼部分。
+- 截图提问按 `Enter` 发送、`Shift+Enter` 换行，保留 `Ctrl/⌘+Enter`。输入法选词时不会发送。直接发送使用 Everywhere 的聊天流程，支持流式回答、可见思考、停止和用量记录。旧版未记录的思考无法补回。
+- 使用当前会话时，宿主按所在分支选取历史。支持图片的助手可在追问时继续查看最近两张帧贴直发截图。可设为 0–4，设为 0 仅保留历史文件引用。禁用帧贴会移除截图处理。
+- 默认截入浮语气泡和胶囊。升级会一次性关闭「截屏时暂时隐藏浮语气泡和胶囊」，共享前可重新开启。明暗和强调色默认跟随客户端，原有自动明暗搭配薄荷色的配置会迁移一次。
+
+### Cleaner seams and image conversations
+
+- Match distinctive text in repeated rows, prefer gaps between lines and avoid fixed inputs and floating controls. Previews sample at page coordinates. Momentum scrolling receives closer samples. If the final screen cannot be joined, scroll back and resume, or press `F1` again to keep the verified part.
+- Press `Enter` to ask or `Shift+Enter` for a line break. IME composition and `Ctrl/⌘+Enter` are supported. Direct questions use Everywhere’s chat flow for streaming, provider-visible reasoning, cancellation and usage. Reasoning omitted by older versions cannot be recovered.
+- Continue with the current branch and up to two recent direct screenshots by default. Choose 0–4 in Settings. Zero keeps only earlier file references. Disabling the mod removes its screenshot handling.
+- Captures now include Chatlet by default. The old exclusion setting resets once and can be turned back on. Framelet follows the client theme and accent. The old automatic theme with Mint migrates once.
+
 ## [1.4.0] - 2026-12-16
 
 ### 从截图直接到气泡
