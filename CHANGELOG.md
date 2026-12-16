@@ -1,5 +1,19 @@
 # 更新日志 / Changelog
 
+## [1.4.2] - 2026-12-16
+
+### 用键盘切换截图提问模板
+
+- 在提问框中按 `Tab` 依次选择七个模板，`Shift+Tab` 反向切换。切换后自动选中整段文字，直接输入即可替换。每个模板分别保留这张截图的草稿。
+- `Enter` 发送当前内容，`Shift+Enter` 换行。中文选词不会切换模板或发送。无法直接发送时仍按原设置放入草稿。
+- `F6` 可在输入框、操作按钮和助手选择区之间移动。更新中英文快捷键提示和示例图。
+
+### Switch screenshot prompts from the keyboard
+
+- Press `Tab` or `Shift+Tab` in the question field to cycle through the seven recipes. Type to replace the selected text. Each recipe keeps your edits for the current image.
+- `Enter` submits and `Shift+Enter` inserts a line break. IME composition takes priority. If direct sending is unavailable, Enter prepares a draft.
+- Use `F6` to move among the prompt, actions and assistant controls. Updated the bilingual shortcut hints and examples.
+
 ## [1.4.1] - 2026-12-16
 
 ### 把长图接在行间
