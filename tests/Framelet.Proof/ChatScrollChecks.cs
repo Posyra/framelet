@@ -33,6 +33,7 @@ internal static class ChatScrollChecks
         Baselines(page, check);
         RepeatedScanLines(check);
         MarkerFree(check);
+        UnrelatedCodeBlocks(check);
         GlyphGaps(page, check);
         ScaledRows(page, check);
         Boundaries(check);
@@ -293,6 +294,30 @@ internal static class ChatScrollChecks
             _ => false
         };
         check(safe, $"a featureless overlap must not accept an alias from repeated text ({state}, {join.LastShift})");
+    }
+
+    private static void UnrelatedCodeBlocks(Action<bool, string> check)
+    {
+        // Remove all of the distinguishing values in the shared area. Remaining
+        // blocks use the same syntax at the same pitch with different arguments.
+        using var page = RenderPage(mark: false);
+        using (var canvas = new SKCanvas(page))
+        using (var paper = new SKPaint { Color = SKColors.White })
+            for (var y = 12; y < page.Height; y += 338)
+                canvas.DrawRect(15, y + 190, 737, 107, paper);
+        using var first = View(page, 0, Height, 2, true);
+        using var skipped = View(page, 622, Height, 2, false);
+        using var join = new ScrollJoiner(first.Copy());
+        var state = join.Append(skipped);
+        using var untouched = join.Finish();
+        check(state == JoinState.Uncertain && join.Count == 1 && Same(first, untouched),
+            $"matching code prefixes with conflicting arguments cannot manufacture a reverse scroll ({state}, {join.LastShift})");
+        using var bridge = View(page, 253, Height, 2, true);
+        var recovered = join.Append(bridge) == JoinState.Added && join.LastShift == 506 &&
+                        join.Append(skipped) == JoinState.Added && join.LastShift == 738;
+        using var result = join.Finish();
+        using var expected = View(page, 0, Height + 622, 2, false);
+        check(recovered && Same(expected, result), "returning to the missing section reconnects both sides of the rejected jump pixel for pixel");
     }
 
     private static void Baselines(SKBitmap page, Action<bool, string> check)

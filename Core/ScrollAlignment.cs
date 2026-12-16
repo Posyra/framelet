@@ -103,7 +103,8 @@ internal static class ScrollAlignment
             if (words != 0)
             {
                 var clear = Verify(a, b, width, height, stride, field, words, horizontalDetail < 4, token);
-                if (clear.Good >= 5 && clear.Good >= clear.Tested * .75 && clear.Score >= 5 && clear.End - clear.Start >= 6)
+                if (clear.Good >= 5 && clear.Good >= clear.Tested * .75 && clear.Score >= 5 && clear.End - clear.Start >= 6 &&
+                    !ConflictingInk(a, b, width, stride, field, clear, token))
                     return new(words, ScrollSeam.Select(previous, next, clear.Shift, field, clear.Start, clear.End, token),
                         Math.Clamp((int)Math.Round(97d * clear.Good / clear.Tested), 1, 100), field);
             }
@@ -114,15 +115,54 @@ internal static class ScrollAlignment
             {
                 var unique = Verify(a, b, width, height, stride, field, shift, horizontalDetail < 4, token);
                 if (unique.Good >= 4 && unique.Good >= unique.Tested * .82 && unique.Score >= 4 &&
-                    unique.End - unique.Start >= Math.Max(6, minimum / 2))
+                    unique.End - unique.Start >= Math.Max(6, minimum / 2) &&
+                    !ConflictingInk(a, b, width, stride, field, unique, token))
                     return new(shift, ScrollSeam.Select(previous, next, unique.Shift, field, unique.Start, unique.End, token),
                         Math.Clamp((int)Math.Round(93d * unique.Good / unique.Tested), 1, 100), field);
             }
-            if (ambiguous || partial && alternate.Score > best.Score * .34) return null;
+            if (ambiguous || partial && alternate.Score > best.Score * .34 ||
+                ConflictingInk(a, b, width, stride, field, best, token)) return null;
         }
         var seam = ScrollSeam.Select(previous, next, best.Shift, field, best.Start, best.End, token);
         var confidence = (int)Math.Round(100 * (best.Good / (double)best.Tested) * (1 - .28 * alternate.Score / best.Score));
         return new(best.Shift, seam, Math.Clamp(confidence, 1, 100), field);
+    }
+
+    // Repeated code and table layouts may vote for a whole-line alias. Their
+    // common labels can dominate a sparse row score even when identifiers and
+    // values disagree. Check the moving strokes inside the matched interval.
+    // Ignore isolated changes (a caret, spinner or badge) and blank paper.
+    private static bool ConflictingInk(ReadOnlySpan<uint> a, ReadOnlySpan<uint> b, int width, int stride,
+        ScrollField field, Evidence candidate, CancellationToken token)
+    {
+        var left = Math.Max(2, field.Left);
+        var right = Math.Min(width - 2, field.Right);
+        var dx = Math.Max(1, (right - left) / 512);
+        var dy = Math.Max(1, (candidate.End - candidate.Start) / 512);
+        int disputed = 0, textured = 0, first = -1, last = -1;
+        for (var y = candidate.Start; y < candidate.End; y += dy)
+        {
+            token.ThrowIfCancellationRequested();
+            int observed = 0, inconsistent = 0;
+            for (var x = left + y % dx; x < right; x += dx)
+            {
+                var j = y * stride + x;
+                var i = j + candidate.Shift * stride;
+                if (Difference(a[j], b[j]) < 12 && Difference(a[i], b[i]) < 12) continue;
+                var edge = Difference(a[i], a[i - 2]) + Difference(a[i], a[i + 2]) +
+                           Difference(b[j], b[j - 2]) + Difference(b[j], b[j + 2]);
+                if (edge < 96) continue;
+                observed++;
+                if (Difference(a[i], b[j]) > 96) inconsistent++;
+            }
+            if (observed < 4) continue;
+            textured++;
+            if (inconsistent < 3 || inconsistent * 8 < observed) continue;
+            if (first < 0) first = y;
+            last = y;
+            disputed++;
+        }
+        return disputed >= 6 && disputed * 4 > textured && last - first >= 28;
     }
 
     private static List<Patch> FindPatches(ReadOnlySpan<uint> a, ReadOnlySpan<uint> b, int w, int h, int stride,
