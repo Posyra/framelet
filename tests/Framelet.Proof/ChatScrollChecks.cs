@@ -110,27 +110,65 @@ internal static class ChatScrollChecks
             for (var y = 0; y < source.Height; y++) rows.Add(source, y, 1);
             check(Same(single, split), $"the same {size.Width} × {size.Height} preview across 516 single-row transparent seams");
             CheckScale(source, split, "one-row bands", check);
+            if (size is { Width: 25, Height: 155 })
+            {
+                // An off-by-one near a seam must be detectable even with a valid PNG
+                // and correct outer dimensions. Corrupt only a disposable preview.
+                split.GetPixelSpan(0, 76)[..split.RowBytes].CopyTo(split.GetPixelSpan(0, 77));
+                var fault = GridError(source, split);
+                check(fault is { Errors: > 0, First: 77, Last: 77 },
+                    "a duplicated preview row is detected and localized at a single seam");
+            }
         }
     }
 
     private static void CheckScale(SKBitmap expected, SKBitmap scaled, string name, Action<bool, string> check)
     {
-        using var reference = CaptureSurface.Create(scaled.Width, scaled.Height);
-        using (var canvas = new SKCanvas(reference))
-            canvas.DrawBitmap(expected, SKRect.Create(scaled.Width, scaled.Height), Pixels.Smooth);
-        var a = reference.GetPixelSpan();
-        var b = scaled.GetPixelSpan();
-        int worst = 0, errors = 0, first = -1, last = -1;
-        for (int i = 0; i < a.Length; i++)
-        {
-            var difference = Math.Abs(a[i] - b[i]);
-            worst = Math.Max(worst, difference);
-            if (difference <= 2) continue;
-            if (first < 0) first = i / reference.RowBytes;
-            last = i / reference.RowBytes;
-            errors++;
-        }
+        var (errors, worst, first, last) = GridError(expected, scaled);
         check(errors == 0, $"{name} follows a single continuous pixel grid ({scaled.Width}x{scaled.Height} · {errors} channels · max {worst} · rows {first}…{last})");
+    }
+
+    // Skia's scaled blit can use different interpolation precision on x64 and
+    // arm64. Independently evaluate the continuous page at destination pixel
+    // centres using double precision and a single final rounding per channel.
+    private static (int Errors, int Worst, int First, int Last) GridError(SKBitmap original, SKBitmap scaled)
+    {
+        if (original.ColorType != SKColorType.Bgra8888 || scaled.ColorType != SKColorType.Bgra8888 ||
+            original.Width < scaled.Width || original.Height < scaled.Height)
+            throw new ArgumentException("The reference comparison requires a downscaled BGRA page.");
+        var source = original.GetPixelSpan();
+        var actual = scaled.GetPixelSpan();
+        int worst = 0, errors = 0, first = -1, last = -1;
+        for (var y = 0; y < scaled.Height; y++)
+        {
+            var v = (y + .5) * original.Height / scaled.Height - .5;
+            var top = (int)Math.Floor(v);
+            var bottom = Math.Min(top + 1, original.Height - 1);
+            var dy = v - top;
+            for (var x = 0; x < scaled.Width; x++)
+            {
+                var u = (x + .5) * original.Width / scaled.Width - .5;
+                var left = (int)Math.Floor(u);
+                var right = Math.Min(left + 1, original.Width - 1);
+                var dx = u - left;
+                for (var channel = 0; channel < 4; channel++)
+                {
+                    var a = left * 4 + channel;
+                    var b = right * 4 + channel;
+                    var reference = source[top * original.RowBytes + a] * (1 - dx) * (1 - dy)
+                                  + source[top * original.RowBytes + b] * dx * (1 - dy)
+                                  + source[bottom * original.RowBytes + a] * (1 - dx) * dy
+                                  + source[bottom * original.RowBytes + b] * dx * dy;
+                    var difference = Math.Abs((int)Math.Round(reference) - actual[y * scaled.RowBytes + x * 4 + channel]);
+                    worst = Math.Max(worst, difference);
+                    if (difference <= 2) continue;
+                    if (first < 0) first = y;
+                    last = y;
+                    errors++;
+                }
+            }
+        }
+        return (errors, worst, first, last);
     }
 
     private static bool Same(SKBitmap expected, SKBitmap actual)
