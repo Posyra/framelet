@@ -9,7 +9,7 @@
 
 **把一处细节圈出来，贴在手边，或带着它问 Everywhere。** 做一张竖版海报，电车和远处的灯塔该留哪一边？按 `F1` 框住画面，画支箭头。想换个指向，按 `V` 拖动箭头尖端。再按 `F2`，选一位助手，把图和问题一起交给它。
 
-<a href="https://everywhere.sylinko.com/mods/install/posyra.framelet?sourceUrl=https%3A%2F%2Fraw.githubusercontent.com%2FPosyra%2Fchatlet%2Fmod-source%2Findex.json">
+<a href="https://everywhere.sylinko.com/mods/install/posyra.framelet">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://everywhere.sylinko.com/badges/mod.svg?theme=dark&amp;lang=zh" />
     <img alt="一键安装至 Everywhere" src="https://everywhere.sylinko.com/badges/mod.svg?theme=light&amp;lang=zh" height="42" />
@@ -22,9 +22,9 @@
   </picture>
 </a>
 
-[在客户端查看详情](https://everywhere.sylinko.com/mods/open/posyra.framelet?sourceUrl=https%3A%2F%2Fraw.githubusercontent.com%2FPosyra%2Fchatlet%2Fmod-source%2Findex.json)　·　[查看签名索引](https://raw.githubusercontent.com/Posyra/chatlet/mod-source/index.json)　·　[从官方源安装](https://everywhere.sylinko.com/mods/install/posyra.framelet)（收录后可用）
+[官方源详情](https://everywhere.sylinko.com/mods/open/posyra.framelet)　·　[从作者源安装](https://everywhere.sylinko.com/mods/install/posyra.framelet?sourceUrl=https%3A%2F%2Fraw.githubusercontent.com%2FPosyra%2Fchatlet%2Fmod-source%2Findex.json)　·　[作者源详情](https://everywhere.sylinko.com/mods/open/posyra.framelet?sourceUrl=https%3A%2F%2Fraw.githubusercontent.com%2FPosyra%2Fchatlet%2Fmod-source%2Findex.json)　·　[签名索引](https://raw.githubusercontent.com/Posyra/chatlet/mod-source/index.json)
 
-以上徽章通过 Everywhere 官方中转页打开客户端。安装和订阅使用 Posyra 的独立签名源 `posyra.mods`，请核对来源后确认。若客户端不支持一键操作，可直接导入下方的 ZIP。
+安装徽章打开 Everywhere 官方源。订阅徽章可选，它会添加作者签名源 `posyra.mods`。请在客户端核对模组和来源后确认。旧版客户端也可手动导入 ZIP。
 
 [**下载模组**](https://github.com/Posyra/framelet/releases/latest)　·　[版本记录](CHANGELOG.md)　·　[验证构建](https://github.com/Posyra/framelet/actions/workflows/release.yml)　·　[校验下载](docs/releasing.md#verify-a-download)　·　[美术与配图](docs/artwork.md)
 
