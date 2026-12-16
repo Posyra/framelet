@@ -261,7 +261,13 @@ internal sealed partial class EditorWindow : Window
 
     private void KeyDownEditor(object? sender, KeyEventArgs e)
     {
-        if (_isClosed || _dismissing || e.Handled || IsComposing(FocusManager?.GetFocusedElement() as TextBox)) return;
+        if (_isClosed || _dismissing || e.Handled) return;
+        if (IsComposing(FocusManager?.GetFocusedElement() as TextBox))
+        {
+            // Native candidate navigation runs first. A remaining Tab must not move focus away.
+            if (e.Key == Key.Tab && _ask is not null) e.Handled = true;
+            return;
+        }
         var key = e.Key;
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         var primary = (e.KeyModifiers & (KeyModifiers.Meta | KeyModifiers.Control)) != 0;
@@ -287,6 +293,7 @@ internal sealed partial class EditorWindow : Window
         if (_ask is not null)
         {
             if (key == Key.Enter) e.Handled = _ask.HandleEnter(e.KeyModifiers);
+            else if (key is Key.Tab or Key.F6) e.Handled = _ask.HandleNavigation(key, e.KeyModifiers);
             return;
         }
         if (_textEditor is not null)

@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -31,6 +32,9 @@ internal sealed class QuestionDraft(string id, Recipe recipe, ChatTarget destina
 /// <summary>Both the thumbnail and the enlarged proof come from the exact flattened clip passed to the host.</summary>
 internal sealed partial class QuestionPanel : Border, IDisposable
 {
+    // Keyboard order must be identical to the wrapping row, including customized defaults.
+    private static readonly Recipe[] RecipeOrder = Enum.GetValues<Recipe>().OrderByDescending(r => r == Recipe.Custom).ToArray();
+    private readonly PixelSize _sourceSize;
     private readonly Kit _kit;
     private readonly FrameletSettings _settings;
     private readonly AssistantLabel _initial;
@@ -71,10 +75,13 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         _submit = submit;
         _draft = draft;
         _image = image;
+        _sourceSize = new PixelSize(clip.Width, clip.Height);
         _extra = Prompts.Extra(settings, clip.Width, clip.Height);
         Background = kit.Scrim;
         this.Named("AskPanel");
         _question = kit.Input(Of("想了解选区里的什么？", "What would you like to know about this image?"), true).Named("Question");
+        AutomationProperties.SetHelpText(_question, Of("Tab 切换模板，Shift+Tab 返回上一项，F6 切换控件组。",
+            "Tab for next recipe, Shift+Tab for previous, F6 to move between sections."));
         _question.Height = 118;
         _question.LineHeight = 22;
         _question.FontSize = 14.5;
@@ -103,7 +110,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         _chooseAssistant.Padding = new Thickness(9, 6);
         _sparkle = kit.Icon(Glyph.Sparkles, 17, kit.Iris.Ink);
         var recipes = new WrapPanel { Orientation = Orientation.Horizontal };
-        foreach (var kind in Enum.GetValues<Recipe>().OrderByDescending(r => r == Recipe.Custom))
+        foreach (var kind in RecipeOrder)
         {
             var icon = kind switch
             {
@@ -118,6 +125,8 @@ internal sealed partial class QuestionPanel : Border, IDisposable
             recipes.Children.Add(item);
         }
         _shortcut = kit.Text("", 11, kit.Muted).Named("QuestionShortcut");
+        _shortcut.TextWrapping = TextWrapping.Wrap;
+        _shortcut.TextAlignment = TextAlignment.Right;
         _metrics = Columns("Auto,*", 5, _count, _shortcut);
         _shortcut.HorizontalAlignment = HorizontalAlignment.Right;
         _metrics.Margin = new Thickness(12, 0, 12, 9);
@@ -159,19 +168,40 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         kit.Motion.Enter(_main, y: 10, scale: .975, duration: 245);
         kit.Motion.Enter(recipes, y: 4, delay: 35, duration: 205);
         Choose(draft.Recipe, false);
+    }
 
-        void Choose(Recipe recipe, bool focus = true)
+    private void Choose(Recipe recipe, bool focus = true)
+    {
+        if (focus) Remember();
+        _draft.Recipe = recipe;
+        foreach (var (key, button) in _recipes) _kit.SetTone(button, key == recipe ? Tone.Accent : Tone.Soft);
+        _question.Text = _draft.Prompts.TryGetValue(recipe, out var saved) ? saved :
+            Prompts.Compose(recipe, _settings, _sourceSize.Width, _sourceSize.Height);
+        UpdateInput();
+        if (focus) FocusInput();
+    }
+
+    public bool HandleNavigation(Key key, KeyModifiers modifiers)
+    {
+        if (_disposed || _picker is not null || _detail is not null || modifiers is not (KeyModifiers.None or KeyModifiers.Shift)) return false;
+        var back = modifiers == KeyModifiers.Shift;
+        var inRecipes = _question.IsFocused || _recipes.Values.Any(button => button.IsFocused);
+        if (key == Key.Tab && inRecipes)
         {
-            if (focus) Remember();
-            _draft.Recipe = recipe;
-            foreach (var (key, button) in _recipes) kit.SetTone(button, key == recipe ? Tone.Accent : Tone.Soft);
-            _question.Text = _draft.Prompts.TryGetValue(recipe, out var saved) ? saved : Prompts.Compose(recipe, settings, clip.Width, clip.Height);
-            UpdateInput();
-            if (focus)
-            {
-                FocusInput();
-            }
+            var index = Array.IndexOf(RecipeOrder, _draft.Recipe);
+            Choose(RecipeOrder[(index + (back ? RecipeOrder.Length - 1 : 1)) % RecipeOrder.Length]);
+            return true;
         }
+        // Tab is reserved in the prompt. Keep the rest of the form keyboard accessible.
+        if (key != Key.F6) return false;
+        var section = inRecipes ? 1 : _save.IsFocused || _send.IsFocused ? 2 : 0;
+        switch ((section + (back ? 2 : 1)) % 3)
+        {
+            case 0: _chooseAssistant.Focus(NavigationMethod.Tab); break;
+            case 1: FocusInput(false); break;
+            case 2: _save.Focus(NavigationMethod.Tab); break;
+        }
+        return true;
     }
 
     public static Bitmap ReadPreview(Clip clip)

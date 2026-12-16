@@ -124,6 +124,10 @@ internal static class EditorChecks
                     check(!editor.Topmost && layers is [true, false, true] && prompt.IsFocused,
                         "the overlay yields its level before the question input gains focus");
                     await VerifyCompositionAsync(host, editor, prompt, check);
+                    Press(prompt, Key.Tab);
+                    Press(prompt, Key.Tab, KeyModifiers.Shift);
+                    check(Kit.IsComposing(prompt) && prompt.IsFocused && Find<Button>(editor, "Recipe.Custom").Tag is Tone.Accent,
+                        "Tab does not switch a recipe or move focus while Chinese input is composing");
                     KeyPress(editor, Key.Enter);
                     KeyPress(editor, Key.Enter, KeyModifiers.Meta);
                     KeyPress(editor, Key.Escape);
@@ -151,6 +155,8 @@ internal static class EditorChecks
                     check(filter.IsFocused, "the assistant picker focuses search instead of the underlying question");
                     await Task.Delay(210);
                     Renders.Save(surface, output, "assistants" + suffix);
+                    KeyPress(editor, Key.Tab);
+                    check(Find<Button>(editor, "Recipe.Custom").Tag is Tone.Accent, "Tab in assistant search leaves recipes alone");
                     filter.Text = "MOCHI";
                     await SettleAsync(host, editor);
                     await Task.Delay(170);
@@ -159,6 +165,26 @@ internal static class EditorChecks
                     await SettleAsync(host, editor);
                     check(prompt.IsFocused && Find<TextBlock>(editor, "AssistantName").Text == alt.Name && received is null,
                         "choosing another assistant returns focus without submitting anything");
+                    var order = new[] { Recipe.Custom, Recipe.Explain, Recipe.Ocr, Recipe.Translate, Recipe.Table, Recipe.Solve, Recipe.Summarize };
+                    foreach (var step in new[] { 1, -1 })
+                    {
+                        var correct = true;
+                        for (var i = 1; i <= order.Length; i++)
+                        {
+                            var recipe = order[(order.Length + step * i) % order.Length];
+                            var expected = Prompts.Compose(recipe, settings, 0, 0);
+                            correct &= Press(prompt, Key.Tab, step > 0 ? KeyModifiers.None : KeyModifiers.Shift) &&
+                                prompt.IsFocused && prompt.Text == expected && prompt.SelectedText == expected &&
+                                Find<Button>(editor, "Recipe." + recipe).Tag is Tone.Accent;
+                        }
+                        check(correct && received is null, $"Tab cycle {step} wraps all seven visible recipes with focus and immediate selection");
+                    }
+                    Press(prompt, Key.F6);
+                    check(Find<Button>(editor, "Draft").IsFocused, "F6 can leave the recipe cycle for the action row");
+                    KeyPress(editor, Key.F6);
+                    check(Find<Button>(editor, "ChooseAssistant").IsFocused, "F6 reaches the assistant control without a pointer");
+                    KeyPress(editor, Key.F6);
+                    check(prompt.IsFocused, "F6 returns to the active prompt");
                     Click(editor, Find<Button>(editor, "Recipe.Translate"));
                     check(prompt.Text?.Contains(Of("简体中文", "English")) == true, "translation recipe sets the target language");
                     Click(editor, Find<Button>(editor, "Recipe.Custom"));
@@ -167,7 +193,12 @@ internal static class EditorChecks
                     prompt.SelectionStart = prompt.SelectionEnd = prompt.CaretIndex;
                     await SettleAsync(host, editor);
                     var written = prompt.Text;
-                    Click(editor, Find<Button>(editor, "Recipe.Explain"));
+                    Press(prompt, Key.Tab);
+                    Type(prompt, "新问题");
+                    Press(prompt, Key.Tab);
+                    Press(prompt, Key.Tab, KeyModifiers.Shift);
+                    check(prompt.Text == "新问题" && prompt.SelectedText == "新问题" && deliveries == 0,
+                        "typing immediately replaces the preset and switching back restores its own edits");
                     Click(editor, Find<Button>(editor, "Recipe.Custom"));
                     check(prompt.Text == written && prompt.Text?.Length > 10, "each prompt recipe remembers edits within this crop");
                     prompt.CaretIndex = prompt.Text?.Length ?? 0;
@@ -182,8 +213,9 @@ internal static class EditorChecks
                     Click(editor, Find<Button>(editor, "Inspect"));
                     await SettleAsync(host, editor);
                     Click(editor, Find<Button>(editor, "ZoomProof"));
+                    KeyPress(editor, Key.Tab);
                     KeyPress(editor, Key.Enter, KeyModifiers.Control);
-                    check(Find<Border>(editor, "ImageDetail").IsEffectivelyVisible && received is null, "reviewing larger image pixels never submits a prompt");
+                    check(Find<Button>(editor, "Recipe.Custom").Tag is Tone.Accent && Find<Border>(editor, "ImageDetail").IsEffectivelyVisible && received is null, "reviewing larger image pixels never submits a prompt");
                     KeyPress(editor, Key.Escape);
                     await SettleAsync(host, editor);
                     check(prompt.IsFocused && prompt.Text == written, "Escape from enlarged review returns to the exact question");
@@ -408,14 +440,17 @@ internal static class EditorChecks
                 await editor.Pending;
                 await SettleAsync(host, editor);
                 var input = Find<TextBox>(editor, "Question");
-                input.Text = "One image";
+                Press(input, Key.Tab);
+                var accepted = input.Text;
+                if (!canSend) { Type(input, "One image"); accepted = "One image"; }
                 var shortcut = Find<TextBlock>(editor, "QuestionShortcut");
-                check(shortcut.Text!.Contains(canSend ? Of("发送", "send") : Of("草稿", "draft")) && shortcut.Text.Contains("Shift"),
+                check(shortcut.Text!.Contains(canSend ? Of("发送", "send") : Of("草稿", "draft")) && shortcut.Text.Contains("Shift") && shortcut.Text.Contains("Tab"),
                     "the shortcut matches the actual primary action and explains Shift+Enter");
                 Return(input);
                 Return(input);
                 KeyPress(editor, Key.Enter, KeyModifiers.Control);
-                check(received is [{ Question: { Text: "One image" } question, Image: not null }] && question.IsDraft != canSend,
+                check(!string.IsNullOrWhiteSpace(accepted) && received is [{ Question: { } question, Image: not null }] &&
+                    question.Text == accepted && question.IsDraft != canSend,
                     $"only one handoff during pending delivery, honoring draft-only mode (CanSend={canSend})");
             }
             finally
@@ -427,10 +462,17 @@ internal static class EditorChecks
         }
     }
 
-    private static void Return(TextBox input, KeyModifiers modifiers = default)
+    private static void Type(TextBox input, string text) =>
+        input.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = text });
+
+    private static void Return(TextBox input, KeyModifiers modifiers = default) => Press(input, Key.Enter, modifiers);
+
+    private static bool Press(TextBox input, Key key, KeyModifiers modifiers = default)
     {
-        input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter, KeyModifiers = modifiers });
-        input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = Key.Enter, KeyModifiers = modifiers });
+        var down = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = modifiers };
+        input.RaiseEvent(down);
+        input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = key, KeyModifiers = modifiers });
+        return down.Handled;
     }
 
     private static TextInputMethodClient CompositionClient(TextBox input)
