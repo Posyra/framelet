@@ -126,7 +126,11 @@ A new image opens with an empty Custom question. Start from scratch or choose a 
 
 [Select the assistant name](docs/examples/assistants.png) to search by assistant or model. Use the arrow keys and `Enter` to choose. The override applies to direct sends for this image, leaving your usual chat settings alone. Choose a vision-capable assistant or set an image understanding assistant in Everywhere. The destination is checked again before sending. Drafts follow the assistant in the destination chat.
 
-**Send** uses Everywhere’s image analysis service to supply the actual pixels and this question without requiring a file tool or including other chat messages. Stop the request in chat. The answer appears in the chosen conversation. Start in a temporary chat by default, or choose a new or current conversation. Opening the preview sends nothing. Prepare a draft for further editing, or disable direct sending entirely. Copy, pin, export and preview share the same cropped, annotated image. The assistant can receive a smaller copy.
+**Send** delivers the annotated selection and question through Everywhere’s native chat. Stop generation, continue the conversation and keep your existing draft. Host tool permissions and usage reporting still apply. Preview, copy and pin never send the image. Image size limits can reduce the resolution.
+
+A new temporary chat is the default. **Current chat** shares the branch history selected by Everywhere, including supported reasoning context, with the chosen assistant. Visible reasoning and answers are stored separately. While Framelet is enabled, vision follow-ups can include recent images sent directly from Framelet in this branch. **Previous Framelet images for follow-ups** defaults to 2. Choose 0–4. At 0, earlier screenshots stay file references. Host compression, image offloading and model capabilities can limit reuse. Reasoning discarded by an older build cannot be recovered.
+
+To supply pixels even with tools disabled, Framelet uses the host’s MonoMod library to extend `ChatHistoryBuilder.CaptureModelInputAsync` for marked direct-send images. Ordinary files and drafts retain native behavior. Disabling Framelet removes the hook. Draft handoff remains available if the interface is unavailable.
 
 ## Permissions and privacy
 

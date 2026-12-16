@@ -305,6 +305,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
     {
         _draft.Destination = (ChatTarget)(((int)_draft.Destination + 1) % 3);
         _destination.Text = Prompts.Target(_draft.Destination);
+        UpdateAssistant();
         _kit.Motion.Enter(_destination, y: 2, duration: 115);
     }
 

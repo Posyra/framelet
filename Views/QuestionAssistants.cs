@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Posyra.Framelet.Services;
 using Posyra.Framelet.Ui;
 using static Posyra.Framelet.Core.Tr;
 using static Posyra.Framelet.Ui.Kit;
@@ -30,8 +31,9 @@ internal sealed partial class QuestionPanel
         _kit.SetTone(_save, _send.IsVisible ? Tone.Soft : Tone.Solid);
         _policy.Text = unavailable ? Of("请选择支持图片的助手，或先放入聊天草稿。", "Choose an image assistant or save a draft in chat.") :
             !_send.IsVisible ? Of("草稿会在聊天窗口中打开，确认后再发送。", "Review the image and question in chat before sending.") :
-            _draft.ChosenAssistant.HasValue ? Of("此助手仅用于本次发送。草稿沿用聊天助手。", "This choice applies to Send only. Drafts use the chat assistant.") :
-            Of("仅发送标注后的选区和问题，不附带历史消息。", "Only this marked image and question are sent. No chat history.");
+            _draft.Destination == ChatTarget.Current
+                ? Of("所选助手会收到选区、问题和当前对话的上下文。", "The selected assistant receives this image, question and current chat context.")
+                : Of("在新对话中发送选区和问题，不带入其他对话。", "Start a new chat with this selection and question only.");
         _policy.Foreground = unavailable ? _kit.Danger : _kit.Muted;
         _shortcut.Text = _send.IsVisible
             ? Of("Shift + Enter 换行    Enter 发送", "Shift + Enter for newline    Enter to send")

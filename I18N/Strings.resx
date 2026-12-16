@@ -140,6 +140,8 @@
   <data name="Framelet_Instruction" xml:space="preserve"><value>Extra instruction for every question</value></data>
   <data name="Framelet_CanSend" xml:space="preserve"><value>Offer direct send after preview</value></data>
   <data name="Framelet_CanSend_Help" xml:space="preserve"><value>Turn off for draft-only handoff. Capturing alone never sends anything.</value></data>
+  <data name="Framelet_RecentChatImages" xml:space="preserve"><value>Previous Framelet images for follow-ups</value></data>
+  <data name="Framelet_RecentChatImages_Help" xml:space="preserve"><value>Include this many recent direct-send images from this chat in vision requests. Set to 0 for file references only on later turns.</value></data>
   <data name="Framelet_AiMaxSide" xml:space="preserve"><value>Longest edge sent to chat (px)</value></data>
   <data name="Framelet_AiMaxSide_Help" xml:space="preserve"><value>The host or provider may resize the image again.</value></data>
   <data name="Framelet_Group_Files" xml:space="preserve"><value>Export and privacy</value></data>

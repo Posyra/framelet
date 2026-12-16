@@ -18,6 +18,9 @@ internal sealed class OfflineVision : IModelSessionFactory
 {
     public int Requests { get; private set; }
     public bool Hold { get; set; }
+    public TaskCompletionSource? ReasoningGate { get; set; }
+    public List<AI.ChatMessage> History { get; private set; } = [];
+    public const string Analysis = "Inspecting the marked area.";
     public bool Fail { get; set; }
     public AI.ChatMessage? Received { get; private set; }
     public const string Answer = "The highlighted area contains a test pattern.";
@@ -45,12 +48,23 @@ internal sealed class OfflineVision : IModelSessionFactory
         {
             cancellationToken.ThrowIfCancellationRequested();
             owner.Requests++;
-            owner.Received = messages.Last(m => m.Role == AI.ChatRole.User);
+            owner.History = [.. messages];
+            owner.Received = owner.History.Last(m => m.Role == AI.ChatRole.User);
             if (owner.Hold) await Task.Delay(Timeout.Infinite, cancellationToken);
             if (owner.Fail) throw new InvalidOperationException("Intentionally rejected by the fixture.");
+            yield return new AI.ChatResponseUpdate { Role = AI.ChatRole.Assistant, Contents = [new AI.TextReasoningContent(Analysis[..11])
+            {
+                AdditionalProperties = new() { ["reasoningItemId"] = "framelet-proof" }
+            }] };
+            if (owner.ReasoningGate is { } gate) await gate.Task.WaitAsync(cancellationToken);
+            yield return new AI.ChatResponseUpdate { Role = AI.ChatRole.Assistant, Contents = [new AI.TextReasoningContent(Analysis[11..])] };
             yield return new AI.ChatResponseUpdate(AI.ChatRole.Assistant, Answer[..20]);
-            await Task.Delay(5, cancellationToken);
+            await Task.Delay(120, cancellationToken);
             yield return new AI.ChatResponseUpdate(AI.ChatRole.Assistant, Answer[20..]) { FinishReason = AI.ChatFinishReason.Stop };
+            yield return new AI.ChatResponseUpdate { Contents = [new AI.UsageContent(new AI.UsageDetails
+            {
+                InputTokenCount = 230, CachedInputTokenCount = 115, OutputTokenCount = 40, ReasoningTokenCount = 16, TotalTokenCount = 270
+            })] };
         }
     }
 }
@@ -62,8 +76,10 @@ internal static class VisionChecks
         var settings = host.Services.GetRequiredService<Settings>();
         var clients = (OfflineVision)host.Services.GetRequiredService<IModelSessionFactory>();
         var chats = host.Services.GetRequiredService<IChatContextManager>();
+        var prefs = new FrameletSettings();
+        using var projection = new FrameletImages(host.Services.GetRequiredService<IBlobStorage>(), prefs);
         var delivery = new AskEverywhere(host.Services.GetRequiredService<IBlobStorage>(), chats,
-            host.Services.GetRequiredService<IChatService>(), settings, new FrameletSettings(),
+            host.Services.GetRequiredService<IChatService>(), settings, prefs,
             host.Services.GetRequiredService<AssistantSpecializationResolver>());
         var previous = settings.Model.SelectedCustomAssistant;
         var titles = settings.ChatWindow.AutomaticallyGenerateTitle;
@@ -89,9 +105,17 @@ internal static class VisionChecks
             var image = Clip.Picture(redacted);
             const string prompt = "What is in this annotated image?";
             var before = chats.Current;
+            clients.ReasoningGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
             await delivery.HandOffAsync(image, new(prompt, ChatTarget.Temporary, false, assistant.Id), default);
             var result = chats.Current;
-            await delivery.DrainAsync().WaitAsync(TimeSpan.FromSeconds(12));
+            await AppearanceChecks.UntilAsync(host, () => !result.IsBusy || result.Data.SelectedNodes.LastOrDefault()?.Message is
+                AssistantChatMessage { Spans: [AssistantChatMessageReasoningSpan { ReasoningOutput.Length: > 0 }] }, 12000);
+            check(result.IsBusy && result.Data.SelectedNodes[^1].Message is AssistantChatMessage
+                { IsBusy: true, Spans: [AssistantChatMessageReasoningSpan interim] } && interim.ReasoningOutput == OfflineVision.Analysis[..11],
+                "the first reasoning delta is visible before the provider can return an answer");
+            clients.ReasoningGate.TrySetResult();
+            clients.ReasoningGate = null;
+            await AppearanceChecks.UntilAsync(host, () => !result.IsBusy, 12000);
             check(result != before && result.Data.Metadata.IsTemporary, "image send opens a new temporary conversation in the real host");
             for (var i = 0; i < 240 && result.IsBusy; i++) { await host.DrainUIAsync(); await Task.Delay(25); }
             await host.DrainUIAsync();
@@ -104,6 +128,55 @@ internal static class VisionChecks
             check(!result.IsBusy && reply is { Error: null, IsCanceled: false } &&
                 string.Concat(reply.Spans.OfType<AssistantChatMessageTextSpan>().Select(s => s.Content)) == OfflineVision.Answer,
                 "the host assembles a two-part answer back into the same temporary conversation");
+            check(reply?.Spans is [AssistantChatMessageReasoningSpan reasoning, AssistantChatMessageTextSpan] &&
+                reasoning.ReasoningOutput == OfflineVision.Analysis && reasoning.FinishedAt.HasValue &&
+                reasoning.Metadata.TryGetValue(ReasoningMetadata.ItemIdKey, out var item) && item is "framelet-proof",
+                "the native assistant stores ordered reasoning, its provider identity and the answer separately");
+            check(reply?.UsageDetails is { InputTokenCount: 230, CachedInputHitRate: .5, OutputTokenCount: 40, ReasoningTokenCount: 16,
+                TotalTokenCount: 270, TokensPerSecond: > 0 }, "native turn statistics include reasoning, cache hits and measured generation speed");
+            await chats.PersistChatAsync(result.Data.Metadata);
+            await chats.FlushPendingSavesAsync();
+            var storage = host.Services.GetRequiredService<IChatContextStorage>();
+            var stored = await storage.LoadMessagesAsync(result.Data.Metadata.Id, result.Data.SelectedTurns.Single().Id, default);
+            var persisted = stored.Values.OfType<AssistantChatMessage>().Single();
+            var persistedImage = stored.Values.OfType<UserChatMessage>().Single().Attachments.OfType<FileAttachment>().Single();
+            check(persisted.Spans is [AssistantChatMessageReasoningSpan saved, AssistantChatMessageTextSpan answer] &&
+                saved.ReasoningOutput == OfflineVision.Analysis && answer.Content == OfflineVision.Answer &&
+                persisted.UsageDetails.ReasoningTokenCount == 16 && persistedImage.Description == FrameletImages.Description &&
+                saved.Metadata.TryGetValue(ReasoningMetadata.ItemIdKey, out var savedId) && savedId is "framelet-proof",
+                "the real host database restores the image marker, separate reasoning, provider metadata, usage and answer");
+            persisted.Dispose();
+            var native = host.Services.GetRequiredService<IChatService>();
+            result.Input.Draft.Text = "Unsent text";
+            await delivery.HandOffAsync(image, new("A second picture", ChatTarget.Current, false, assistant.Id), default);
+            await AppearanceChecks.UntilAsync(host, () => !result.IsBusy, 12000);
+            check(clients.Requests == 2 && result.Data.SelectedTurns.Count == 2 && result.Input.Draft.Text == "Unsent text" &&
+                clients.History.SelectMany(m => m.Contents).OfType<AI.TextReasoningContent>().SingleOrDefault()?.Text == OfflineVision.Analysis &&
+                clients.History.Any(m => m.Role == AI.ChatRole.Assistant && m.Text.Contains(OfflineVision.Answer)) &&
+                clients.History.SelectMany(m => m.Contents).OfType<AI.DataContent>().Count() == 2,
+                "a second screenshot in the current chat receives prior reasoning, answer and image without consuming the draft");
+            // A collected weak preview forces a fresh read from the managed host blob.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            prefs.RecentChatImages = 1;
+            await native.SendMessageAsync(result, new UserChatMessage("Compare the details", []), assistant);
+            await AppearanceChecks.UntilAsync(host, () => !result.IsBusy, 12000);
+            check(clients.Requests == 3 && clients.History.SelectMany(m => m.Contents).OfType<AI.DataContent>().Count() == 1 &&
+                clients.History.Last(m => m.Contents.OfType<AI.DataContent>().Any()).Text.Contains("A second picture") &&
+                clients.History.SelectMany(m => m.Contents).OfType<AI.TextReasoningContent>().Count() == 2,
+                "a plain native follow-up can see the latest selection within the configured image history limit");
+            prefs.RecentChatImages = 0;
+            await native.SendMessageAsync(result, new UserChatMessage("Text only", []), assistant);
+            await AppearanceChecks.UntilAsync(host, () => !result.IsBusy, 12000);
+            check(!clients.History.SelectMany(m => m.Contents).OfType<AI.DataContent>().Any() && clients.History.Any(m => m.Text.Contains(prompt)),
+                "turning off image reuse preserves host history but includes no previous screenshot bytes");
+            prefs.RecentChatImages = 2;
+            var otherChat = chats.CreateChat(true);
+            await native.SendMessageAsync(otherChat, new UserChatMessage("Unrelated", [new FileAttachment(persistedImage.HeaderKey,
+                persistedImage.FilePath, persistedImage.Sha256, persistedImage.MimeType)]), assistant);
+            await AppearanceChecks.UntilAsync(host, () => !otherChat.IsBusy, 12000);
+            check(!clients.History.SelectMany(m => m.Contents).Any(c => c is AI.DataContent or AI.TextReasoningContent) &&
+                clients.History.All(m => !m.Text.Contains(prompt)), "ordinary user files, even with the same digest, keep native semantics in another chat");
             var textOnly = new CustomAssistant { Name = "Writing assistant",
                 Configuration = new AdvancedAssistantConfiguration { InputModalities = Modalities.Text, ModelId = "text-fixture" } };
             settings.Model.CustomAssistants.Add(textOnly);
@@ -112,17 +185,18 @@ internal static class VisionChecks
             check(delivery.Vision is { IsImageEnabled: true } resolved && ReferenceEquals(resolved.Assistant, assistant),
                 "a text-only chat can use an explicitly configured image-understanding assistant");
             clients.Hold = true;
+            result = otherChat;
             await delivery.HandOffAsync(image, new("Stop this request", ChatTarget.Current, false, textOnly.Id, delivery.Vision), default);
-            for (var i = 0; i < 80 && clients.Requests < 2; i++) await Task.Delay(15);
-            check(result.IsBusy && clients.Requests == 2, "an admitted image operation remains cancellable from chat after the editor is gone");
+            for (var i = 0; i < 80 && clients.Requests < 6; i++) await Task.Delay(15);
+            check(result.IsBusy && clients.Requests == 6 && clients.Received?.Contents.OfType<AI.DataContent>().Count() == 1, "an admitted image operation remains cancellable from chat after the editor is gone");
             result.Cancel();
-            await delivery.DrainAsync().WaitAsync(TimeSpan.FromSeconds(12));
+            await AppearanceChecks.UntilAsync(host, () => !chats.Current.IsBusy, 12000);
             var stopped = result.Data.SelectedNodes[^1].Message as AssistantChatMessage;
             check(!result.IsBusy && stopped is { IsCanceled: true, IsBusy: false }, "Stop in Everywhere cancels image analysis and clears its busy state");
             clients.Hold = false;
             clients.Fail = true;
             await delivery.HandOffAsync(image, new("Handle a provider error", ChatTarget.Temporary, false, textOnly.Id, delivery.Vision), default);
-            await delivery.DrainAsync().WaitAsync(TimeSpan.FromSeconds(12));
+            await AppearanceChecks.UntilAsync(host, () => !chats.Current.IsBusy, 12000);
             var failure = chats.Current.Data.SelectedNodes[^1].Message as AssistantChatMessage;
             check(failure is { IsBusy: false, ErrorMessageKey: not null, IsCanceled: false } && !chats.Current.IsBusy,
                 "a model failure results in a readable error without losing the question");
@@ -131,6 +205,8 @@ internal static class VisionChecks
         }
         finally
         {
+            clients.ReasoningGate?.TrySetResult();
+            clients.ReasoningGate = null;
             clients.Hold = clients.Fail = false;
             settings.SystemAssistant.ImageUnderstanding = previousVision;
             settings.Model.SelectedCustomAssistant = previous;

@@ -533,6 +533,10 @@ public sealed partial class FrameletSettings : ObservableObject
     [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
     public bool CanSend { get; set => SetProperty(ref field, value); } = true;
 
+    [DynamicLocaleKey(LocaleKey.Framelet_RecentChatImages, LocaleKey.Framelet_RecentChatImages_Help)]
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Ask, Min = 0, Max = 4)]
+    public int RecentChatImages { get; set => SetProperty(ref field, Math.Clamp(value, 0, 4)); } = 2;
+
     [DynamicLocaleKey(LocaleKey.Framelet_AiMaxSide, LocaleKey.Framelet_AiMaxSide_Help)]
     [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Ask, Min = 512, Max = 4096)]
     public int AiMaxSide { get; set => SetProperty(ref field, Math.Clamp(value, 512, 4096)); } = 1920;

@@ -67,11 +67,10 @@ internal static class Prompts
         .Replace("{height}", h.ToString()).Replace("{language}", language);
 }
 
-/// <summary>Drafts use the native composer. Direct questions use the host's image-input API, never a file reference alone.</summary>
+/// <summary>The host admits and owns every chat turn. An unsubmitted draft is never consumed.</summary>
 internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chats, IChatService chatService, Settings hostSettings,
     FrameletSettings settings, AssistantSpecializationResolver? resolver = null, CancellationToken lifetime = default)
 {
-    private readonly List<Task> _requests = [];
     public CustomAssistant? Selected => hostSettings.Model.SelectedCustomAssistant;
 
     public VisionTarget? Vision => ResolveVision(Selected);
@@ -98,8 +97,6 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
         var target = ResolveVision(model);
         return question.Vision is null || question.Vision == target ? target : null;
     }
-
-    public Task DrainAsync() => Task.WhenAll(_requests.ToArray());
 
     public static byte[] Prepare(Clip image, int limit)
     {
@@ -148,76 +145,15 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
         }
         else
         {
-            // FileAttachment in a normal chat turn is projected as a path and requires a tool call.
-            // This explicit single-image request carries the actual pixels, even with tools disabled.
-            // An interface-targeted collection expression can synthesize a read-only list
-            // in the mod assembly. Durable chat data must hold only host/runtime types.
-            var attachments = new ChatAttachment[] { attachment };
-            await BeginVisionAsync(destination, new UserChatMessage(text, attachments), prepared!, vision!, token);
+            // Use a runtime array: retained chats must contain no mod-defined collection types.
+            attachment.Description = FrameletImages.Description;
+            FrameletImages.Remember(attachment, prepared!);
+            var message = new UserChatMessage(text, new ChatAttachment[] { attachment });
+            if (!await chatService.SendMessageAsync(destination, message, vision!.Assistant))
+                throw new UserNotice(Of("对话正忙，图片尚未发送。请稍后重试。", "Chat is busy. Your image was not sent. Try again shortly."));
         }
         if (ReferenceEquals(chats.Current, destination))
             ChatletBridge.Reveal(destination.Data.Metadata.Id, question.IsDraft, settings.Presentation);
-    }
-
-    private async Task BeginVisionAsync(ChatContext destination, UserChatMessage message, ChatImage image,
-        VisionTarget vision, CancellationToken editor)
-    {
-        var admitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var request = destination.ExecuteAsync(async token =>
-        {
-            var reply = new AssistantChatMessage { IsBusy = true };
-            await destination.DispatchAsync(() =>
-            {
-                editor.ThrowIfCancellationRequested();
-                token.ThrowIfCancellationRequested();
-                var data = destination.Data;
-                var shouldName = !data.HasHistory && string.IsNullOrWhiteSpace(data.Metadata.Topic);
-                var node = data.StartTurn(message);
-                if (shouldName) data.Metadata.Rename(Title);
-                data.Append(node, reply);
-            });
-            admitted.TrySetResult();
-            // Closing the capture editor must not cancel an admitted chat turn. The host's
-            // Stop button and mod deactivation both cancel the foreground operation.
-            string? answer = null;
-            var canceled = false;
-            var failed = false;
-            try
-            {
-                answer = await chatService.AnalyzeImagesAsync(destination, vision.Assistant,
-                    new[] { new ChatImageInput("Framelet.png", image) }, message.Content, token);
-                token.ThrowIfCancellationRequested();
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { canceled = true; }
-            catch (Exception e) when (e is not OutOfMemoryException) { failed = true; }
-            finally
-            {
-                await destination.DispatchAsync(() =>
-                {
-                    reply.IsCanceled = canceled || token.IsCancellationRequested;
-                    if (!reply.IsCanceled)
-                    {
-                        if (failed || string.IsNullOrWhiteSpace(answer))
-                            reply.ErrorMessageKey = new DirectLocaleKey(Of("图像理解未返回结果。请检查助手的图像能力、连接和配额。",
-                                "Image analysis returned no answer. Check vision support, connectivity and your provider quota."));
-                        else reply.AddSpan(new AssistantChatMessageTextSpan(answer));
-                    }
-                    reply.FinishedAt = DateTimeOffset.Now;
-                    reply.IsBusy = false;
-                });
-            }
-        }, lifetime);
-        _requests.RemoveAll(r => r.IsCompleted);
-        _requests.Add(ObserveAsync(request));
-        // An admission failure must propagate to the still-open editor.
-        if (await Task.WhenAny(admitted.Task, request) == request) await request;
-        await admitted.Task;
-    }
-
-    private static async Task ObserveAsync(Task request)
-    {
-        try { await request.ConfigureAwait(false); }
-        catch (Exception error) when (error is not OutOfMemoryException) { /* A chat can be closed during teardown. */ }
     }
 
     private void VerifyDestination(ChatNavigationSnapshot captured, Question question)

@@ -140,6 +140,8 @@
   <data name="Framelet_Instruction" xml:space="preserve"><value>所有提问的附加要求</value></data>
   <data name="Framelet_CanSend" xml:space="preserve"><value>预览后允许直接发送</value></data>
   <data name="Framelet_CanSend_Help" xml:space="preserve"><value>关闭后只能放入聊天草稿。仅截图不会发送。</value></data>
+  <data name="Framelet_RecentChatImages" xml:space="preserve"><value>追问时带入的历史截图数</value></data>
+  <data name="Framelet_RecentChatImages_Help" xml:space="preserve"><value>向支持图片的助手追问时，附带当前对话中最近由帧贴直发的截图。设为 0 时，历史截图只提供文件引用。</value></data>
   <data name="Framelet_AiMaxSide" xml:space="preserve"><value>交给聊天的最长边（像素）</value></data>
   <data name="Framelet_AiMaxSide_Help" xml:space="preserve"><value>宿主或服务商仍可能再次缩小图片。</value></data>
   <data name="Framelet_Group_Files" xml:space="preserve"><value>导出与隐私</value></data>

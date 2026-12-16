@@ -131,6 +131,14 @@ internal static class EditorChecks
                         "F2 defaults to an empty, focused custom question with no accidental send");
                     Return(prompt);
                     check(deliveries == 0 && string.IsNullOrEmpty(prompt.Text), "plain Enter ignores an empty question without inserting a blank line");
+                    var policy = Find<TextBlock>(editor, "QuestionPolicy");
+                    var promptTarget = Find<Button>(editor, "Target");
+                    Click(editor, promptTarget);
+                    Click(editor, promptTarget);
+                    check(policy.Text?.Contains(Of("当前对话的上下文", "current chat context")) == true,
+                        "the assistant destination warns before sending current chat history");
+                    Click(editor, promptTarget);
+                    prompt.Focus();
                     await Task.Delay(242);
                     Renders.Save(surface, output, "ask-empty" + suffix);
                     Click(editor, Find<Button>(editor, "ChooseAssistant"));

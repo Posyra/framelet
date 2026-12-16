@@ -53,6 +53,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     private ClipboardPicker? _picker;
     private ScrollWindow? _scroll;
     private Region? _last;
+    private FrameletImages? _images;
     private bool _isPicking, _isChoosing, _isReading, _isStopping;
     private CancellationTokenSource? _picking;
     private WeakReference<Window>? _main;
@@ -107,6 +108,12 @@ internal sealed partial class FrameletSession : IAsyncDisposable
 
     public void Start()
     {
+        try { _images = new FrameletImages(_services.GetRequiredService<IBlobStorage>(), Settings); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // Never send a file-only prompt if a future host changes the image projection API.
+            _logger.LogWarning("Native screenshot input unavailable. Using drafts only ({FailureKind}).", error.GetType().Name);
+        }
         WeakReferenceMessenger.Default.Register<FrameletSession, Tuple<string, Action>, string>(this, ChatletBridge.Actions,
             static (session, request) => session.FromChatlet(request.Item1, request.Item2));
         RegisterPins();
@@ -129,6 +136,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
 
     public AssistantLabel Assistant()
     {
+        if (_images is null) return new(null, Of("图片直发不可用 · 仅草稿", "Image input unavailable · Draft only"));
         var current = _ask.Selected;
         var vision = _ask.Vision;
         return new(current?.Id, current?.Name ?? Of("当前助手", "Current assistant"), vision, () =>
@@ -416,8 +424,8 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         foreach (var editor in _editors.ToArray()) editor.Close();
         var release = Keys.DisposeAsync();
         Board.Dispose();
-        await Task.WhenAll(_jobs.ToArray());
-        await _ask.DrainAsync();
+        try { await Task.WhenAll(_jobs.ToArray()); }
+        finally { _images?.Dispose(); _images = null; }
         await release;
         await Clipboard.DisposeAsync();
         _x11Clipboard?.Dispose();

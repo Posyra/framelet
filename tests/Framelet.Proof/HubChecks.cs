@@ -239,7 +239,7 @@ internal static class HubChecks
                 check(chats.Current == before && transport.Requests == requests, "dragging a selection opens review without a chat side effect");
                 Find<TextBox>(ask, "Question").Text = "Describe just this frozen image.";
                 await SettleAsync(host, ask);
-                Click(ask, Find<Button>(ask, "Send"));
+                Find<TextBox>(ask, "Question").RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
                 await WaitAsync(() => !ask.IsVisible && transport.Requests > requests && !chats.Current.IsBusy);
                 var photo = transport.Received!.Contents.OfType<Microsoft.Extensions.AI.DataContent>().Single();
                 using var actual = Pixels.Decode(photo.Data.ToArray());
@@ -253,8 +253,9 @@ internal static class HubChecks
                 var saved = chats.Current.Data.SelectedNodes.Select(n => n.Message).OfType<UserChatMessage>().Last();
                 check(saved.Attachments is ChatAttachment[] { Length: 1 } && saved.Attachments[0] is FileAttachment { IsImage: true },
                     "a retained chat contains no mod-defined attachment collection after hot unload");
-                check(chats.Current != before && chats.Current.Data.SelectedNodes[^1].Message is AssistantChatMessage { HasOutputContent: true },
-                    "the packaged editor closes into an answered temporary conversation");
+                check(chats.Current != before && chats.Current.Data.SelectedNodes[^1].Message is AssistantChatMessage
+                    { Spans: [AssistantChatMessageReasoningSpan, AssistantChatMessageTextSpan], UsageDetails.ReasoningTokenCount: 16 },
+                    "Enter in the packaged editor ends in a native temporary chat with reasoning, usage and answer");
                 await SettleAsync(host, window);
             }
             finally

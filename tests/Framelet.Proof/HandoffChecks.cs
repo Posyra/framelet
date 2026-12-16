@@ -141,10 +141,9 @@ internal static class HandoffChecks
         try
         {
             await ask.HandOffAsync(clip, new("Read only this selection", ChatTarget.Current, false, fake.Id), default);
-            await ask.DrainAsync();
             check(recorder.Calls == 1 && recorder.Prompt == "Read only this selection" && recorder.Png?.SequenceEqual(clip.Png!) == true &&
                 draft.Text == "Explain the route" && draft.AttachmentsSource.Count == 1 && ReferenceEquals(recorder.Assistant, fake),
-                "direct handoff submits one standalone message to the selected assistant and leaves other draft contents untouched");
+                "direct handoff submits one native message to the selected assistant and leaves other draft contents untouched");
             check(reveals.Count == 2 && reveals.Last() == (contexts.Current.Data.Metadata.Id, "framelet.ask.bubble") && uncloaked == 0,
                 "the explicit image question requests a bubble only after host admission");
             WeakReferenceMessenger.Default.UnregisterAll(listener, ChatletBridge.Present);
@@ -166,7 +165,6 @@ internal static class HandoffChecks
             try
             {
                 await ask.HandOffAsync(clip, directed, default);
-                await ask.DrainAsync();
                 check(recorder.Calls == 2 && ReferenceEquals(recorder.Assistant, other) && ReferenceEquals(ask.Selected, fake),
                     "an explicit screenshot choice goes to the second model without changing the chat assistant");
                 other.Configuration.ModelId = "modified";
@@ -195,14 +193,14 @@ internal static class HandoffChecks
         public Assistant? Assistant { get; private set; }
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
-            if (method?.Name != nameof(IChatService.AnalyzeImagesAsync) || args is not [ChatContext, Assistant assistant,
-                    IReadOnlyList<ChatImageInput> images, string prompt, CancellationToken])
+            if (method?.Name != nameof(IChatService.SendMessageAsync) || args is not [ChatContext,
+                    UserChatMessage { Attachments: [FileAttachment { Description: FrameletImages.Description } file] } message, Assistant assistant])
                 throw new InvalidOperationException("Unexpected chat call.");
             Calls++;
-            Prompt = prompt;
-            Png = images.Single().Image.Bytes;
+            Prompt = message.Content;
+            Png = File.ReadAllBytes(file.FilePath);
             Assistant = assistant;
-            return Task.FromResult("Image received");
+            return Task.FromResult(true);
         }
     }
 }
