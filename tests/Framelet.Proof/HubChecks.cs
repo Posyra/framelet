@@ -216,6 +216,7 @@ internal static class HubChecks
             check(page.Name == "FrameletHub" && Find<Button>(page, "Launch.Ask").IsEffectivelyVisible, "the release-loaded sidebar hosts the actual capture controls");
             var settings = host.Services.GetRequiredService<Settings>();
             var previous = settings.Model.SelectedCustomAssistant;
+            var titles = settings.ChatWindow.AutomaticallyGenerateTitle;
             var fixture = new CustomAssistant { Name = "Controlled vision", IsToolCallEnabled = false,
                 Configuration = new AdvancedAssistantConfiguration { ModelId = "in-process-image", InputModalities = Modalities.Text | Modalities.Image,
                     OutputModalities = Modalities.Text, ContextLimit = 8192, OutputLimit = 512 } };
@@ -227,6 +228,9 @@ internal static class HubChecks
             settings.Model.SelectedCustomAssistant = fixture;
             try
             {
+                // The host can issue a concurrent, text-only title request through
+                // the same offline transport. Isolate the single F2 submission.
+                settings.ChatWindow.AutomaticallyGenerateTitle = false;
                 Click(window, Find<Button>(page, "Launch.Ask"));
                 await WaitAsync(() => opened.Any(w => w.GetType().Name == "EditorWindow" && w.IsVisible));
                 var ask = opened.Last(w => w.GetType().Name == "EditorWindow");
@@ -241,7 +245,10 @@ internal static class HubChecks
                 await SettleAsync(host, ask);
                 Find<TextBox>(ask, "Question").RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
                 await WaitAsync(() => !ask.IsVisible && transport.Requests > requests && !chats.Current.IsBusy);
-                var photo = transport.Received!.Contents.OfType<Microsoft.Extensions.AI.DataContent>().Single();
+                var photos = transport.Received!.Contents.OfType<Microsoft.Extensions.AI.DataContent>().ToArray();
+                check(transport.Requests == requests + 1 && photos.Length == 1,
+                    $"one Enter delivers exactly one image request ({transport.Requests - requests} requests, {photos.Length} images)");
+                var photo = photos.Single();
                 using var actual = Pixels.Decode(photo.Data.ToArray());
                 using var original = PixelChecks.Pattern(1280, 720);
                 var inset = FrameStyle.SuggestedPadding(580, 350);
@@ -260,6 +267,7 @@ internal static class HubChecks
             }
             finally
             {
+                settings.ChatWindow.AutomaticallyGenerateTitle = titles;
                 settings.Model.SelectedCustomAssistant = previous;
                 settings.Model.CustomAssistants.Remove(fixture);
             }
