@@ -343,6 +343,12 @@ internal abstract class PasteTarget : IDisposable
 
         protected override bool TryRestore() => true; // Let the window manager restore its own focus stack.
 
+        protected override bool CanWait()
+        {
+            XGetInputFocus(_display, out var current, out _);
+            return current <= 1 || current == focus; // None and PointerRoot can be transitional.
+        }
+
         protected override bool IsReady()
         {
             XGetInputFocus(_display, out var current, out _);

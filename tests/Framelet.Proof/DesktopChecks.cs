@@ -24,6 +24,8 @@ internal static class DesktopChecks
             {
                 for (var attempt = 0; attempt < 3; attempt++) TestKeys(() => new X11Keys(), check);
                 TestSelection(check);
+                if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
+                    Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted") TestVirtualPaste(desktop, check);
             }
             finally { XCloseDisplay(desktop); }
             return;
@@ -82,6 +84,70 @@ internal static class DesktopChecks
         finally { XCloseDisplay(display); }
     }
 
+    // This test runs inside a dedicated xvfb-run instance on a disposable Linux CI runner.
+    // Two test-owned windows receive synthetic events. No system clipboard contents are used.
+    private static void TestVirtualPaste(nint display, Action<bool, string> check)
+    {
+        var root = XDefaultRootWindow(display);
+        var original = XCreateSimpleWindow(display, root, 0, 0, 100, 30, 0, 0, 0);
+        var other = XCreateSimpleWindow(display, root, 0, 40, 100, 30, 0, 0, 0);
+        const int keys = 3; // KeyPressMask | KeyReleaseMask
+        try
+        {
+            foreach (var window in new[] { original, other })
+            {
+                XSelectInput(display, window, keys);
+                XMapWindow(display, window);
+            }
+            void Focus(nuint id)
+            {
+                XSetInputFocus(display, id, 1, 0);
+                XSync(display, 0);
+            }
+            Focus(original);
+            using var target = PasteTarget.CaptureAsync().GetAwaiter().GetResult().Target
+                ?? throw new InvalidOperationException("The isolated X11 test window did not receive focus.");
+            var sent = target.PasteAsync(() => true, _ => Task.FromResult(true), default).GetAwaiter().GetResult();
+            var ctrl = XKeysymToKeycode(display, 0xffe3);
+            var v = XKeysymToKeycode(display, 0x76);
+            var events = new List<(int Type, uint Code)>();
+            var until = Environment.TickCount64 + 1000;
+            while (events.Count < 4 && Environment.TickCount64 < until)
+            {
+                XSync(display, 0);
+                while (XCheckWindowEvent(display, original, keys, out var key) != 0) events.Add((key.Type, key.Code));
+                if (events.Count < 4) Thread.Sleep(4);
+            }
+            check(sent && events.SequenceEqual([(2, (uint)ctrl), (2, (uint)v), (3, (uint)v), (3, (uint)ctrl)]),
+                $"the original Xvfb window receives exactly one complete Ctrl+V gesture ({events.Count} events)");
+            Focus(other);
+            var pending = target.PasteAsync(() => true, _ => Task.FromResult(true), default);
+            Focus(original);
+            check(!pending.GetAwaiter().GetResult() && XCheckWindowEvent(display, other, keys, out _) == 0 &&
+                XCheckWindowEvent(display, original, keys, out _) == 0,
+                "switching to a different X11 window aborts the request even after the original regains focus");
+        }
+        finally { XDestroyWindow(display, other); XDestroyWindow(display, original); XSync(display, 0); }
+    }
+
+    [StructLayout(LayoutKind.Sequential, Size = 192)]
+    private struct KeyEvent
+    {
+        public int Type;
+        private nuint _serial;
+        private int _sendEvent;
+        private nint _display;
+        private nuint _window, _root, _subwindow, _time;
+        private int _x, _y, _rootX, _rootY;
+        private uint _state;
+        public uint Code;
+    }
+
+    [DllImport(X11)] private static extern int XMapWindow(nint display, nuint window);
+    [DllImport(X11)] private static extern int XSelectInput(nint display, nuint window, nint mask);
+    [DllImport(X11)] private static extern int XSetInputFocus(nint display, nuint window, int mode, nuint time);
+    [DllImport(X11)] private static extern int XCheckWindowEvent(nint display, nuint window, nint mask, out KeyEvent value);
+    [DllImport(X11)] private static extern byte XKeysymToKeycode(nint display, nuint symbol);
     private const string X11 = "libX11.so.6";
     [DllImport(X11)] private static extern nint XOpenDisplay(nint name);
     [DllImport(X11)] private static extern int XCloseDisplay(nint display);

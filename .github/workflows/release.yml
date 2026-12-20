@@ -58,7 +58,7 @@ jobs:
       - name: Install Linux font and desktop libraries for headless rendering
         shell: bash
         run: |
-          packages=(fonts-noto-cjk libsecret-1-0 zstd libxcb-xfixes0 xvfb xauth)
+          packages=(fonts-noto-cjk libsecret-1-0 zstd libxcb-xfixes0 libxtst6 xvfb xauth)
           options=(-o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
           install=(install -y --no-upgrade --no-install-recommends)
           # Only interrupt downloads. Never terminate dpkg halfway through installation.
