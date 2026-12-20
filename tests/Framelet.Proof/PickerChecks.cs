@@ -307,10 +307,17 @@ internal static class PickerChecks
         }
         Renders.Save(Find<Border>(tiny, "ClipboardChooser"), output, chinese ? "tiny.zh-Hans" : "tiny", 2);
         var first = Find<Button>(tiny, "HistoryRow.0");
-        var copy = Find<Button>(tiny, "CopyHistory.0");
+        check(!tiny.GetVisualDescendants().OfType<Button>().Any(b => AutomationProperties.GetAutomationId(b) == "Framelet.CopyHistory.0"),
+            "the compact list defers hidden row actions until the row is used");
         var location = first.TranslatePoint(new Point(30, 15), tiny) ?? throw new InvalidOperationException();
         tiny.MouseMove(location);
         await Task.Delay(120);
+        var copy = Find<Button>(tiny, "CopyHistory.0");
+        var second = Find<Button>(tiny, "HistoryRow.1");
+        second.Focus();
+        await SettleAsync(host, tiny);
+        check(Find<Button>(tiny, "Star.1").IsEffectivelyVisible && Find<Button>(tiny, "CopyHistory.1").IsEffectivelyEnabled,
+            "keyboard focus also materializes the compact actions");
         check(copy.Parent is StackPanel { IsHitTestVisible: true }, "hover reveals per-item actions without starting a paste");
         Click(tiny, copy);
         check(await tiny.Completion.WaitAsync(TimeSpan.FromSeconds(2)) is { Action: ClipAction.Copy },

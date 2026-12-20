@@ -30,7 +30,6 @@ internal sealed partial class ClipboardBrowser
     {
         var select = _k.Surface(content, Title(entry), () => Pick(entry, _action), index == _active ? Tone.Accent : Tone.Plain)
             .Named("HistoryRow." + index);
-        EnableImageHover(select, entry);
         _rows.Add(select);
         return select;
     }
@@ -53,19 +52,27 @@ internal sealed partial class ClipboardBrowser
         select.Height = compact ? 29 : 34;
         select.Padding = new Thickness(6, 0, 9, 0);
         select.CornerRadius = new CornerRadius(9);
-        var actions = Actions(entry, index);
-        actions.HorizontalAlignment = HorizontalAlignment.Right;
-        actions.VerticalAlignment = VerticalAlignment.Center;
-        actions.Margin = new Thickness(0, 0, 3, 0);
-        actions.IsHitTestVisible = false;
-        actions.Opacity = 0;
-        _k.Motion.Fade(actions, 85);
+        // These three controls are invisible until the pointer or keyboard enters a row.
+        // Build them only on first use, then keep them alive for subsequent focus changes.
+        Control? actions = null;
         _k.Motion.Fade(tail, 75);
-        var row = new Panel { Children = { select, actions } };
+        var row = new Panel { Children = { select } };
+        EnableImageHover(row, entry);
         row.PropertyChanged += (_, change) =>
         {
             if (change.Property != InputElement.IsPointerOverProperty && change.Property != InputElement.IsKeyboardFocusWithinProperty) return;
             var visible = row.IsPointerOver || row.IsKeyboardFocusWithin;
+            if (actions is null)
+            {
+                if (!visible) return;
+                actions = Actions(entry, index);
+                actions.HorizontalAlignment = HorizontalAlignment.Right;
+                actions.VerticalAlignment = VerticalAlignment.Center;
+                actions.Margin = new Thickness(0, 0, 3, 0);
+                actions.Opacity = 0;
+                _k.Motion.Fade(actions, 85);
+                row.Children.Add(actions);
+            }
             actions.IsHitTestVisible = visible;
             actions.Opacity = visible ? 1 : 0;
             tail.Opacity = visible ? 0 : 1;
@@ -88,7 +95,9 @@ internal sealed partial class ClipboardBrowser
         var number = index < 9 ? _k.Keycap(Shortcut(index)) : new Border();
         var select = RowButton(entry, index, Columns("Auto,*,Auto", 10, Thumbnail(entry, compact ? 29 : 41), body, number));
         select.Padding = new Thickness(8, 6);
-        return Columns("*,Auto", 1, select, Actions(entry, index));
+        var row = Columns("*,Auto", 1, select, Actions(entry, index));
+        EnableImageHover(row, entry);
+        return row;
     }
 
     private Border Thumbnail(Clip entry, int size)
