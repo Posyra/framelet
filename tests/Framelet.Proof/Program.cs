@@ -51,6 +51,7 @@ try
     await using var desktop = new OfflineDesktop();
     await ModTestHost.RunAsync(async host =>
     {
+        Check(host.Mods.IsAvailable("everywhere.api"), "the SDK stages and activates the bundled Everywhere API");
         Check(Dispatcher.UIThread.CheckAccess(), "isolated Everywhere UI thread");
         if (args.Contains("--chat-scroll")) { ChatScrollChecks.Run(Check); return; }
         if (args.Contains("--walkthrough")) { await Walkthrough.RecordAsync(host, output, Check); return; }
@@ -98,7 +99,7 @@ try
         if (args.Contains("--integration")) await HostChecks.RunAsync(host, zip, output, Check);
     }, new ModTestHostOptions
     {
-        ShouldAutoLoadStagedMods = false, IsOnlyDevMods = true,
+        IsOnlyDevMods = true,
         ConfigureServices = services => services.AddSingleton<Everywhere.Interop.IScreenSelectionService, FixturePicker>()
             .AddSingleton(_ => desktop.CreateVisualService())
             .AddSingleton<Everywhere.Harness.IModelSessionFactory, OfflineVision>()
