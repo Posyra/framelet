@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Markup.Xaml.Styling;
 using Avalonia.VisualTree;
 using DynamicData;
 using Everywhere.Chat;
@@ -15,6 +16,7 @@ using Everywhere.Modding.Testing;
 using Everywhere.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Posyra.Framelet.Core;
+using Posyra.Framelet.Platform;
 using Posyra.Framelet.Services;
 using static Posyra.Framelet.Proof.PickerChecks;
 
@@ -24,6 +26,13 @@ internal static class ChatToolChecks
 {
     public static async Task RunAsync(IModTestContext host, string output, Action<bool, string> check)
     {
+        // Testing beta.5 supplies the chat template. The desktop application also installs
+        // the AvaloniaEdit style required to realize its inner text area and caret.
+        var app = Application.Current!;
+        app.Styles.Add(new StyleInclude(new Uri("avares://Everywhere.Core/App.axaml"))
+        {
+            Source = new Uri("avares://Everywhere.Core/Assets/AvaloniaEditStyles.axaml")
+        });
         var chat = host.Services.GetRequiredService<ChatWindow>();
         var chats = host.Services.GetRequiredService<IChatContextManager>();
         var state = host.Services.GetRequiredService<PersistentState>();
@@ -139,6 +148,8 @@ internal static class ChatToolChecks
                 ((OfflineVision)host.Services.GetRequiredService<IModelSessionFactory>()).Requests == before,
                 "pinning a visible answer performs no model request or clipboard write");
             Renders.Save(chat, output, "chat-tools");
+            Visible("PinWindow")?.Close();
+            await CheckChatPasteAsync(host, chat, chats, check);
         }
         finally
         {
@@ -148,4 +159,38 @@ internal static class ChatToolChecks
             await host.DrainUIAsync();
         }
     }
+
+    private static async Task CheckChatPasteAsync(IModTestContext host, ChatWindow chat, IChatContextManager chats, Action<bool, string> check)
+    {
+        var draft = chats.CreateChat(true).Input.Draft;
+        await SettleAsync(host, chat);
+        chat.Activate();
+        var editor = chat.FindControl<ChatInputArea>("ChatInputArea")!.GetVisualDescendants().OfType<ChatTextEditor>().Single();
+        editor.Focus();
+        await SettleAsync(host, chat);
+        var field = chat.FocusManager?.GetFocusedElement() as Control;
+        using var destination = field is null ? null : PasteTarget.ForEditor(chat, field, chats);
+        check(destination is not null && editor.IsKeyboardFocusWithin, $"the native chat editor resolves the focused child to the host paste route ({field?.GetType().Name}, active {chat.IsActive}, focus {editor.IsKeyboardFocusWithin})");
+        if (destination is null) return;
+        await using var shelf = new ClipboardShelf(chat.Clipboard!, new FrameletSettings(), () => 1, () => false);
+        shelf.Configure();
+        var text = await shelf.WriteAsync(Clip.Plain("a synthetic paste"), default);
+        var sent = await destination.PasteAsync(() => shelf.IsCurrent(text), ct => shelf.MatchesAsync(text, ct), default);
+        await SettleAsync(host, chat);
+        check(sent && draft.Text == "a synthetic paste" && !chats.Current.Data.HasHistory,
+            "pasting verified text in the actual composer updates the unsent draft once");
+        using var pixels = PixelChecks.Pattern(172, 109);
+        var image = await shelf.WriteAsync(Clip.Picture(pixels), default);
+        var attached = await destination.PasteAsync(() => shelf.IsCurrent(image), ct => shelf.MatchesAsync(image, ct), default);
+        for (var i = 0; i < 24 && draft.AttachmentsSource.Count == 0; i++) await SettleAsync(host, chat);
+        check(attached && draft.AttachmentsSource.Items.SingleOrDefault() is FileAttachment { IsImage: true } &&
+            draft.Text == "a synthetic paste" && !chats.Current.Data.HasHistory,
+            "a history image follows native attachment handling without changing text or sending");
+        var next = chats.CreateChat(true);
+        await SettleAsync(host, chat);
+        editor.Focus();
+        check(!await destination.PasteAsync(() => true, _ => Task.FromResult(true), default) && !next.Input.HasContent,
+            "reusing the same editor in a different chat invalidates the captured paste target");
+    }
+
 }

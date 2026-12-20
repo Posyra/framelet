@@ -61,12 +61,12 @@ internal sealed class PickerInput(Window window, IWindowHelper helper, Action lo
         Dispatcher.UIThread.VerifyAccess();
         try
         {
-            helper.SetWindowProperties(window, WindowInputMode.NonActivatingTextInput);
+            helper.SetWindowProperties(window, WindowInputMode.NonActivatingTextInput, layer: WindowLayer.Overlay);
             _prepared = helper.TryPrepareInput(window);
         }
         catch (Exception error) when (error is not OutOfMemoryException) { _prepared = false; }
         window.ShowActivated = !_prepared;
-        if (!_prepared) helper.SetWindowProperties(window, WindowInputMode.Normal);
+        if (!_prepared) RestoreNormalInput();
     }
 
     public void Begin(Func<bool> focus)
@@ -87,11 +87,17 @@ internal sealed class PickerInput(Window window, IWindowHelper helper, Action lo
             catch (Exception error) when (error is not OutOfMemoryException) { /* Restore the ordinary IME. */ }
             Release();
             window.FocusManager?.Focus(null);
-            helper.SetWindowProperties(window, WindowInputMode.Normal);
+            RestoreNormalInput();
             _prepared = false;
         }
         if (!window.IsActive) helper.BringToForeground(window);
         focus();
+    }
+
+    private void RestoreNormalInput()
+    {
+        try { helper.SetWindowProperties(window, WindowInputMode.Normal); }
+        catch (Exception error) when (error is not OutOfMemoryException) { window.Focusable = true; }
     }
 
     private void Lost(object? sender, EventArgs args)

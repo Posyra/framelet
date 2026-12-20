@@ -3,9 +3,12 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.VisualTree;
+using Everywhere.Chat;
 using Everywhere.Views;
 
 namespace Posyra.Framelet.Platform;
+
+internal readonly record struct PasteCapture(PasteTarget? Target, bool NeedsAccessibility = false);
 
 /// <summary>
 /// Holds only the identity of the focus that preceded the chooser. Never reads field contents.
@@ -13,7 +16,7 @@ namespace Posyra.Framelet.Platform;
 /// </summary>
 internal abstract class PasteTarget : IDisposable
 {
-    public static async Task<PasteTarget?> CaptureAsync()
+    public static async Task<PasteCapture> CaptureAsync(IChatContextManager? chats = null)
     {
         try
         {
@@ -23,23 +26,23 @@ internal abstract class PasteTarget : IDisposable
             {
                 // The host can route a normal paste directly, including image attachments, without
                 // synthetic keystrokes or Accessibility permission for its own text editors.
-                return ForEditor(owner, focus);
+                return new(ForEditor(owner, focus, chats));
             }
             if (OperatingSystem.IsMacOS()) return await MacTarget.CaptureFocusAsync();
-            if (OperatingSystem.IsWindows()) return WindowsTarget.CaptureFocus();
+            if (OperatingSystem.IsWindows()) return new(WindowsTarget.CaptureFocus());
             if (OperatingSystem.IsLinux() && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) &&
                 !string.Equals(Environment.GetEnvironmentVariable("XDG_SESSION_TYPE"), "wayland", StringComparison.OrdinalIgnoreCase))
-                return X11Target.CaptureFocus();
+                return new(X11Target.CaptureFocus());
         }
         catch (Exception e) when (e is not OutOfMemoryException) { }
-        return null;
+        return default;
     }
 
-    internal static PasteTarget? ForEditor(Window owner, Control focus)
+    internal static PasteTarget? ForEditor(Window owner, Control focus, IChatContextManager? chats = null)
     {
-        if (focus is TextBox { IsReadOnly: false, PasswordChar: '\0' } text) return new EditorTarget(owner, text, text.Paste);
+        if (focus is TextBox { IsReadOnly: false, PasswordChar: '\0' } text) return new EditorTarget(owner, text, text.Paste, (owner as ChatWindow)?.ViewModel.ChatContextManager);
         if ((focus as ChatTextEditor ?? focus.FindAncestorOfType<ChatTextEditor>()) is { IsComposing: false } editor)
-            return new EditorTarget(owner, editor, editor.Paste);
+            return new EditorTarget(owner, editor, editor.Paste, (owner as ChatWindow)?.ViewModel.ChatContextManager ?? chats);
         return null;
     }
 
@@ -64,9 +67,13 @@ internal abstract class PasteTarget : IDisposable
                     token.ThrowIfCancellationRequested();
                     // Recheck after asynchronous clipboard and accessibility calls. Once dispatched,
                     // an operation is never retried, even when the application gives no acknowledgement.
-                    if (!isClipboardCurrent() || !IsReady() || await MatchesFocusAsync(token) != true) return false;
+                    if (!isClipboardCurrent() || !IsReady()) return false;
+                    var confirmed = await MatchesFocusAsync(token);
                     token.ThrowIfCancellationRequested();
-                    return isClipboardCurrent() && IsReady() && SendPaste();
+                    if (confirmed == false) return false;
+                    if (confirmed == true) return isClipboardCurrent() && IsReady() && SendPaste();
+                    // A transiently unavailable second focus read can settle within the same
+                    // deadline. Both the clipboard and the destination must be verified again.
                 }
                 if (Environment.TickCount64 >= deadline) return false;
                 await Task.Delay(delay, token);
@@ -85,13 +92,18 @@ internal abstract class PasteTarget : IDisposable
     protected abstract bool SendPaste();
     public virtual void Dispose() { }
 
-    private sealed class EditorTarget(Window owner, Control editor, Action paste) : PasteTarget
+    private sealed class EditorTarget(Window owner, Control editor, Action paste, IChatContextManager? chats) : PasteTarget
     {
-        private readonly long? _navigation = (owner as ChatWindow)?.ViewModel.ChatContextManager.CaptureNavigationSnapshot().Version;
+        // Full chat and companion editors can reuse one control for a different conversation
+        // or a message edit without ever moving keyboard focus.
+        private readonly ChatNavigationSnapshot? _navigation = chats?.CaptureNavigationSnapshot();
+        private readonly ChatInputDraft? _draft = chats?.Current.Input.ActiveDraft;
+        private bool SameDraft() => chats is null || _navigation is { WasSwitching: false } original &&
+            original == chats.CaptureNavigationSnapshot() && !original.Context.Data.IsDisposed &&
+            ReferenceEquals(_draft, original.Context.Input.ActiveDraft);
         protected override bool TryRestore() => owner.IsVisible && editor.IsAttachedToVisualTree();
         protected override bool CanWait() => owner.IsVisible && editor.IsEffectivelyEnabled && editor.IsEffectivelyVisible &&
-            TopLevel.GetTopLevel(editor) == owner && (owner is not ChatWindow chat ||
-                chat.ViewModel.ChatContextManager.CaptureNavigationSnapshot() is { WasSwitching: false } snapshot && snapshot.Version == _navigation) &&
+            TopLevel.GetTopLevel(editor) == owner && SameDraft() &&
             (!owner.IsActive || editor.IsKeyboardFocusWithin || owner.FocusManager?.GetFocusedElement() is null);
         protected override bool IsReady() => owner.IsActive && editor.IsKeyboardFocusWithin && CanWait() &&
             editor is not TextBox { IsReadOnly: true } and not TextBox { PasswordChar: not '\0' } and not ChatTextEditor { IsComposing: true };
@@ -107,16 +119,18 @@ internal abstract class PasteTarget : IDisposable
         private static int Foreground => (int)Apple.Send(Apple.Send(Apple.Send(Apple.objc_getClass("NSWorkspace"), "sharedWorkspace"),
             "frontmostApplication"), "processIdentifier");
 
-        public static async Task<MacTarget?> CaptureFocusAsync()
+        public static async Task<PasteCapture> CaptureFocusAsync()
         {
             var pid = Foreground;
-            if (pid <= 0 || pid == Environment.ProcessId) return null;
+            if (pid <= 0 || pid == Environment.ProcessId) return default;
             // Accessibility IPC may block for a slow application. Only AppKit work stays on the UI thread.
-            var focus = await Task.Run(() => AXIsProcessTrusted() && CGPreflightPostEventAccess() ? Focus(pid) : 0);
-            if (focus == 0) return null;
-            if (Foreground == pid || Foreground == Environment.ProcessId) return new(pid, focus);
+            var (allowed, focus) = await Task.Run(() => AXIsProcessTrusted() && CGPreflightPostEventAccess()
+                ? (true, Focus(pid)) : (false, (nint)0));
+            if (!allowed) return new(null, NeedsAccessibility: true);
+            if (focus == 0) return default;
+            if (Foreground == pid || Foreground == Environment.ProcessId) return new(new MacTarget(pid, focus));
             CFRelease(focus);
-            return null;
+            return default;
         }
 
         private static nint Focus(int process)

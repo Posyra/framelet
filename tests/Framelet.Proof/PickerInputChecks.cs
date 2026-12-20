@@ -31,8 +31,8 @@ internal static class PickerInputChecks
             shelf.History.Remember(original);
             var helper = new Helper();
             var picker = new ClipboardPicker(shelf, settings, ClipAction.Paste, inputHelper: helper);
-            check(!picker.ShowActivated && helper.Calls.SequenceEqual(["policy", "prepare"]),
-                "the picker prepares a non-activating input route before mapping its window");
+            check(!picker.ShowActivated && helper.Overlay && helper.Calls.SequenceEqual(["policy", "prepare"]),
+                "the picker prepares a non-activating overlay route before mapping its window");
             picker.Show();
             await SettleAsync(host, picker);
             check(picker.UsedDelegatedInput && helper.Calls.SequenceEqual(["policy", "prepare", "capture"]) &&
@@ -199,8 +199,15 @@ internal static class PickerInputChecks
         var retry = focus.PasteAsync(() => true, _ => Task.FromResult(true), default);
         focus.Matches = true;
         check(await retry && focus.Sends == 3, "a temporarily unknown field can settle before the deadline");
-        focus.Accept = false;
+        var attempts = 0;
+        focus.FocusChecks = new Queue<bool?>([true, null, true, true]);
+        check(await focus.PasteAsync(() => true, _ => { attempts++; return Task.FromResult(true); }, default) &&
+            focus.Sends == 4 && attempts == 2, "an inconclusive last check revalidates content and sends once");
+        focus.FocusChecks = new Queue<bool?>([true, false, true]);
         check(!await focus.PasteAsync(() => true, _ => Task.FromResult(true), default) && focus.Sends == 4,
+            "a definite last-moment destination change cancels without retry");
+        focus.Accept = false;
+        check(!await focus.PasteAsync(() => true, _ => Task.FromResult(true), default) && focus.Sends == 5,
             "an ambiguous native result never causes a second paste gesture");
     }
 
@@ -208,7 +215,9 @@ internal static class PickerInputChecks
     {
         public bool Ready, Accept = true;
         public bool? Matches = true;
-        protected override ValueTask<bool?> MatchesFocusAsync(CancellationToken token) => ValueTask.FromResult(Matches);
+        public Queue<bool?> FocusChecks = new();
+        protected override ValueTask<bool?> MatchesFocusAsync(CancellationToken token) =>
+            ValueTask.FromResult(FocusChecks.TryDequeue(out var value) ? value : Matches);
         public int Sends, Restores;
         protected override bool TryRestore() { Restores++; return true; }
         protected override bool IsReady() => Ready;
@@ -231,8 +240,12 @@ internal static class PickerInputChecks
         public Lease Input { get; } = new();
         public List<string> Calls { get; } = [];
         public bool CanPrepare = true, CanCapture = true;
-        public void SetWindowProperties(Window window, WindowInputMode? inputMode = null, bool? hitTestVisible = null, WindowLayer? layer = null) =>
+        public bool Overlay;
+        public void SetWindowProperties(Window window, WindowInputMode? inputMode = null, bool? hitTestVisible = null, WindowLayer? layer = null)
+        {
+            Overlay = layer == WindowLayer.Overlay;
             Calls.Add(inputMode == WindowInputMode.NonActivatingTextInput ? "policy" : "normal");
+        }
         public bool TryPrepareInput(Window window) { Calls.Add("prepare"); return CanPrepare && !window.IsVisible; }
         public IWindowInputCapture? TryCaptureInput(Window window)
         {

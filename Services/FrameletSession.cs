@@ -262,16 +262,22 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     private async Task ChooseAsync(ClipAction mode, bool fromMain, CancellationToken lifetime)
     {
         if (IsCapturing) return;
-        if (_picker is { IsVisible: true } open) { open.ShowMode(mode); return; }
+        if (_picker is { IsVisible: true } open)
+        {
+            if (fromMain || open.HasInput) { open.ShowMode(mode); return; }
+            // With outside dismissal disabled the old picker may still be visible in a new app.
+            // A new shortcut must acquire that app's focus, never reuse the prior destination.
+            open.Close();
+        }
         if (!Settings.IsClipboardEnabled) throw new UserNotice(Of("请在设置中打开剪贴板历史。", "Enable clipboard history in settings."));
         _historyRequest?.Cancel();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
         _historyRequest = request;
         var token = request.Token;
         var shortcut = !fromMain && !_isIsolated;
-        var capture = shortcut && Settings.ShouldPaste ? PasteTarget.CaptureAsync() : null;
+        var capture = shortcut && Settings.ShouldPaste ? PasteTarget.CaptureAsync(_services.GetService<IChatContextManager>()) : null;
         ClipboardPicker? picker = null;
-        PasteTarget? target = null;
+        PasteCapture destination = default;
         try
         {
             var helper = shortcut && (OperatingSystem.IsMacOS() || OperatingSystem.IsWindows()) ? _windows : null;
@@ -283,7 +289,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             picker.Show();
             if (helper is null && !picker.IsActive) _windows.BringToForeground(picker);
             if (!_isIsolated) Clipboard.RequestRefresh();
-            if (capture is not null) target = await capture;
+            if (capture is not null) destination = await capture;
             var choice = await picker.Completion;
             if (_picker == picker) _picker = null;
             token.ThrowIfCancellationRequested();
@@ -295,7 +301,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             }
             var write = await Clipboard.WriteAsync(choice.Item, token);
             if (token.IsCancellationRequested) return;
-            if (choice.Action == ClipAction.Paste && target is not null && Settings.ShouldPaste)
+            if (choice.Action == ClipAction.Paste && destination.Target is { } target && Settings.ShouldPaste)
             {
                 var matches = true;
                 bool Current() => !token.IsCancellationRequested && Settings.ShouldPaste && Settings.IsClipboardEnabled && Clipboard.IsCurrent(write);
@@ -307,7 +313,10 @@ internal sealed partial class FrameletSession : IAsyncDisposable
                     return;
                 }
             }
-            if (choice.Action == ClipAction.Paste)
+            if (choice.Action == ClipAction.Paste && destination.NeedsAccessibility && Settings.ShouldPaste)
+                Tell(Of("已复制，可按 ⌘V 粘贴。自动粘贴需要在「隐私与安全性 → 辅助功能」允许 Everywhere。",
+                    "Copied. Press ⌘V to paste. For automatic paste, allow Everywhere in Privacy & Security → Accessibility."), true);
+            else if (choice.Action == ClipAction.Paste)
                 Tell(OperatingSystem.IsMacOS() ? Of("已复制，请在目标位置按 ⌘V 粘贴。", "Copied. Press ⌘V in the target field.") :
                     Of("已复制，请在目标位置按 Ctrl+V 粘贴。", "Copied. Press Ctrl+V in the target field."), true);
             else Tell(Of("已复制", "Copied"));
@@ -318,7 +327,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             if (_historyRequest == request) _historyRequest = null;
             if (_picker == picker) _picker = null;
             if (picker is { IsVisible: true }) picker.Close();
-            if (capture is not null) (target ?? await capture)?.Dispose();
+            if (capture is not null) (await capture).Target?.Dispose();
             if (picker is not null) await picker.PreviewReady;
         }
     }

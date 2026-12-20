@@ -33,6 +33,7 @@ internal sealed class ClipboardPicker : Window
     private readonly PickerInput? _input;
     public Task PreviewReady => _browser.PreviewReady;
     public bool UsedDelegatedInput { get; private set; }
+    public bool HasInput => _input?.IsDelegated == true || IsActive;
     private readonly Kit _kit;
     private readonly Border _surface;
     private readonly WindowMotion _trajectory;
