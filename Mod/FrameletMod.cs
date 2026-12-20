@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Everywhere.I18N;
 using Everywhere.Messages;
 using Everywhere.Modding.Abstractions;
+using Everywhere.Mods.Api;
 using Everywhere.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -20,6 +21,7 @@ public sealed class FrameletMod : IMod, IAsyncDisposable
     private IModContext? _context;
     private SettingsRegistration? _registration;
     private FrameletSession? _session;
+    private ChatTools? _chat;
     private Hub? _hub;
     private ShowcaseMount? _showcase;
     private IAsyncDisposable? _route;
@@ -41,6 +43,11 @@ public sealed class FrameletMod : IMod, IAsyncDisposable
             var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(context.ModId);
             _session = new FrameletSession(services, _registration.Settings, context.DataDirectory, context.Stopping, logger);
             _session.Start();
+            if (EverywhereApi.TryGetChat(out var chat))
+            {
+                _chat = new ChatTools(chat, _session);
+                _chat.Start();
+            }
             if (services.GetService<MainViewModel>() is { } main)
             {
                 _hub = new Hub(context.ModId, _session, () => main.NavigateTo(MainViewNavigateMessage.ToMod(context.ModId)));
@@ -70,6 +77,8 @@ public sealed class FrameletMod : IMod, IAsyncDisposable
         if (_desktop is not null) _desktop.Exit -= Exit;
         _desktop = null;
         WeakReferenceMessenger.Default.UnregisterAll(this);
+        _chat?.Dispose();
+        _chat = null;
         _hub?.Dispose();
         _hub = null;
         try

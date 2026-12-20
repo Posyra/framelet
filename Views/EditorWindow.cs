@@ -15,7 +15,7 @@ using Glyph = Tabler.Avalonia.TablerIconKind;
 
 namespace Posyra.Framelet.Views;
 
-internal enum EditorAction { Copy, Pin, Save, SaveAs, Ask, Color, Scroll, Style }
+internal enum EditorAction { Copy, Pin, Save, SaveAs, Ask, Color, Scroll, Style, Attach }
 internal sealed record EditorResult(EditorAction Action, Clip? Image, Box Selection, Question? Question = null, string? Color = null, ScrollSeed? Scroll = null, PageRender? Export = null, SKBitmap? Sample = null);
 internal sealed record ScrollSeed(Scene Source, FrameStyle Style);
 
@@ -40,6 +40,7 @@ internal sealed partial class EditorWindow : Window
     private readonly Func<AssistantLabel> _assistant;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Border _status = new() { IsVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
+    private readonly bool _attach;
     private bool _askFirst, _scrollFirst, _dismissing, _closing;
     private readonly bool _isNewCapture;
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(4) };
@@ -56,7 +57,7 @@ internal sealed partial class EditorWindow : Window
 
     public EditorWindow(SKBitmap source, FrameletSettings settings, Func<AssistantLabel> assistant,
         Func<EditorWindow, EditorResult, CancellationToken, Task<bool>> deliver, PixelRect? desktop = null,
-        Box? hint = null, bool askFirst = false, bool scrollFirst = false, bool isNewCapture = false, double scaling = 1)
+        Box? hint = null, bool askFirst = false, bool scrollFirst = false, bool isNewCapture = false, double scaling = 1, bool attach = false)
     {
         _k = Kit.For(settings);
         _settings = settings;
@@ -64,6 +65,7 @@ internal sealed partial class EditorWindow : Window
         _deliver = deliver;
         _desktop = desktop;
         _askFirst = askFirst;
+        _attach = attach;
         _scrollFirst = scrollFirst;
         _isNewCapture = isNewCapture;
         var frozen = desktop is not null;
@@ -216,7 +218,7 @@ internal sealed partial class EditorWindow : Window
         _k.Motion.Present(_status, false);
         if (_askFirst) Ask();
         else if (_scrollFirst) StartScroll();
-        else if (_isNewCapture)
+        else if (_isNewCapture && !_attach)
         {
             switch (_settings.AfterCapture)
             {
@@ -331,7 +333,7 @@ internal sealed partial class EditorWindow : Window
         {
             switch (key)
             {
-                case Key.Enter: Submit(EditorAction.Copy); break;
+                case Key.Enter: Submit(_attach ? EditorAction.Attach : EditorAction.Copy); break;
                 case Key.F1: Shortcut(CommandKey.Capture); break;
                 case Key.F2: Shortcut(CommandKey.Ask); break;
                 case Key.F3: Shortcut(CommandKey.Pin); break;

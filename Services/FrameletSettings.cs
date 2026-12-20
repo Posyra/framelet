@@ -498,6 +498,10 @@ public sealed partial class FrameletSettings : ObservableObject
     [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
     public ChatPresentation Presentation { get; set => SetProperty(ref field, Enum.IsDefined(value) ? value : ChatPresentation.Rules); }
 
+    [DynamicLocaleKey(LocaleKey.Framelet_ShowChatTools, LocaleKey.Framelet_ShowChatTools_Help)]
+    [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
+    public bool ShowChatTools { get; set => SetProperty(ref field, value); } = true;
+
     [DynamicLocaleKey(LocaleKey.Framelet_AllowChatletActions, LocaleKey.Framelet_AllowChatletActions_Help)]
     [SettingsItem(Group = LocaleKey.Framelet_Group_Ask)]
     public bool AllowChatletActions { get; set => SetProperty(ref field, value); } = true;

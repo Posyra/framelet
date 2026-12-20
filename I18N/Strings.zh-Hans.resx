@@ -12,6 +12,12 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="Framelet_ShowChatTools" xml:space="preserve"><value>在聊天窗口显示帧贴工具</value></data>
+  <data name="Framelet_ShowChatTools_Help" xml:space="preserve"><value>在扩展区和附件菜单显示截图入口。允许文字贴图时，可将已完成的回答贴到桌面。</value></data>
+  <data name="Framelet_ChatCapture" xml:space="preserve"><value>帧贴 · 截图标注后附加</value></data>
+  <data name="Framelet_ChatScroll" xml:space="preserve"><value>帧贴 · 滚动长截图后附加</value></data>
+  <data name="Framelet_ChatAsk" xml:space="preserve"><value>帧贴 · 截图提问</value></data>
+  <data name="Framelet_PinAnswer" xml:space="preserve"><value>用帧贴固定这条回答</value></data>
   <data name="Framelet_Title" xml:space="preserve"><value>帧贴</value></data>
   <data name="Framelet_CaptureMode_Freeze" xml:space="preserve"><value>冻结屏幕并框选</value></data>
   <data name="Framelet_CaptureMode_Native" xml:space="preserve"><value>宿主区域选择</value></data>
@@ -127,7 +133,7 @@
   <data name="Framelet_AllowChatletActions" xml:space="preserve"><value>允许从浮语启动帧贴</value></data>
   <data name="Framelet_AllowChatletActions_Help" xml:space="preserve"><value>可从气泡直接截图提问、标注、长截图或编辑剪贴板内容。仍需确认才能发送。</value></data>
   <data name="Framelet_AllowCompanionPins" xml:space="preserve"><value>允许固定回答与上下文用量</value></data>
-  <data name="Framelet_AllowCompanionPins_Help" xml:space="preserve"><value>在浮语和上下文洞察中点按图钉可生成文字贴图，不经过剪贴板。需启用文字贴图。</value></data>
+  <data name="Framelet_AllowCompanionPins_Help" xml:space="preserve"><value>在完整聊天、浮语和上下文洞察中点按图钉可生成文字贴图，不经过剪贴板。需启用文字贴图。</value></data>
   <data name="Framelet_ShouldHideChatlet" xml:space="preserve"><value>截屏时暂时隐藏浮语气泡和胶囊</value></data>
   <data name="Framelet_ShouldHideChatlet_Help" xml:space="preserve"><value>默认截取屏幕上可见的气泡或胶囊。如需避免截入对话内容，请开启此项。</value></data>
   <data name="Framelet_Chat" xml:space="preserve"><value>对话目标</value></data>

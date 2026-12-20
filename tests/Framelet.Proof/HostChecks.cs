@@ -28,6 +28,7 @@ internal static class HostChecks
         var fresh = await host.ModManager.SetEnabledAsync(Id, true);
         check(host.Mods.IsAvailable(Id) && fresh.Diagnostics.Count == 0, "desktop actions are available again after a busy unload");
         if (!host.Mods.IsAvailable(Id)) return;
+        await ChatToolChecks.RunAsync(host, output, check);
         await ShowcaseChecks.RunAsync(host, output, check);
         var registry = host.Services.GetRequiredService<IModSettingsRegistry>();
         var stop = await host.ModManager.SetEnabledAsync(Id, false);

@@ -15,7 +15,8 @@ namespace Posyra.Framelet.Services;
 
 internal sealed partial class FrameletSession
 {
-    private async Task CaptureAsync(CaptureMode mode, bool fromMain, bool ask, bool scroll, int delay, CancellationToken token, PixelPoint? target)
+    private async Task CaptureAsync(CaptureMode mode, bool fromMain, bool ask, bool scroll, int delay, CancellationToken token, PixelPoint? target,
+        DraftDestination? draft = null)
     {
         if (_isPicking || _scroll is not null) return;
         using var scope = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -33,7 +34,7 @@ internal sealed partial class FrameletSession
             }
             if (frame is null) return;
             if (scope.IsCancellationRequested) { frame.Pixels.Dispose(); return; }
-            Open(frame, ask, scroll, true, fromMain);
+            Open(frame, ask, scroll, true, fromMain, draft: draft);
         }
         catch (OperationCanceledException) when (scope.IsCancellationRequested) { }
         catch (UserNotice) { throw; }
@@ -132,7 +133,8 @@ internal sealed partial class FrameletSession
         return _services.GetRequiredService<ChatWindow>().Screens.ScreenFromPoint(desktop.Center)?.Scaling ?? 1;
     }
 
-    private void Open(Grab frame, bool ask = false, bool scroll = false, bool fresh = false, bool fromMain = false, ScrollSeed? seed = null, int offset = 0)
+    private void Open(Grab frame, bool ask = false, bool scroll = false, bool fresh = false, bool fromMain = false, ScrollSeed? seed = null, int offset = 0,
+        DraftDestination? draft = null)
     {
         if (_isStopping || _lifetime.IsCancellationRequested) { frame.Pixels.Dispose(); return; }
         if (_editors.Count >= 8) { frame.Pixels.Dispose(); throw new UserNotice(Of("请先关闭部分编辑窗口。", "Close an editor before opening another.")); }
@@ -141,14 +143,16 @@ internal sealed partial class FrameletSession
         try
         {
             var scale = frame.Desktop is { } bounds ? Scaling(bounds) : 1;
-            editor = new EditorWindow(frame.Pixels, Settings, Assistant, DeliverAsync, frame.Desktop, frame.WindowHint, ask, scroll, fresh, scale);
+            editor = new EditorWindow(frame.Pixels, Settings, Assistant,
+                (owner, result, token) => DeliverAsync(owner, result, token, draft), frame.Desktop, frame.WindowHint,
+                ask, scroll, fresh, scale, attach: draft is not null);
             if (seed is not null) editor.RestoreScroll(seed, offset);
             _editors.Add(editor);
             editor.Closed += EditorClosed;
             editor.SwitchRequested += (mode, target) =>
             {
                 editor.Close();
-                Dispatcher.UIThread.Post(() => Capture(mode, fromMain, ask, scroll && target is not null, 0, target));
+                Dispatcher.UIThread.Post(() => Run(ct => CaptureAsync(mode, fromMain, ask, scroll && target is not null, 0, ct, target, draft)));
             };
             if (frame.Desktop is not null)
             {
@@ -238,7 +242,7 @@ internal sealed partial class FrameletSession
         if (!editor.Pending.IsCompletedSuccessfully) _jobs.Add(editor.Pending);
     }
 
-    private async Task<bool> DeliverAsync(EditorWindow editor, EditorResult result, CancellationToken token)
+    private async Task<bool> DeliverAsync(EditorWindow editor, EditorResult result, CancellationToken token, DraftDestination? draft)
     {
         token.ThrowIfCancellationRequested();
         if (result.Action == EditorAction.Color && result.Color is { } color)
@@ -258,7 +262,7 @@ internal sealed partial class FrameletSession
             editor.Closed += (_, _) => Dispatcher.UIThread.Post(() =>
             {
                 if (IsCapturing || _isStopping || _lifetime.IsCancellationRequested) retained.Dispose();
-                else Run(ct => ScrollAsync(retained, region, seed, ct));
+                else Run(ct => ScrollAsync(retained, region, seed, ct, draft));
             });
             return true;
         }
@@ -282,6 +286,11 @@ internal sealed partial class FrameletSession
         if (result.Image is not { } image) return false;
         switch (result.Action)
         {
+            case EditorAction.Attach when draft is not null:
+                if (!Settings.ShowChatTools) throw new UserNotice(Of("帧贴的聊天工具已关闭。", "Framelet chat tools are off."));
+                await draft.AppendAsync(_services, image, Settings.AiMaxSide, token);
+                Tell(Of("已添加到草稿", "Added to draft"));
+                break;
             case EditorAction.Copy:
                 await Clipboard.WriteAsync(image, token);
                 Tell(Of("已复制 ", "Copied ") + image.Dimensions);
@@ -309,7 +318,7 @@ internal sealed partial class FrameletSession
         return true;
     }
 
-    private async Task ScrollAsync(SKBitmap initial, Region? region, ScrollSeed seed, CancellationToken token)
+    private async Task ScrollAsync(SKBitmap initial, Region? region, ScrollSeed seed, CancellationToken token, DraftDestination? draft)
     {
         SKBitmap? assembled;
         var offset = 0;
@@ -330,7 +339,7 @@ internal sealed partial class FrameletSession
             catch { initial.Dispose(); throw; }
         }
         finally { _scroll = null; _isPicking = false; Notify(); }
-        if (assembled is not null) Open(new(assembled), seed: seed, offset: offset);
+        if (assembled is not null) Open(new(assembled), seed: seed, offset: offset, draft: draft);
     }
 
     private sealed class Restore(Action action) : IDisposable

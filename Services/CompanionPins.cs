@@ -23,6 +23,16 @@ internal sealed partial class FrameletSession
                 session.PinReading(request.Item1, request.Item2, request.Item3, request.Item4, request.Item5));
     }
 
+    public void PinVisibleAnswer(TurnFooterPresentationRow row)
+    {
+        if (!CanPinFromChat || !Settings.ShowChatTools) return;
+        var current = _services.GetRequiredService<IChatContextManager>().Current;
+        if (current.Data.IsDisposed || current.Presentation.GetUserTurnNode(row) is not { } node ||
+            current.Data.SelectedTurns.FirstOrDefault(t => t.UserNode == node) is not { } turn) return;
+        if (row.State.IsBusy || !TryPinAnswer(current, turn, static () => { }))
+            Tell(Of("这条回答还没有可固定的正文。", "This reply has no finished text to pin yet."));
+    }
+
     // The sender identifies a turn. Resolve just the final, visible answer from the active
     // native projection. Never put draft text, reasoning or serialized tool output on the bus.
     private void PinAnswer(Guid chat, Guid turn, Action accepted)
@@ -31,11 +41,18 @@ internal sealed partial class FrameletSession
         var current = _services.GetRequiredService<IChatContextManager>().Current;
         if (current.Data.IsDisposed || current.Data.Metadata.Id != chat || current.IsBusy ||
             current.Data.SelectedTurns.FirstOrDefault(t => t.Id == turn) is not { } selected) return;
+        TryPinAnswer(current, selected, accepted);
+    }
+
+    private bool TryPinAnswer(RootChatContext current, ChatTurn selected, Action accepted)
+    {
         var projection = current.Presentation;
         var text = string.Join("\n\n", projection.Rows.OfType<AssistantTextOutputPresentationRow>()
             .Where(row => row.IsFinal && projection.GetUserTurnNode(row) == selected.UserNode)
             .Select(row => row.TextSpan.Content).Where(value => !string.IsNullOrWhiteSpace(value)));
-        if (!string.IsNullOrWhiteSpace(text)) OpenNote(text, accepted);
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        OpenNote(text, accepted);
+        return true;
     }
 
     private void PinReading(Guid chat, long used, long capacity, bool reported, Action accepted)

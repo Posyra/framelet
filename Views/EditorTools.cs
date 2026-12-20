@@ -77,7 +77,10 @@ internal sealed partial class EditorWindow
             _k.Button(Glyph.Download, null, Of("另存为  ⌘ / Ctrl + Shift + S", "Save as  ⌘ / Ctrl + Shift + S"), () => Submit(EditorAction.SaveAs), height: 32).Named("SaveAs"),
             _k.Button(Glyph.Pin, null, Of("贴到桌面  F3", "Pin to desktop  F3"), () => Submit(EditorAction.Pin), height: 32).Named("Pin"),
             _k.Button(Glyph.Sparkles, Of("提问", "Ask"), Of("询问 Everywhere  F2", "Ask Everywhere  F2"), Ask, Tone.Accent, 32).Named("Ask"),
-            _k.Button(Glyph.Check, Of("复制", "Copy"), Of("复制并关闭  Enter", "Copy and close  Enter"), () => Submit(EditorAction.Copy), Tone.Solid, 32).Named("Copy")
+            _attach
+                ? _k.Button(Glyph.Paperclip, Of("附加", "Attach"), Of("添加到原草稿，不发送  Enter", "Attach to the original draft without sending  Enter"),
+                    () => Submit(EditorAction.Attach), Tone.Solid, 32).Named("Attach")
+                : _k.Button(Glyph.Check, Of("复制", "Copy"), Of("复制并关闭  Enter", "Copy and close  Enter"), () => Submit(EditorAction.Copy), Tone.Solid, 32).Named("Copy")
         ]);
         _actions.HorizontalAlignment = HorizontalAlignment.Center;
         _toolLayout.Children.Add(_toolRow);
