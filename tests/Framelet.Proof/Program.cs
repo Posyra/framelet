@@ -68,6 +68,7 @@ try
         if (args.Contains("--hub")) { await HubChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--editor")) { await EditorChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--clipboard")) { await ClipboardChecks.RunAsync(Check); return; }
+        if (args.Contains("--picker-bench")) { await PickerBenchmark.RunAsync(host, output, Check); return; }
         if (args.Contains("--picker")) { await PickerChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--vision")) { await VisionChecks.RunAsync(host, Check); return; }
         await ThemeChecks.RunAsync(host, Check);
