@@ -58,7 +58,7 @@ internal static class PickerInputChecks
             await SettleAsync(host, lost);
             interrupted.Input.Lose();
             check(await lost.Completion.WaitAsync(TimeSpan.FromSeconds(2)) is null && interrupted.Input.ListenerCount == 0 &&
-                !interrupted.Calls.Contains("foreground"), "capture loss cancels the picker without stealing focus back");
+                !lost.ReturnToEditor && !interrupted.Calls.Contains("foreground"), "capture loss cancels the picker without stealing focus back");
             foreach (var prepare in new[] { false, true })
             {
                 var fallback = new Helper { CanPrepare = prepare, CanCapture = false };
@@ -79,6 +79,17 @@ internal static class PickerInputChecks
             editor.SelectionStart = 5;
             editor.SelectionEnd = 9;
             await SettleAsync(host, owner);
+            using (var previous = PasteTarget.ForEditor(owner, editor)!)
+            {
+                var canceled = new ClipboardPicker(shelf, settings, ClipAction.Paste);
+                canceled.Show(owner);
+                await SettleAsync(host, canceled);
+                KeyPress(canceled, Key.Escape);
+                var result = await canceled.Completion.WaitAsync(TimeSpan.FromSeconds(2));
+                if (canceled.ReturnToEditor) previous.ResumeEditor();
+                check(result is null && canceled.ReturnToEditor && editor.IsKeyboardFocusWithin && editor.SelectionStart == 5 &&
+                    editor.SelectionEnd == 9 && editor.Text == "edit here", "Escape returns focus and selection to the original owner without pasting");
+            }
             using var target = PasteTarget.ForEditor(owner, editor)!;
             var write = await shelf.WriteAsync(original, default);
             check(await target.PasteAsync(() => shelf.IsCurrent(write), ct => shelf.MatchesAsync(write, ct), default),
@@ -103,6 +114,10 @@ internal static class PickerInputChecks
             check(!await withdrawn.PasteAsync(() => true, _ => { owner.FocusManager.Focus(null); return Task.FromResult(true); }, default) &&
                 !editor.IsKeyboardFocusWithin && editor.Text == "edit restored", "clearing focus during verification never triggers a second refocus");
             editor.Focus();
+            using var moved = PasteTarget.ForEditor(owner, editor)!;
+            editor.SelectionStart = editor.SelectionEnd = 0;
+            var stale = moved.PasteAsync(() => true, _ => Task.FromResult(true), default);
+            check(!await stale && editor.Text == "edit restored", "a deliberate caret move cancels paste at the stale position");
             using var edited = PasteTarget.ForEditor(owner, editor)!;
             editor.Text = "a newer draft";
             check(!await edited.PasteAsync(() => true, _ => Task.FromResult(true), default) && editor.Text == "a newer draft",

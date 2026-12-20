@@ -275,7 +275,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         _historyRequest = request;
         var token = request.Token;
         var shortcut = !fromMain && !_isIsolated;
-        var capture = shortcut && Settings.ShouldPaste ? PasteTarget.CaptureAsync(_services.GetService<IChatContextManager>()) : null;
+        var capture = shortcut ? PasteTarget.CaptureAsync(_services.GetService<IChatContextManager>(), Settings.ShouldPaste) : null;
         ClipboardPicker? picker = null;
         PasteCapture destination = default;
         try
@@ -284,10 +284,8 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             picker = new ClipboardPicker(Clipboard, Settings, mode, Pointer(),
                 !_isIsolated ? _services.GetService<IOverlayInputWatcher>() : null, helper);
             _picker = picker;
-            // Render the in-memory list immediately. An in-flight image scan or slow clipboard
-            // owner must not block the first frame, search, cancellation or an existing selection.
-            // An editor inside a floating chat is normally dismissed by outside clicks. Keep
-            // the originating draft available through both the picker click and paste handoff.
+            // In-app targets resolve synchronously. Never block the first frame on external
+            // accessibility IPC or a clipboard scan. Hold an active bubble through the handoff.
             if (capture is { IsCompletedSuccessfully: true }) destination = await capture;
             using var hold = shortcut ? ChatletBridge.BeginHistory() : null;
             if (destination.Target?.Owner is { IsActive: true, IsVisible: true } owner) picker.Show(owner);
@@ -298,6 +296,9 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             var choice = await picker.Completion;
             if (_picker == picker) _picker = null;
             token.ThrowIfCancellationRequested();
+            // Restore local selection even after Esc, copy-only and pin. Outside clicks and
+            // programmatic closes keep their new focus. External apps are never activated here.
+            if (picker.ReturnToEditor) destination.Target?.ResumeEditor();
             if (choice is null || !Settings.IsClipboardEnabled) return;
             if (choice.Action == ClipAction.Pin)
             {

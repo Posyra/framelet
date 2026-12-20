@@ -33,6 +33,7 @@ internal sealed class ClipboardPicker : Window
     private readonly PickerInput? _input;
     public Task PreviewReady => _browser.PreviewReady;
     public bool UsedDelegatedInput { get; private set; }
+    public bool ReturnToEditor { get; private set; }
     public bool HasInput => _input?.IsDelegated == true || IsActive;
     private readonly Kit _kit;
     private readonly Border _surface;
@@ -133,7 +134,7 @@ internal sealed class ClipboardPicker : Window
             // Do not observe global keys or guess candidate-window bounds while it owns the route.
             var watcher = OperatingSystem.IsMacOS() && _input?.IsDelegated == true ? null : _watcher;
             _dismissal ??= new PopupDismissal(this, () => _browser.HasComposition || _input?.IsComposing == true,
-                watcher, Cancel, _input?.Capture);
+                watcher, DismissOutside, _input?.Capture);
         }
         else { _dismissal?.Dispose(); _dismissal = null; }
     }
@@ -141,7 +142,7 @@ internal sealed class ClipboardPicker : Window
     private void LostInput()
     {
         SetDismissal(false);
-        if (_settings.ShouldDismissClipboard) Cancel();
+        if (_settings.ShouldDismissClipboard) DismissOutside();
     }
 
     public void ShowMode(ClipAction mode)
@@ -150,6 +151,7 @@ internal sealed class ClipboardPicker : Window
         if (_retiring)
         {
             _retiring = false;
+            ReturnToEditor = false;
             _kit.Motion.Enter(_surface, y: 3, scale: .98, duration: 145);
             SetDismissal(_settings.ShouldDismissClipboard);
         }
@@ -162,13 +164,20 @@ internal sealed class ClipboardPicker : Window
         _browser.SetMode(mode);
     }
 
-    private void Cancel() => SetResult(null);
+    private void DismissOutside() => SetResult(null);
+
+    private void Cancel()
+    {
+        if (!_retiring && !_closing) ReturnToEditor = true;
+        SetResult(null);
+    }
 
     private void SetResult(ClipChoice? choice)
     {
         if (_retiring || _closing) return;
         _retiring = true;
         _choice = choice;
+        ReturnToEditor |= choice is not null;
         _browser.HideHover();
         SetDismissal(false);
         if (choice?.Action == ClipAction.Paste)

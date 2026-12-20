@@ -16,7 +16,7 @@ internal readonly record struct PasteCapture(PasteTarget? Target, bool NeedsAcce
 /// </summary>
 internal abstract class PasteTarget : IDisposable
 {
-    public static async Task<PasteCapture> CaptureAsync(IChatContextManager? chats = null)
+    public static async Task<PasteCapture> CaptureAsync(IChatContextManager? chats = null, bool allowExternal = true)
     {
         try
         {
@@ -28,6 +28,7 @@ internal abstract class PasteTarget : IDisposable
                 // synthetic keystrokes or Accessibility permission for its own text editors.
                 return new(ForEditor(owner, focus, chats));
             }
+            if (!allowExternal) return default;
             if (OperatingSystem.IsMacOS()) return await MacTarget.CaptureFocusAsync();
             if (OperatingSystem.IsWindows()) return new(WindowsTarget.CaptureFocus());
             if (OperatingSystem.IsLinux() && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) &&
@@ -84,6 +85,7 @@ internal abstract class PasteTarget : IDisposable
     }
 
     public virtual Window? Owner => null;
+    public virtual void ResumeEditor() { }
     protected abstract bool TryRestore();
     protected virtual bool CanWait() => true;
     protected virtual bool ReadyForVerification() => IsReady();
@@ -108,11 +110,12 @@ internal abstract class PasteTarget : IDisposable
         protected override bool TryRestore() => owner.IsVisible && editor.IsAttachedToVisualTree();
         protected override bool CanWait() => owner.IsVisible && editor.IsEffectivelyEnabled && editor.IsEffectivelyVisible &&
             TopLevel.GetTopLevel(editor) == owner && SameDraft() && _position.IsCurrent &&
-            (!owner.IsActive || editor.IsKeyboardFocusWithin || owner.FocusManager?.GetFocusedElement() is null);
+            (!owner.IsActive || editor.IsKeyboardFocusWithin || owner.FocusManager?.GetFocusedElement() is null) &&
+            (!_focusChecked || !editor.IsKeyboardFocusWithin || _position.Matches);
         private bool _focusChecked;
         private bool Editable => editor is not TextBox { IsReadOnly: true } and not TextBox { PasswordChar: not '\0' }
             and not ChatTextEditor { IsComposing: true };
-        protected override bool ReadyForVerification()
+        public override void ResumeEditor()
         {
             if (!_focusChecked && owner.IsActive && Editable && CanWait())
             {
@@ -126,6 +129,10 @@ internal abstract class PasteTarget : IDisposable
                 }
                 _position.RestoreAfterBlur();
             }
+        }
+        protected override bool ReadyForVerification()
+        {
+            ResumeEditor();
             return IsReady();
         }
         protected override bool IsReady() => owner.IsActive && editor.IsKeyboardFocusWithin && Editable && CanWait() && _position.Matches;
