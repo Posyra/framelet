@@ -59,7 +59,7 @@ internal abstract class PasteTarget : IDisposable
             {
                 token.ThrowIfCancellationRequested();
                 if (!isClipboardCurrent() || !CanWait()) return false;
-                var focus = IsReady() ? await MatchesFocusAsync(token) : null;
+                var focus = ReadyForVerification() ? await MatchesFocusAsync(token) : null;
                 if (focus == false) return false;
                 if (focus == true)
                 {
@@ -83,8 +83,10 @@ internal abstract class PasteTarget : IDisposable
         catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException)) { return false; }
     }
 
+    public virtual Window? Owner => null;
     protected abstract bool TryRestore();
     protected virtual bool CanWait() => true;
+    protected virtual bool ReadyForVerification() => IsReady();
     protected abstract bool IsReady();
     // A timeout/no focused control can be transient. A different concrete field invalidates
     // the request immediately, even if the user later navigates back to the original one.
@@ -96,6 +98,8 @@ internal abstract class PasteTarget : IDisposable
     {
         // Full chat and companion editors can reuse one control for a different conversation
         // or a message edit without ever moving keyboard focus.
+        public override Window Owner => owner;
+        private readonly EditorPosition _position = new(editor);
         private readonly ChatNavigationSnapshot? _navigation = chats?.CaptureNavigationSnapshot();
         private readonly ChatInputDraft? _draft = chats?.Current.Input.ActiveDraft;
         private bool SameDraft() => chats is null || _navigation is { WasSwitching: false } original &&
@@ -103,11 +107,30 @@ internal abstract class PasteTarget : IDisposable
             ReferenceEquals(_draft, original.Context.Input.ActiveDraft);
         protected override bool TryRestore() => owner.IsVisible && editor.IsAttachedToVisualTree();
         protected override bool CanWait() => owner.IsVisible && editor.IsEffectivelyEnabled && editor.IsEffectivelyVisible &&
-            TopLevel.GetTopLevel(editor) == owner && SameDraft() &&
+            TopLevel.GetTopLevel(editor) == owner && SameDraft() && _position.IsCurrent &&
             (!owner.IsActive || editor.IsKeyboardFocusWithin || owner.FocusManager?.GetFocusedElement() is null);
-        protected override bool IsReady() => owner.IsActive && editor.IsKeyboardFocusWithin && CanWait() &&
-            editor is not TextBox { IsReadOnly: true } and not TextBox { PasswordChar: not '\0' } and not ChatTextEditor { IsComposing: true };
+        private bool _focusChecked;
+        private bool Editable => editor is not TextBox { IsReadOnly: true } and not TextBox { PasswordChar: not '\0' }
+            and not ChatTextEditor { IsComposing: true };
+        protected override bool ReadyForVerification()
+        {
+            if (!_focusChecked && owner.IsActive && Editable && CanWait())
+            {
+                _focusChecked = true;
+                // Closing an owned picker can leave its active parent with no logical focus.
+                // Never retake focus from another control, nor repeat this after an async check.
+                if (!editor.IsKeyboardFocusWithin && owner.FocusManager?.GetFocusedElement() is null)
+                {
+                    if (editor is ChatTextEditor composer) composer.Focus();
+                    else editor.Focus();
+                }
+                _position.RestoreAfterBlur();
+            }
+            return IsReady();
+        }
+        protected override bool IsReady() => owner.IsActive && editor.IsKeyboardFocusWithin && Editable && CanWait() && _position.Matches;
         protected override bool SendPaste() { paste(); return true; }
+        public override void Dispose() => _position.Dispose();
     }
 
     private sealed class MacTarget(int pid, nint focused) : PasteTarget

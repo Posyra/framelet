@@ -30,14 +30,15 @@ internal static class ChatletBridge
         if (!accepted) WeakReferenceMessenger.Default.Send(new CloakChatWindowMessage(false));
     }
 
-    internal static IDisposable? BeginCapture(bool hide)
+    internal static IDisposable? BeginCapture(bool hide) => HoldBubble(hide ? "framelet.capture" : "framelet.capture.visible");
+    internal static IDisposable? BeginHistory() => HoldBubble("framelet.history");
+
+    private static IDisposable? HoldBubble(string intent)
     {
         IDisposable? lease = null;
         try
         {
-            // Older Chatlet versions only understand the hide request. They stay visible
-            // for the new request without needing a dependency or sharing any image data.
-            var intent = hide ? "framelet.capture" : "framelet.capture.visible";
+            // The caller holds only a UI lifetime. No clipboard data or editor text crosses the bus.
             using var scope = AssemblyLoadContext.EnterContextualReflection(null);
             WeakReferenceMessenger.Default.Send(Tuple.Create(intent, new Action<IDisposable>(handle =>
             {
@@ -45,7 +46,7 @@ internal static class ChatletBridge
                 else handle.Dispose();
             })), Conceal);
         }
-        catch (Exception error) when (error is not OutOfMemoryException) { /* The native capture can still proceed. */ }
+        catch (Exception error) when (error is not OutOfMemoryException) { /* The local action can still proceed. */ }
         return lease;
     }
 }
@@ -60,13 +61,17 @@ internal sealed partial class FrameletSession
         if (!Settings.AllowChatletActions) return;
         if (command == "can-pin-reply") { if (CanPinFromChat) accepted(); return; }
         if (command == "probe") { accepted(); return; }
+        if (command == "can-attach") { if (Settings.ShowChatTools) accepted(); return; }
+        if (command is "attach" or "attach-scroll" && !Settings.ShowChatTools) return;
         if (command == "can-repeat") { if (CanRepeat) accepted(); return; }
-        if (IsCapturing || command is not ("ask" or "capture" or "scroll" or "clipboard" or "repeat") ||
+        if (IsCapturing || command is not ("ask" or "capture" or "scroll" or "clipboard" or "repeat" or "attach" or "attach-scroll") ||
             command == "repeat" && !CanRepeat) return;
         using var scope = AssemblyLoadContext.EnterContextualReflection(null);
         switch (command)
         {
             case "ask": Capture(Settings.Capture, false, ask: true); break;
+            case "attach": CaptureAttachment(false); break;
+            case "attach-scroll": CaptureAttachment(true); break;
             case "capture": Capture(Settings.Capture, false); break;
             case "scroll": Capture(CaptureMode.Freeze, false, scroll: true); break;
             case "clipboard": EditClipboard(); break;

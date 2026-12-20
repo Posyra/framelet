@@ -88,6 +88,25 @@ internal static class PickerInputChecks
             other.Focus();
             check(!await target.PasteAsync(() => true, _ => Task.FromResult(true), default) && string.IsNullOrEmpty(other.Text),
                 "moving to another field cannot redirect a pending in-app paste");
+            editor.Focus();
+            editor.SelectionStart = 5;
+            editor.SelectionEnd = 12;
+            using var emptyFocus = PasteTarget.ForEditor(owner, editor)!;
+            owner.FocusManager!.Focus(null);
+            var replacement = await shelf.WriteAsync(Clip.Plain("restored"), default);
+            var restored = await emptyFocus.PasteAsync(() => shelf.IsCurrent(replacement), ct => shelf.MatchesAsync(replacement, ct),
+                default, allowRestore: false);
+            await SettleAsync(host, owner);
+            check(restored && editor.IsKeyboardFocusWithin && editor.Text == "edit restored",
+                $"an active owner with empty focus regains precisely its original selection without OS activation ({restored}, active {owner.IsActive}, focus {editor.IsKeyboardFocusWithin}, {editor.Text?.Length}, {editor.SelectionStart}–{editor.SelectionEnd})");
+            using var withdrawn = PasteTarget.ForEditor(owner, editor)!;
+            check(!await withdrawn.PasteAsync(() => true, _ => { owner.FocusManager.Focus(null); return Task.FromResult(true); }, default) &&
+                !editor.IsKeyboardFocusWithin && editor.Text == "edit restored", "clearing focus during verification never triggers a second refocus");
+            editor.Focus();
+            using var edited = PasteTarget.ForEditor(owner, editor)!;
+            editor.Text = "a newer draft";
+            check(!await edited.PasteAsync(() => true, _ => Task.FromResult(true), default) && editor.Text == "a newer draft",
+                "an intervening edit invalidates the selection without inspecting its text");
             editor.PasswordChar = '*';
             check(PasteTarget.ForEditor(owner, editor) is null && PasteTarget.ForEditor(owner, new TextBox { IsReadOnly = true }) is null,
                 "private and read-only editors are never direct paste destinations");

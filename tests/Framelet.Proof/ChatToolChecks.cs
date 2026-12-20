@@ -180,16 +180,18 @@ internal static class ChatToolChecks
         check(sent && draft.Text == "a synthetic paste" && !chats.Current.Data.HasHistory,
             "pasting verified text in the actual composer updates the unsent draft once");
         using var pixels = PixelChecks.Pattern(172, 109);
+        using var forImage = PasteTarget.ForEditor(chat, field!, chats)!;
         var image = await shelf.WriteAsync(Clip.Picture(pixels), default);
-        var attached = await destination.PasteAsync(() => shelf.IsCurrent(image), ct => shelf.MatchesAsync(image, ct), default);
+        var attached = await forImage.PasteAsync(() => shelf.IsCurrent(image), ct => shelf.MatchesAsync(image, ct), default);
         for (var i = 0; i < 24 && draft.AttachmentsSource.Count == 0; i++) await SettleAsync(host, chat);
         check(attached && draft.AttachmentsSource.Items.SingleOrDefault() is FileAttachment { IsImage: true } &&
             draft.Text == "a synthetic paste" && !chats.Current.Data.HasHistory,
             "a history image follows native attachment handling without changing text or sending");
+        using var stale = PasteTarget.ForEditor(chat, field!, chats)!;
         var next = chats.CreateChat(true);
         await SettleAsync(host, chat);
         editor.Focus();
-        check(!await destination.PasteAsync(() => true, _ => Task.FromResult(true), default) && !next.Input.HasContent,
+        check(!await stale.PasteAsync(() => true, _ => Task.FromResult(true), default) && !next.Input.HasContent,
             "reusing the same editor in a different chat invalidates the captured paste target");
     }
 

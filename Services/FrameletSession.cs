@@ -286,7 +286,12 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             _picker = picker;
             // Render the in-memory list immediately. An in-flight image scan or slow clipboard
             // owner must not block the first frame, search, cancellation or an existing selection.
-            picker.Show();
+            // An editor inside a floating chat is normally dismissed by outside clicks. Keep
+            // the originating draft available through both the picker click and paste handoff.
+            if (capture is { IsCompletedSuccessfully: true }) destination = await capture;
+            using var hold = shortcut ? ChatletBridge.BeginHistory() : null;
+            if (destination.Target?.Owner is { IsActive: true, IsVisible: true } owner) picker.Show(owner);
+            else picker.Show();
             if (helper is null && !picker.IsActive) _windows.BringToForeground(picker);
             if (!_isIsolated) Clipboard.RequestRefresh();
             if (capture is not null) destination = await capture;
