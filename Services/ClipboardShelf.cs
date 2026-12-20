@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
@@ -5,10 +6,11 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Posyra.Framelet.Core;
 using Posyra.Framelet.Platform;
+using static Posyra.Framelet.Core.Tr;
 
 namespace Posyra.Framelet.Services;
 
-internal readonly record struct ClipboardWrite(int Serial, long? Stamp, Clip Item);
+internal readonly record struct ClipboardWrite(int Serial, long? Stamp, Clip Item, IAsyncDataTransfer Transfer);
 
 /// <summary>Lifetime-scoped clipboard collection. No file paths, history files, HTML or clipboard contents in diagnostics.</summary>
 internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings settings, Func<long?> sequence, Func<bool> isPrivate,
@@ -22,6 +24,7 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
 
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Background);
     private readonly CancellationTokenSource _stop = new();
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
     private Task _scan = Task.CompletedTask;
     private long? _stamp;
     private string? _lastId;
@@ -198,32 +201,23 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
 
     public async Task<ClipboardWrite> WriteAsync(Clip clip, CancellationToken token)
     {
-        token.ThrowIfCancellationRequested();
-        if (_isWriting || _isDisposed) throw new InvalidOperationException("Clipboard busy.");
-        _isWriting = true;
-        _generation++;
+        await _writeGate.WaitAsync(token);
         Bitmap? bitmap = null;
         try
         {
-            if (clip.PagePreview is not null && clip.Png is { } png)
-            {
-                // Publish the complete PNG in the platform's image format. Large
-                // pages can exceed the byte range of a contiguous native bitmap.
-                var data = new DataTransfer();
-                data.Add(DataTransferItem.Create(PageFormat, png));
-                await clipboard.SetDataAsync(data);
-            }
-            else if (clip.Png is not null)
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+            _isWriting = true;
+            _generation++;
+            var initial = sequence();
+            if (clip is { Png: { } image, PagePreview: null })
             {
                 bitmap = await Task.Run(() =>
                 {
-                    using var pixels = Pixels.Decode(clip.Png);
+                    using var pixels = Pixels.Decode(image);
                     return Pixels.ToAvalonia(pixels);
                 }, token);
-                token.ThrowIfCancellationRequested();
-                await clipboard.SetBitmapAsync(bitmap);
             }
-            else await clipboard.SetTextAsync(clip.Text);
+            var transfer = await PublishAsync(clip, bitmap, initial, token);
             // Some backends serve an image lazily to requesting clients. Keep ownership through the next write.
             _ownedBitmap?.Dispose();
             _ownedBitmap = bitmap;
@@ -231,7 +225,7 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
             synchronize?.Invoke();
             _stamp = sequence();
             _lastId = clip.Id;
-            var receipt = new ClipboardWrite(++_writes, _stamp, clip);
+            var receipt = new ClipboardWrite(++_writes, _stamp, clip, transfer);
             _pageWrite = clip.PagePreview is null ? null : receipt;
             _skipUnstamped = false;
             if (IsEnabled && !IsPaused && !_isDisposed && (clip.Kind == ClipKind.Image ? settings.CanRememberImages :
@@ -243,6 +237,39 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
         {
             bitmap?.Dispose();
             _isWriting = false;
+            _writeGate.Release();
+        }
+    }
+
+    private static bool IsBusy(Exception error) => error is IOException or TimeoutException or ExternalException;
+
+    private async Task<IAsyncDataTransfer> PublishAsync(Clip clip, Bitmap? bitmap, long? initial, CancellationToken token)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+            if (initial.HasValue && sequence() != initial)
+                throw new UserNotice(Of("剪贴板已更新，已保留新内容。", "Clipboard changed. The newer content was kept."));
+            var data = new DataTransfer();
+            var item = new DataTransferItem();
+            // Multi-band pages cannot fit in a single native bitmap. Keep the full PNG on the clipboard.
+            if (clip.PagePreview is not null && clip.Png is { } png) item.Set(PageFormat, png);
+            else if (bitmap is not null) item.SetBitmap(bitmap);
+            else item.SetText(clip.Text!);
+            data.Add(item);
+            try
+            {
+                // Ownership passes to Avalonia. Use a fresh transfer for each failed acquisition.
+                await clipboard.SetDataAsync(data);
+                return data;
+            }
+            catch (Exception error) when (IsBusy(error))
+            {
+                if (attempt >= 4 || !initial.HasValue)
+                    throw new UserNotice(Of("剪贴板被占用，未能复制。请稍后重试。", "Clipboard is busy. Nothing was copied. Try again shortly."));
+                await Task.Delay(12 << attempt, token);
+            }
         }
     }
 
@@ -255,13 +282,29 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
         return bytes is not null && bytes.AsSpan().SequenceEqual(clip.Png);
     }
 
-    // A change counter alone is not enough: X11 can lack one, and another process may
-    // have completed a write between SetDataAsync and our first read of the counter.
+    // An identical transfer is stronger evidence than a counter alone. Avalonia returns the
+    // borrowed original on supported desktops. No custom clipboard format or marker is published.
     public async Task<bool> MatchesAsync(ClipboardWrite write, CancellationToken token)
     {
-        if (!IsCurrent(write)) return false;
-        using var data = await clipboard.TryGetDataAsync().WaitAsync(token);
-        if (data is null || !IsCurrent(write)) return false;
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!IsCurrent(write)) return false;
+            try
+            {
+                if (ReferenceEquals(await clipboard.TryGetInProcessDataAsync().WaitAsync(token), write.Transfer))
+                    return IsCurrent(write);
+                using var data = await clipboard.TryGetDataAsync().WaitAsync(token);
+                if (data is not null && IsCurrent(write)) return await MatchesContentAsync(data, write, token);
+            }
+            catch (Exception error) when (IsBusy(error)) { /* Another process is reading the clipboard. */ }
+            if (attempt < 4) await Task.Delay(10 << attempt, token);
+        }
+        return false;
+    }
+
+    private async Task<bool> MatchesContentAsync(IAsyncDataTransfer data, ClipboardWrite write, CancellationToken token)
+    {
         var item = write.Item;
         if (item.PagePreview is not null && await HasPageAsync(data, item, token)) return IsCurrent(write);
         if (item.Text is not null)

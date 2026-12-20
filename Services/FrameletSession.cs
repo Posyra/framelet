@@ -55,7 +55,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     private Region? _last;
     private FrameletImages? _images;
     private bool _isPicking, _isReading, _isStopping;
-    private int _historyRequest;
+    private CancellationTokenSource? _historyRequest;
     private CancellationTokenSource? _picking;
     private WeakReference<Window>? _main;
 
@@ -173,7 +173,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
                 Clipboard.Configure();
                 if (!Settings.IsClipboardEnabled)
                 {
-                    _historyRequest++;
+                    _historyRequest?.Cancel();
                     _picker?.Close();
                 }
             }
@@ -259,12 +259,15 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         finally { _isReading = false; }
     }
 
-    private async Task ChooseAsync(ClipAction mode, bool fromMain, CancellationToken token)
+    private async Task ChooseAsync(ClipAction mode, bool fromMain, CancellationToken lifetime)
     {
         if (IsCapturing) return;
         if (_picker is { IsVisible: true } open) { open.ShowMode(mode); return; }
         if (!Settings.IsClipboardEnabled) throw new UserNotice(Of("请在设置中打开剪贴板历史。", "Enable clipboard history in settings."));
-        var request = ++_historyRequest;
+        _historyRequest?.Cancel();
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+        _historyRequest = request;
+        var token = request.Token;
         var shortcut = !fromMain && !_isIsolated;
         var capture = shortcut && Settings.ShouldPaste ? PasteTarget.CaptureAsync() : null;
         ClipboardPicker? picker = null;
@@ -284,20 +287,20 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             var choice = await picker.Completion;
             if (_picker == picker) _picker = null;
             token.ThrowIfCancellationRequested();
-            if (choice is null || request != _historyRequest || !Settings.IsClipboardEnabled) return;
+            if (choice is null || !Settings.IsClipboardEnabled) return;
             if (choice.Action == ClipAction.Pin)
             {
                 await Board.AddAsync(choice.Item, token);
                 return;
             }
             var write = await Clipboard.WriteAsync(choice.Item, token);
-            if (request != _historyRequest || token.IsCancellationRequested) return;
+            if (token.IsCancellationRequested) return;
             if (choice.Action == ClipAction.Paste && target is not null && Settings.ShouldPaste)
             {
                 var matches = true;
-                bool Current() => request == _historyRequest && Settings.ShouldPaste && Settings.IsClipboardEnabled && Clipboard.IsCurrent(write);
+                bool Current() => !token.IsCancellationRequested && Settings.ShouldPaste && Settings.IsClipboardEnabled && Clipboard.IsCurrent(write);
                 if (await target.PasteAsync(Current, async ct => matches = await Clipboard.MatchesAsync(write, ct), token,
-                    allowRestore: !picker.UsedDelegatedInput) || request != _historyRequest) return;
+                    allowRestore: !picker.UsedDelegatedInput) || token.IsCancellationRequested) return;
                 if (!matches || !Clipboard.IsCurrent(write))
                 {
                     Tell(Of("剪贴板内容已改变，已取消自动粘贴。", "Clipboard changed. Auto-paste canceled."), true);
@@ -309,8 +312,10 @@ internal sealed partial class FrameletSession : IAsyncDisposable
                     Of("已复制，请在目标位置按 Ctrl+V 粘贴。", "Copied. Press Ctrl+V in the target field."), true);
             else Tell(Of("已复制", "Copied"));
         }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         finally
         {
+            if (_historyRequest == request) _historyRequest = null;
             if (_picker == picker) _picker = null;
             if (picker is { IsVisible: true }) picker.Close();
             if (capture is not null) (target ?? await capture)?.Dispose();

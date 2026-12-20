@@ -10,6 +10,7 @@ internal static class ClipboardChecks
 {
     public static async Task RunAsync(Action<bool, string> check)
     {
+        await ClipboardTransferChecks.RunAsync(check);
         var now = DateTimeOffset.Now;
         var list = new ClipList();
         list.Configure(2, 32, TimeSpan.FromMinutes(3), now);
