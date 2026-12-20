@@ -211,6 +211,8 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
     private Clip[] _results = [];
     private int _active;
     private int _shown;
+    private string _appliedQuery = "";
+    private bool _navigated;
     private bool _isConfirming;
     private bool _isDisposed;
 
@@ -232,10 +234,16 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         _query.BorderThickness = default;
         _query.Padding = new Thickness(4, 5);
         _query.FontSize = 13.5;
-        _query.TextChanged += (_, _) => Refresh(false);
+        _query.TextChanged += (_, _) => ApplyPendingSearch();
         _list.Margin = new Thickness(0, 0, 4, 0);
         _scroll = Scroll(_list);
-        _scroll.ScrollChanged += (_, e) => { if (e.OffsetDelta != default) HideHover(); };
+        _scroll.ScrollChanged += (_, e) =>
+        {
+            if (e.OffsetDelta == default) return;
+            HideHover();
+            if (e.OffsetDelta.Y > 0 && _shown < _results.Length &&
+                _scroll.Extent.Height - _scroll.Offset.Y - _scroll.Viewport.Height < 100) AddRows(_shown + 12);
+        };
         AddHandler(PointerPressedEvent, (_, _) => HideHover(), RoutingStrategies.Tunnel, handledEventsToo: true);
         _title = kit.Text(Of("剪贴板", "History"), 15, kit.Ink, FontWeight.SemiBold);
         Heading = new Border
@@ -284,7 +292,9 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
     }
     private void OnHistoryChanged()
     {
-        Refresh(true);
+        // A just-copied item can arrive after the first frame. Follow the head only until
+        // the user chooses a position. An in-progress preview must stay on the same item.
+        Refresh(_navigated || _showLook || _active > 0);
         // Dropped and expired items must not linger in a popup's thumbnail cache.
         if (_thumbnails.Count == 0) return;
         var live = _shelf.History.Items.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
@@ -387,17 +397,46 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
 
     private string CountLabel() => _small ? Of($"{_results.Length} 条", $"{_results.Length} items") : Of($"仅内存 · {_results.Length} 条", $"In memory · {_results.Length}");
 
-    private void Refresh(bool preserve)
+    private void ApplyPendingSearch()
+    {
+        if (!_isDisposed && _appliedQuery != (_query.Text ?? "").Trim()) Refresh(false, searchOnly: true);
+    }
+
+    private void Refresh(bool preserve, bool searchOnly = false)
     {
         if (_isDisposed) return;
+        var query = (_query.Text ?? "").Trim();
+        preserve &= query == _appliedQuery;
+        if (!preserve) _navigated = false;
         var current = preserve && (uint)_active < (uint)_results.Length ? _results[_active].Id : null;
-        ReleaseRows();
-        _results = _shelf.History.Items.Where(i => (!_onlyStars || _shelf.History.IsStarred(i)) && i.Matches(_query.Text ?? "", _kind) &&
+        // A refinement can only remove matches. Consecutive TextChanged notifications in
+        // one dispatch turn use the final text and skip redundant work.
+        var source = searchOnly && query.StartsWith(_appliedQuery, StringComparison.OrdinalIgnoreCase)
+            ? _results : _shelf.History.Items;
+        var next = source.Where(i => (!_onlyStars || _shelf.History.IsStarred(i)) && i.Matches(query, _kind) &&
             (_action != ClipAction.Pin || _settings.CanPinText || i.Kind == ClipKind.Image)).ToArray();
+        _appliedQuery = query;
+        var index = current is null ? -1 : Array.FindIndex(next, c => c.Id == current);
+        var active = index >= 0 ? index : preserve ? Math.Clamp(_active, 0, Math.Max(0, next.Length - 1)) : 0;
+        var retained = 0;
+        if (searchOnly)
+        {
+            // Row callbacks and shortcuts are index-based. Reuse just the unchanged prefix,
+            // retaining the thumbnail, pointer target and automation identity of each row.
+            while (retained < _shown && retained < next.Length && ReferenceEquals(next[retained], _results[retained])) retained++;
+        }
+        if (retained == 0) ReleaseRows();
+        else
+        {
+            if (_active != active && _active < retained) _k.SetTone(_rows[_active], Tone.Plain);
+            if (_active != active && active < retained) _k.SetTone(_rows[active], Tone.Accent);
+            _rows.RemoveRange(retained, _rows.Count - retained);
+            _list.Children.RemoveRange(retained, _list.Children.Count - retained);
+        }
+        _results = next;
         if (_count is not null) _count.Text = CountLabel();
-        var index = current is null ? -1 : Array.FindIndex(_results, c => c.Id == current);
-        _active = index >= 0 ? index : preserve ? Math.Clamp(_active, 0, Math.Max(0, _results.Length - 1)) : 0;
-        _shown = 0;
+        _active = active;
+        _shown = retained;
         var wasLooking = _showLook;
         UpdateLook();
         if (wasLooking != _showLook) UpdateFooter();
@@ -410,7 +449,9 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
             _list.Children.Add(Col(12, _k.Icon(Glyph.ClipboardList, 36, _k.Accent).Center(), _k.Text(message, 13, _k.Muted, wrap: true).Center()).Margin(15, _small ? 22 : 60));
             return;
         }
-        AddRows(Math.Max(18, _active + 5));
+        // Paint the visible area and all nine number shortcuts first. Extend on scroll or navigation.
+        var page = _small ? Math.Max(9, _settings.ClipboardPopupRows + 2) : 13;
+        AddRows(Math.Max(page, _active + 5));
         if (!preserve || _active == 0) _scroll.Offset = default;
         else _rows[_active].BringIntoView();
     }
@@ -433,6 +474,10 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         if (e.Handled || _isDisposed || IsComposing(_query)) return;
         var primary = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         var idx = (int)e.Key - (int)Key.D1;
+        // Avalonia queues TextChanged. Never act on a row from the previous query when
+        // typing and confirming inside the same dispatcher turn (including IME commits).
+        if (primary || e.Key is Key.Enter or Key.Up or Key.Down or Key.PageUp or Key.PageDown or Key.F4 or Key.Delete or Key.Space)
+            ApplyPendingSearch();
         if (e.Key == Key.Escape)
         {
             if (_isConfirming) { _isConfirming = false; UpdateActions(); }
@@ -464,7 +509,9 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
 
     private void Pick(Clip item, ClipAction action)
     {
-        if (action == ClipAction.Pin && !_settings.CanPinText && item.Kind != ClipKind.Image) return;
+        if (_isDisposed || action == ClipAction.Pin && !_settings.CanPinText && item.Kind != ClipKind.Image) return;
+        ApplyPendingSearch();
+        if (!_results.Any(result => result.Id == item.Id)) return;
         _choose(new(item, action));
     }
 

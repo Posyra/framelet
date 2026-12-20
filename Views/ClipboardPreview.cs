@@ -46,6 +46,7 @@ internal sealed partial class ClipboardBrowser
     private void ToggleLook()
     {
         HideHover();
+        _navigated = true;
         _showLook = !_showLook;
         UpdateLook();
         UpdateFooter();
@@ -57,6 +58,7 @@ internal sealed partial class ClipboardBrowser
     private void Move(int delta)
     {
         if (_results.Length == 0) return;
+        _navigated = true;
         _k.SetTone(_rows[_active], Tone.Plain);
         _active = Math.Clamp(_active + delta, 0, _results.Length - 1);
         if (_active >= _shown) AddRows(_active + 18);

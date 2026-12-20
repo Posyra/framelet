@@ -72,6 +72,8 @@ internal static class PickerInputChecks
                 check(await plain.Completion is null, "closing a fallback picker never requests paste");
             }
 
+            await RapidSearchAsync(host, owner, check);
+
             owner.Activate();
             editor.Focus();
             editor.SelectionStart = 5;
@@ -93,6 +95,76 @@ internal static class PickerInputChecks
         finally { owner.Close(); }
 
         await TimingAsync(check);
+    }
+
+    private static async Task RapidSearchAsync(IModTestContext host, Window owner, Action<bool, string> check)
+    {
+        var settings = new FrameletSettings { ClipboardCount = 250, ClipboardMinutes = 0 };
+        await using var shelf = new ClipboardShelf(owner.Clipboard!, settings, () => 1, () => false);
+        shelf.Configure();
+        for (var i = 249; i >= 0; i--) shelf.History.Remember(Clip.Plain($"coast {i:000} sample"));
+        async Task<ClipboardPicker> Open()
+        {
+            var picker = new ClipboardPicker(shelf, settings, ClipAction.Paste);
+            picker.Show();
+            await SettleAsync(host, picker);
+            return picker;
+        }
+        var typed = await Open();
+        var query = Find<TextBox>(typed, "SearchHistory");
+        var first = Find<Button>(typed, "HistoryRow.0");
+        query.Text = "co";
+        query.Text = "coast";
+        await SettleAsync(host, typed);
+        check(ReferenceEquals(first, Find<Button>(typed, "HistoryRow.0")),
+            "filtering 250 entries keeps unchanged visible rows attached");
+        query.Text = "coast 243";
+        KeyPress(typed, Key.Enter);
+        check((await typed.Completion.WaitAsync(TimeSpan.FromSeconds(2)))?.Item.Text == "coast 243 sample",
+            "Enter in the same input turn uses the newest search even before TextChanged");
+        var numbered = await Open();
+        Find<TextBox>(numbered, "SearchHistory").Text = "coast 21";
+        KeyPress(numbered, Key.D3, KeyModifiers.Control);
+        check((await numbered.Completion.WaitAsync(TimeSpan.FromSeconds(2)))?.Item.Text == "coast 212 sample",
+            "a fast number shortcut indexes the filtered results");
+        var empty = await Open();
+        Find<TextBox>(empty, "SearchHistory").Text = "no such value";
+        KeyPress(empty, Key.Enter);
+        await SettleAsync(host, empty);
+        check(empty.IsVisible && !empty.Completion.IsCompleted, "a no-match query cannot immediately paste the old first row");
+        if (empty.IsVisible) empty.Close();
+        var paged = await Open();
+        var scroll = Find<Panel>(paged, "HistoryResults").Children.OfType<ScrollViewer>().Single();
+        var firstPage = Find<Button>(paged, "HistoryRow.0");
+        scroll.ScrollToEnd();
+        await SettleAsync(host, paged);
+        check(Find<Button>(paged, "HistoryRow.18").IsEffectivelyVisible && ReferenceEquals(firstPage, Find<Button>(paged, "HistoryRow.0")),
+            "scrolling near the end appends another page and keeps earlier rows alive");
+        for (var i = 0; i < 11; i++) KeyPress(paged, Key.PageDown);
+        KeyPress(paged, Key.Enter);
+        check((await paged.Completion.WaitAsync(TimeSpan.FromSeconds(2)))?.Item.Text == "coast 066 sample",
+            "repeated Page Down can cross multiple lazy batches and select the exact item");
+        var narrowed = await Open();
+        var search = Find<TextBox>(narrowed, "SearchHistory");
+        search.Text = "coast 03";
+        KeyPress(narrowed, Key.Down);
+        search.Text = "coast 0";
+        KeyPress(narrowed, Key.Down);
+        await SettleAsync(host, narrowed);
+        KeyPress(narrowed, Key.Enter);
+        check((await narrowed.Completion.WaitAsync(TimeSpan.FromSeconds(2)))?.Item.Text == "coast 001 sample",
+            "backspacing broadens the search and queued notifications respect subsequent navigation");
+        var fresh = await Open();
+        shelf.History.Remember(Clip.Plain("arrived while opening"));
+        KeyPress(fresh, Key.Enter);
+        check((await fresh.Completion.WaitAsync(TimeSpan.FromSeconds(2)))?.Item.Text == "arrived while opening",
+            "the initial clipboard scan updates the default selection before navigation");
+        var navigated = await Open();
+        KeyPress(navigated, Key.Down);
+        shelf.History.Remember(Clip.Plain("later arrival"));
+        KeyPress(navigated, Key.Enter);
+        check((await navigated.Completion.WaitAsync(TimeSpan.FromSeconds(2)))?.Item.Text == "coast 000 sample",
+            "a late arrival cannot displace a deliberately selected row");
     }
 
     private static async Task TimingAsync(Action<bool, string> check)
