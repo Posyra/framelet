@@ -64,8 +64,8 @@ internal sealed class ShowcaseView
             "Select with F2, click the image for a closer look and edit the question. Press Enter to send, Shift+Enter for a new line, or create a draft.")),
         new("pin", Of("置顶贴图", "Floating pins"), Of("按 F3 贴出当前剪贴板内容。拖动贴图、滚轮缩放，右键打开更多操作。",
             "Press F3 to pin the current clipboard. Drag to move, scroll to zoom or right-click for more actions.")),
-        new("clipboard", Of("剪贴板历史", "Clipboard history"), Of("Shift+F3 选择历史贴图，Ctrl+Shift+V（Mac 用 ⌘⇧V）选择粘贴。Ctrl/⌘+E 展开详情，点击外部关闭。",
-            "Shift+F3 pins from history. Ctrl+Shift+V (⌘⇧V on Mac) opens the paste picker. Ctrl/⌘+E expands it. Click outside to close."))
+        new("clipboard", Of("剪贴板历史", "Clipboard history"), Of("Shift+F3 选择历史贴图，Ctrl+Shift+V（Mac 用 ⌘⇧V）选择粘贴。悬停图片看大图，F4 预览选中项。",
+            "Shift+F3 pins from history. Ctrl+Shift+V (⌘⇧V on Mac) opens the paste picker. Hover over a picture to enlarge it or press F4 for the selection."))
     ];
     private readonly string _suffix = IsChinese ? ".zh-Hans.png" : ".png";
     private readonly string _directory;

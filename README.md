@@ -56,19 +56,25 @@ Open any image for details. These are real controls in the isolated Everywhere h
 | [![Floating pin menu and opacity slider](docs/images/pin.png)](docs/images/pin.png) | [![Choose a past image in the clipboard popup](docs/images/clipboard.png)](docs/images/clipboard.png) |
 | **Pin** · Rotate, shrink or click through a reference. | **Clipboard** · Search, preview, favorite, paste or pin. |
 
+## Attach a screenshot to the current draft
+
+Find **Framelet · Ask about a screenshot** in Extensions and pin it to the title bar if you like. For a draft in progress, open the composer’s [attachment menu](docs/examples/chat-attachments.png) and choose **Framelet · Capture and attach** or **Framelet · Stitch and attach**. Check the crop and redactions, then click **Attach** or press `Enter`. The draft keeps its text, strategy and existing attachments. Attaching leaves the clipboard alone and waits for you to send. If you switch chats or edits, or reach the attachment limit, the image stays in the editor.
+
+After a reply finishes, use the pin beside Copy to keep the final answer on your desktop. Disable **Show Framelet in chat** to remove the chat tools. Reply pins also require text pins and companion pins.
+
 ## Keep the answer beside the image
 
-Enable [Chatlet 1.1 or later](https://github.com/Posyra/chatlet), press `F2` and ask about a selection. Follow up in the bubble or send the image to a draft first. **Show questions and drafts in** can follow separate Chatlet rules or always open a bubble, a capsule or full chat. Full chat remains available without Chatlet.
+Enable [Chatlet 1.2 or later](https://github.com/Posyra/chatlet), press `F2` and ask about a selection. Follow up in the bubble or send the image to a draft first. **Show questions and drafts in** can follow separate Chatlet rules or always open a bubble, a capsule or full chat. Full chat remains available without Chatlet.
 
 [![A screenshot question, an answer ready to pin and a follow-up draft in Chatlet](docs/examples/chatlet.png)](docs/examples/chatlet.png)
 
-- Start a question, annotate a capture, stitch a page, edit the clipboard or repeat an available region from Chatlet’s attachment menu. Screenshots now include the visible bubble or capsule. Upgrading from 1.4.0 resets **Temporarily hide Chatlet during capture** once. Turn it back on in Framelet settings to exclude conversations.
-- Click the pin under a reply to keep the final text on your desktop. With [Context Insight 1.3 or later](https://github.com/Posyra/context-insight), pin a usage snapshot from the inspector. Neither action changes the clipboard.
+- Use Chatlet’s attachment menu to ask about a screenshot, annotate or stitch and attach directly to the draft, edit a clipboard image or repeat a region. Screenshots now include the visible bubble or capsule. Upgrading from 1.4.0 resets **Temporarily hide Chatlet during capture** once. Turn it back on in Framelet settings to exclude conversations.
+- Click the pin under a reply to keep the final text on your desktop. With [Context Insight 1.4 or later](https://github.com/Posyra/context-insight), pin a usage snapshot from the inspector. Neither action changes the clipboard.
 - Configure Chatlet actions, companion pins and capture visibility separately. Pinning a reading or reply also requires text pins.
 
 ## Install
 
-1. Requires [Everywhere desktop](https://github.com/Sylinko/Everywhere) `>=1.0.0-canary.20261219.42` and `<2.0.0`. Keep the bundled `everywhere.api` (Everywhere API) enabled.
+1. Requires [Everywhere desktop](https://github.com/Sylinko/Everywhere) `>=1.0.0-canary.20261219.42` and `<2.0.0`. Keep the bundled `everywhere.api` (Everywhere API) enabled. On Canary 40 or 41, keep [1.4.2](https://github.com/Posyra/framelet/releases/tag/v1.4.2) until you upgrade Everywhere.
 2. Download `posyra.framelet-X.Y.Z.zip` under **Assets** in [Releases](https://github.com/Posyra/framelet/releases/latest). macOS, Windows and Linux share the same ZIP. The `.sha256` file verifies it. GitHub’s *Source code* files contain the project sources.
 3. In Everywhere, open **Mods → More (…) → Import package (.zip)**. Choose the ZIP without extracting it and enable Framelet. Review permissions and history preferences below before your first capture.
 4. Open **Framelet** from the sidebar. The workspace keeps the main actions accessible even when shortcuts are unavailable. To update, confirm the mod ID `posyra.framelet` and import the newer package.
@@ -118,7 +124,13 @@ Drag to move a pin, scroll to zoom or hold `Ctrl/⌘` while scrolling to adjust 
 
 **Compact popup** · The default 376 × 373 panel shows seven rows. Click outside or switch apps to dismiss without choosing anything. Drag the logo to reposition. Hover a row to star, copy or delete. Use `Ctrl/⌘+E` or the expand button to [switch to details](docs/examples/detailed.png) with your search and selection intact. Under **Mods → Framelet → Settings → Clipboard history** you can disable outside dismissal, open details by default, adjust density or set a popup width of 320–680 logical pixels and 4–14 rows. Presses are checked where they began. Moving out immediately after an inside click keeps the popup open.
 
-Filter history by type, or search as you type. Press `F4` to [preview an image, long note or color](docs/examples/look.png). Browse with `↑` `↓`. Star an entry with `Ctrl/⌘+S` and use the star filter to find it again. A favorite still expires and disappears when you delete or clear its entry. `Ctrl/⌘+1…9` picks a result directly, `Shift+Enter` reverses the paste/pin action once, `Ctrl/⌘+C` copies only and `Esc` clears the search or closes the list. Selecting Paste writes the chosen plain text or image to the system clipboard. If the original target can’t be confirmed, return to it and press `Ctrl/⌘+V`. Opening the list from the workspace has no external paste target.
+**Hover to inspect an image.** In either list, pause over a picture to see a [larger preview](docs/examples/hover.png) beside the picker. A thumbnail appears first, then sharpens in the background. The original proportions and dimensions stay visible. Even tall captures use a bounded preview. Move away, scroll or type to dismiss it. Search focus and selection stay put.
+
+**Find and select.** Filter history by type, or search as you type. Press `F4` to [preview an image, long note or color](docs/examples/look.png). Browse with `↑` `↓`. Star an entry with `Ctrl/⌘+S` and use the star filter to find it again. A favorite still expires and disappears when you delete or clear its entry. `Ctrl/⌘+1…9` picks a result directly, `Shift+Enter` reverses the paste/pin action once, `Ctrl/⌘+C` copies only and `Esc` clears the search or closes the list.
+
+**Paste back into the original field.** Open history with the shortcut while typing. On supported macOS and Windows desktops, the original app stays in front. The picker closes immediately on selection. Framelet writes the selected plain text or image, waits for modifiers to be released and verifies the target and clipboard before one paste. A busy clipboard gets a short retry. Everywhere and Chatlet use their own editor’s paste action and preserve the original selection. Enter still confirms IME candidates while composing.
+
+If focus changes or the OS blocks paste, use `Ctrl/⌘+V` in the intended field. If another app has already changed the clipboard, Framelet leaves its newer contents intact and stops automatic paste. Opening history from the workspace offers copy or pin only.
 
 ### Ask Everywhere
 
@@ -134,7 +146,7 @@ To supply pixels even with tools disabled, Framelet uses the host’s MonoMod li
 
 ## Permissions and privacy
 
-This independent community mod has no telemetry. It registers global shortcuts, reads screen pixels and pointer position during captures, and checks the foreground target before simulating paste. Clipboard history starts enabled and can be paused or disabled. Image import and export use the files you choose. Large images can use temporary storage. Clicking a reply pin reads the selected final answer from the active conversation. Sending a question lets Everywhere share the image and question with the selected model provider.
+This independent community mod has no telemetry. It registers global shortcuts, reads screen pixels and pointer position during captures, and verifies the target and clipboard before issuing a paste shortcut to external apps. Clipboard history starts enabled and can be paused or disabled. Image import and export use the files you choose. Large images can use temporary storage. Clicking a reply pin reads the selected final answer from the active conversation. Sending a question lets Everywhere share the image and question with the selected model provider.
 
 - **macOS** · Allow screen recording for Everywhere. Window or element selection and automatic paste may require Accessibility. If the top row adjusts brightness or opens Mission Control, hold `Fn` or enable standard function keys in keyboard settings.
 - **Windows** · Another app may already own a shortcut. Different privilege levels may prevent automatic paste. Check registration status and rebind keys from the workspace.

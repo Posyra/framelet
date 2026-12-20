@@ -17,7 +17,9 @@ class DocumentationTests(unittest.TestCase):
             image = f'docs/examples/chatlet{suffix}.png'
             self.assertIn(image, public)
             self.assertIn('https://github.com/Posyra/chatlet', public)
-            self.assertIn('1.1', bundled)
+            for guide in (public, bundled):
+                for term in ('1.2', '1.4', 'everywhere.api', '1.0.0-canary.20261219.42', '悬停' if suffix else 'hover'):
+                    self.assertIn(term, guide if suffix else guide.lower())
             self.assertIn('遥测' if suffix else 'telemetry', bundled)
             self.assertGreater(min(self.png_size(ROOT / image)), 480)
 
@@ -43,7 +45,7 @@ class DocumentationTests(unittest.TestCase):
             self.assertTrue(versions.endswith(',2.0.0)'))
             self.assertIn('>=' + versions[1:].split(',')[0], readme)
             self.assertIn('<2.0.0', readme)
-            extras = ('look', 'frame', 'detailed', 'assistants', 'ask-empty', 'ask-tab', 'seam', 'margins')
+            extras = ('hover', 'chat-attachments', 'look', 'frame', 'detailed', 'assistants', 'ask-empty', 'ask-tab', 'seam', 'margins')
             for name in ('home', 'select', 'editor', 'ask', 'pin', 'clipboard', *extras):
                 directory = 'examples' if name in extras else 'images'
                 file = f'docs/{directory}/{name}{lang}.png'

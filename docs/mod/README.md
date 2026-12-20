@@ -2,6 +2,8 @@
 
 **From a small detail to a question.** An Everywhere mod by [Posyra](https://github.com/Posyra). Try drawing an arrow to the tram in the example above, then ask how to crop a portrait poster that keeps the coast in view.
 
+Use Everywhere Canary 42 (`1.0.0-canary.20261219.42`) or a later 1.x build with the bundled `everywhere.api` enabled.
+
 ## Capture, adjust and pin
 
 - **F1** freezes the full display under your pointer. Drag a region. Press **C** to sample a color, **F4** to put away the tools or **F5** to show a thirds grid. Press **Enter** to copy or **Esc** to go back one step.
@@ -14,13 +16,21 @@ Press **F2** to make a selection or use an existing one. A new image opens with 
 
 Visible reasoning and answers are saved separately. While Framelet is enabled, vision follow-ups include up to two recent images sent directly from Framelet in this chat. Set **Previous Framelet images for follow-ups** to 0–4. With 0, earlier images remain file references.
 
+## Attach a screenshot to the current draft
+
+Find **Framelet · Ask about a screenshot** in Extensions and pin it to the title bar if you like. For a draft in progress, open the composer’s attachment menu and choose **Framelet · Capture and attach** or **Framelet · Stitch and attach**. Check the crop and redactions, then click **Attach** or press `Enter`. The draft keeps its text, strategy and existing attachments. Attaching leaves the clipboard alone and waits for you to send. If you switch chats or edits, or reach the attachment limit, the image stays in the editor.
+
+After a reply finishes, use the pin beside Copy to keep the final answer on your desktop. Disable **Show Framelet in chat** to remove the chat tools. Reply pins also require text pins and companion pins.
+
 ## Continue in Chatlet
 
-With Chatlet 1.1 or later, **Show questions and drafts in** follows Chatlet’s scene rules or opens a bubble, capsule or full chat. Screenshots now include the visible bubble or capsule. Upgrading from 1.4.0 resets **Temporarily hide Chatlet during capture** once. Turn it back on in Framelet settings to exclude conversations. The bubble also offers annotation, scroll capture and clipboard editing. With text and companion pins enabled, click the pin to keep an answer or a usage snapshot from Context Insight 1.3 or later on your desktop without changing the clipboard.
+With Chatlet 1.2 or later, **Show questions and drafts in** follows Chatlet’s scene rules or opens a bubble, capsule or full chat. Screenshots now include the visible bubble or capsule. Upgrading from 1.4.0 resets **Temporarily hide Chatlet during capture** once. Turn it back on in Framelet settings to exclude conversations. The bubble also offers annotation, scroll capture and clipboard editing. With text and companion pins enabled, click the pin to keep an answer or a usage snapshot from Context Insight 1.4 or later on your desktop without changing the clipboard.
 
 ## Clipboard history
 
 - While typing, press **Ctrl+Shift+V** or **⌘⇧V** on Mac. Search, use the arrow keys and press **Enter** to paste into the original field. If the target cannot be confirmed or the OS prevents automatic paste, the selected item stays on the clipboard for manual paste.
+- Hover over an image in either list to see a larger preview beside it. Moving away, scrolling or typing closes the preview. Your selection stays in place.
+- On supported macOS and Windows desktops the original app stays in front. Framelet waits for modifiers to be released and verifies the destination and clipboard before a single paste. Changing fields cancels automatic paste. The workspace offers copy or pin only.
 - Press **Shift+F3** to choose a past item to pin. Use **F4** to preview and **Ctrl/⌘+S** to favorite. Favorites expire with the original entry. In the picker, **Shift+Enter** switches between paste and pin for one action. **Ctrl+C** or **⌘C** copies only.
 - A small seven-row popup opens by default and closes when you click outside it. Press **Ctrl/⌘+E** to expand. Adjust default layout, width, row count, density and dismissal in Settings.
 - Recording keeps up to 50 items, 48 MiB or four hours in memory by default. Pause, delete, clear or disable history at any time. Sensitive-content filtering is imperfect. Pause recording before handling private information.
@@ -47,4 +57,4 @@ Check Shortcuts in the workspace. Rebind conflicts or leave a shortcut blank to 
 
 Recent captures stay in memory by default. Optional disk history saves the finished PNG locally. Use a solid cover for confidential content before sharing. Blur and mosaic only soften detail.
 
-This independent community mod has no telemetry. It registers global shortcuts, reads screen pixels and pointer position during captures, and checks the foreground target before simulating paste. Clipboard history starts enabled and can be paused or disabled. Image import and export use the files you choose. Large images can use temporary storage. Clicking a reply pin reads the selected final answer from the active conversation. Sending a question lets Everywhere share the image and question with the selected model provider.
+This independent community mod has no telemetry. It registers global shortcuts, reads screen pixels and pointer position during captures, and verifies the target and clipboard before issuing a paste shortcut to external apps. Clipboard history starts enabled and can be paused or disabled. Image import and export use the files you choose. Large images can use temporary storage. Clicking a reply pin reads the selected final answer from the active conversation. Sending a question lets Everywhere share the image and question with the selected model provider.

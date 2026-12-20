@@ -84,11 +84,15 @@ Run `./proof.sh --native-overlay` on macOS or on a disposable Windows desktop. O
 
 To exercise an upgrade, pack the current version and supply the verified previous ZIP in `FRAMELET_UPGRADE_PACKAGE`. Run `./proof.sh --upgrade-only`. The disposable dev host changes a shortcut, pin opacity and list density on the old installation. It upgrades in place, flushes the settings, checks both old choices and new defaults, and exercises disable, enable and uninstall.
 
+## Clipboard picker timings
+
+Run `./proof.sh --picker-bench` to time 24 picker cycles after four warm-ups in the isolated host. The synthetic fixture contains 250 items and never reads the desktop clipboard. `proof-out/picker-timings.csv` records opening through layout and one render tick, each of seven searches and the time from Enter to the picker returning its selection. External app processing and OS clipboard latency are outside this measurement. Compare runs with the same build configuration, host and runtime settings.
+
 ## Optional macOS shortcut check
 
 Run `./proof.sh --native-mac` from an interactive Mac session with F1, F2 and F3 available. This short test registers and releases the three real Carbon shortcuts, routes synthetic hotkey events only inside its own process, checks that a foreign ID is ignored and reacquires each key. It does not send keyboard input to other apps, sample the desktop or read the user’s clipboard. This check runs separately from the isolated suite so CI and routine test runs leave desktop shortcuts alone.
 
-The GitHub-hosted jobs also run `--native-desktop` in a fresh process. The Windows check uses an unshown Avalonia HWND and tests registration, conflicting grabs and cleanup. The Linux test runs in a separate Xvfb server and exercises XCB key grabs and XFixes change notifications, including repeat copies from one owner. On macOS this is the same Carbon test described above. The Linux check changes the virtual display’s selection owner, so run it only in the isolated server below.
+The GitHub-hosted jobs also run `--native-desktop` in a fresh process. The Windows check uses an unshown Avalonia HWND and tests registration, conflicting grabs and cleanup. The Linux test runs in a separate Xvfb server and exercises XCB key grabs and XFixes change notifications, including repeat copies from one owner. Only on GitHub-hosted Linux runners, two Xvfb test windows also verify a single Ctrl+V gesture and cancellation after a focus switch. On macOS this is the same Carbon test described above. The Linux check changes the virtual display’s selection owner, so run it only in the isolated server below.
 
 ```sh
 xvfb-run -a env FRAMELET_TEST_XVFB=isolated ./proof.sh --native-desktop
