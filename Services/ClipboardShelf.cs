@@ -292,10 +292,24 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
             if (!IsCurrent(write)) return false;
             try
             {
-                if (ReferenceEquals(await clipboard.TryGetInProcessDataAsync().WaitAsync(token), write.Transfer))
-                    return IsCurrent(write);
+                try
+                {
+                    if (ReferenceEquals(await clipboard.TryGetInProcessDataAsync().WaitAsync(token), write.Transfer))
+                        return IsCurrent(write);
+                }
+                catch (Exception error) when (error is NotSupportedException or NotImplementedException)
+                {
+                    // Some platform adapters expose only the normal clipboard readback path.
+                }
+                if (!IsCurrent(write)) return false;
                 using var data = await clipboard.TryGetDataAsync().WaitAsync(token);
-                if (data is not null && IsCurrent(write)) return await MatchesContentAsync(data, write, token);
+                if (data is not null && IsCurrent(write))
+                {
+                    // A delayed clipboard can temporarily expose no formats. A concrete
+                    // mismatch is always final, even when a platform counter is unavailable.
+                    if (data.Formats.Count > 0) return await MatchesContentAsync(data, write, token);
+                    if (write.Stamp is null) return false;
+                }
             }
             catch (Exception error) when (IsBusy(error)) { /* Another process is reading the clipboard. */ }
             if (attempt < 4) await Task.Delay(10 << attempt, token);

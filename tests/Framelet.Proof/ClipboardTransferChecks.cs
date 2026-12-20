@@ -30,6 +30,7 @@ internal static class ClipboardTransferChecks
         check(await shelf.MatchesAsync(photo, default) && backend.ReadFailures == 0 && backend.Readbacks == 0,
             "temporary read contention settles without rewriting or re-decoding an image");
         backend.Published = new DataTransfer();
+        backend.ReadText = "another clipboard owner";
         check(!await shelf.MatchesAsync(photo, default) && backend.Readbacks == 1,
             "another transfer with the same change counter cannot impersonate the selected image");
         backend.WriteFailures = 1;
@@ -56,12 +57,24 @@ internal static class ClipboardTransferChecks
         backend.WriteFailures = 0;
         var final = await shelf.WriteAsync(text, default);
         check(await shelf.MatchesAsync(final, default), "a canceled write cannot strand the clipboard gate");
+        backend.OnlyNative = true;
+        backend.EmptyReads = 2;
+        backend.ReadText = text.Text;
+        var reads = backend.Readbacks;
+        check(await shelf.MatchesAsync(final, default) && backend.Readbacks - reads == 3,
+            "native-only clipboard adapters can settle delayed formats without a second write");
+        backend.ReadText = "changed";
+        reads = backend.Readbacks;
+        check(!await shelf.MatchesAsync(final, default) && backend.Readbacks == reads + 1,
+            "different nonempty clipboard contents terminate retries immediately");
     }
 
     public class Transfer : DispatchProxy
     {
         public long Stamp = 1;
-        public int WriteFailures, ReadFailures, Writes, Accepted, Readbacks;
+        public int WriteFailures, ReadFailures, Writes, Accepted, Readbacks, EmptyReads;
+        public bool OnlyNative;
+        public string? ReadText;
         public TaskCompletionSource? Pause;
         public IAsyncDataTransfer? Published;
 
@@ -71,11 +84,20 @@ internal static class ClipboardTransferChecks
             {
                 case nameof(IClipboard.SetDataAsync): return SetAsync((IAsyncDataTransfer)args![0]!);
                 case nameof(IClipboard.TryGetInProcessDataAsync):
+                    if (OnlyNative) throw new NotSupportedException();
                     if (ReadFailures > 0) { ReadFailures--; throw new IOException(); }
                     return Task.FromResult(Published);
                 case nameof(IClipboard.TryGetDataAsync):
                     Readbacks++;
-                    return Task.FromResult<IAsyncDataTransfer?>(new DataTransfer());
+                    var data = new DataTransfer();
+                    if (EmptyReads > 0) EmptyReads--;
+                    else if (ReadText is not null)
+                    {
+                        var item = new DataTransferItem();
+                        item.SetText(ReadText);
+                        data.Add(item);
+                    }
+                    return Task.FromResult<IAsyncDataTransfer?>(data);
                 default: throw new NotSupportedException();
             }
         }
