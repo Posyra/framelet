@@ -13,15 +13,15 @@ internal sealed class PopupDismissal : IDisposable
     private readonly Window _owner;
     private readonly Action _dismiss;
     private readonly IDisposable _local;
-    private readonly FocusedInput _input;
+    private readonly IWindowInputCapture _input;
     private IOverlayInputWatch? _watch;
     private bool _disposed;
 
-    public PopupDismissal(Window owner, Func<bool> isComposing, IOverlayInputWatcher? watcher, Action dismiss)
+    public PopupDismissal(Window owner, Func<bool> isComposing, IOverlayInputWatcher? watcher, Action dismiss, IWindowInputCapture? capture = null)
     {
         _owner = owner;
         _dismiss = dismiss;
-        _input = new(owner, isComposing);
+        _input = capture ?? new FocusedInput(owner, isComposing);
         _owner.Deactivated += Blur;
         _local = InputElement.PointerPressedEvent.AddClassHandler<Window>(Pressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         if (watcher?.IsSupported != true) return;
@@ -52,7 +52,10 @@ internal sealed class PopupDismissal : IDisposable
     private void UpdateBounds() => _watch?.Update(Bounds(), inputCapture: _input);
     private void Moved(object? sender, PixelPointEventArgs e) => UpdateBounds();
     private void Resized(object? sender, SizeChangedEventArgs e) => UpdateBounds();
-    private void Blur(object? sender, EventArgs e) => Dismiss();
+    private void Blur(object? sender, EventArgs e)
+    {
+        if (_input is FocusedInput || !_input.IsActive) Dismiss();
+    }
     private void Pressed(Window window, PointerPressedEventArgs e)
     {
         if (window != _owner) Dismiss();
@@ -80,7 +83,7 @@ internal sealed class PopupDismissal : IDisposable
         _local.Dispose();
         _watch?.Dispose();
         _watch = null;
-        _input.Dispose();
+        if (_input is FocusedInput owned) owned.Dispose();
     }
 
     // A focusable picker already owns native text input. Advertise its editing

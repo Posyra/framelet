@@ -52,6 +52,7 @@ internal static class PickerChecks
 
     public static async Task RunAsync(IModTestContext host, string output, Action<bool, string> check)
     {
+        await PickerInputChecks.RunAsync(host, check);
         var previous = LocaleManager.CurrentLocale;
         var owner = new Window();
         owner.Show();

@@ -1,4 +1,9 @@
 using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.VisualTree;
+using Everywhere.Views;
 
 namespace Posyra.Framelet.Platform;
 
@@ -8,11 +13,19 @@ namespace Posyra.Framelet.Platform;
 /// </summary>
 internal abstract class PasteTarget : IDisposable
 {
-    public static PasteTarget? Capture()
+    public static async Task<PasteTarget?> CaptureAsync()
     {
         try
         {
-            if (OperatingSystem.IsMacOS()) return MacTarget.CaptureFocus();
+            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
+                desktop.Windows.FirstOrDefault(w => w.IsActive) is { } owner &&
+                owner.FocusManager?.GetFocusedElement() is Control focus)
+            {
+                // The host can route a normal paste directly, including image attachments, without
+                // synthetic keystrokes or Accessibility permission for its own text editors.
+                return ForEditor(owner, focus);
+            }
+            if (OperatingSystem.IsMacOS()) return await MacTarget.CaptureFocusAsync();
             if (OperatingSystem.IsWindows()) return WindowsTarget.CaptureFocus();
             if (OperatingSystem.IsLinux() && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) &&
                 !string.Equals(Environment.GetEnvironmentVariable("XDG_SESSION_TYPE"), "wayland", StringComparison.OrdinalIgnoreCase))
@@ -22,31 +35,68 @@ internal abstract class PasteTarget : IDisposable
         return null;
     }
 
-    public async Task<bool> PasteAsync(Func<bool> isClipboardCurrent, Func<CancellationToken, Task<bool>> verifyContent, CancellationToken token)
+    internal static PasteTarget? ForEditor(Window owner, Control focus)
+    {
+        if (focus is TextBox { IsReadOnly: false, PasswordChar: '\0' } text) return new EditorTarget(owner, text, text.Paste);
+        if ((focus as ChatTextEditor ?? focus.FindAncestorOfType<ChatTextEditor>()) is { IsComposing: false } editor)
+            return new EditorTarget(owner, editor, editor.Paste);
+        return null;
+    }
+
+    public async Task<bool> PasteAsync(Func<bool> isClipboardCurrent, Func<CancellationToken, Task<bool>> verifyContent,
+        CancellationToken token, bool allowRestore = true)
     {
         try
         {
-            // Give the picker a chance to close. Never change focus while a different application is active.
-            await Task.Delay(45, token);
-            if (!isClipboardCurrent() || !TryRestore()) return false;
-            for (var i = 0; i < 14; i++)
+            token.ThrowIfCancellationRequested();
+            if (!isClipboardCurrent() || allowRestore && !TryRestore()) return false;
+            var deadline = Environment.TickCount64 + 1250;
+            var delay = 8;
+            while (true)
             {
-                await Task.Delay(30, token);
-                if (!isClipboardCurrent()) return false;
-                if (!IsReady()) continue;
-                if (!await verifyContent(token)) return false;
                 token.ThrowIfCancellationRequested();
-                return isClipboardCurrent() && IsReady() && SendPaste();
+                if (!isClipboardCurrent() || !CanWait()) return false;
+                var focus = IsReady() ? await MatchesFocusAsync(token) : null;
+                if (focus == false) return false;
+                if (focus == true)
+                {
+                    if (!await verifyContent(token)) return false;
+                    token.ThrowIfCancellationRequested();
+                    // Recheck after asynchronous clipboard and accessibility calls. Once dispatched,
+                    // an operation is never retried, even when the application gives no acknowledgement.
+                    if (!isClipboardCurrent() || !IsReady() || await MatchesFocusAsync(token) != true) return false;
+                    token.ThrowIfCancellationRequested();
+                    return isClipboardCurrent() && IsReady() && SendPaste();
+                }
+                if (Environment.TickCount64 >= deadline) return false;
+                await Task.Delay(delay, token);
+                delay = Math.Min(48, delay + 8);
             }
         }
-        catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException)) { }
-        return false;
+        catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException)) { return false; }
     }
 
     protected abstract bool TryRestore();
+    protected virtual bool CanWait() => true;
     protected abstract bool IsReady();
+    // A timeout/no focused control can be transient. A different concrete field invalidates
+    // the request immediately, even if the user later navigates back to the original one.
+    protected virtual ValueTask<bool?> MatchesFocusAsync(CancellationToken token) => ValueTask.FromResult<bool?>(true);
     protected abstract bool SendPaste();
     public virtual void Dispose() { }
+
+    private sealed class EditorTarget(Window owner, Control editor, Action paste) : PasteTarget
+    {
+        private readonly long? _navigation = (owner as ChatWindow)?.ViewModel.ChatContextManager.CaptureNavigationSnapshot().Version;
+        protected override bool TryRestore() => owner.IsVisible && editor.IsAttachedToVisualTree();
+        protected override bool CanWait() => owner.IsVisible && editor.IsEffectivelyEnabled && editor.IsEffectivelyVisible &&
+            TopLevel.GetTopLevel(editor) == owner && (owner is not ChatWindow chat ||
+                chat.ViewModel.ChatContextManager.CaptureNavigationSnapshot() is { WasSwitching: false } snapshot && snapshot.Version == _navigation) &&
+            (!owner.IsActive || editor.IsKeyboardFocusWithin || owner.FocusManager?.GetFocusedElement() is null);
+        protected override bool IsReady() => owner.IsActive && editor.IsKeyboardFocusWithin && CanWait() &&
+            editor is not TextBox { IsReadOnly: true } and not TextBox { PasswordChar: not '\0' } and not ChatTextEditor { IsComposing: true };
+        protected override bool SendPaste() { paste(); return true; }
+    }
 
     private sealed class MacTarget(int pid, nint focused) : PasteTarget
     {
@@ -57,13 +107,16 @@ internal abstract class PasteTarget : IDisposable
         private static int Foreground => (int)Apple.Send(Apple.Send(Apple.Send(Apple.objc_getClass("NSWorkspace"), "sharedWorkspace"),
             "frontmostApplication"), "processIdentifier");
 
-        public static MacTarget? CaptureFocus()
+        public static async Task<MacTarget?> CaptureFocusAsync()
         {
-            if (!AXIsProcessTrusted() || !CGPreflightPostEventAccess()) return null;
             var pid = Foreground;
-            if (pid <= 0) return null;
-            var focus = Focus(pid);
-            return focus != 0 ? new(pid, focus) : null;
+            if (pid <= 0 || pid == Environment.ProcessId) return null;
+            // Accessibility IPC may block for a slow application. Only AppKit work stays on the UI thread.
+            var focus = await Task.Run(() => AXIsProcessTrusted() && CGPreflightPostEventAccess() ? Focus(pid) : 0);
+            if (focus == 0) return null;
+            if (Foreground == pid || Foreground == Environment.ProcessId) return new(pid, focus);
+            CFRelease(focus);
+            return null;
         }
 
         private static nint Focus(int process)
@@ -92,14 +145,15 @@ internal abstract class PasteTarget : IDisposable
             return app != 0 && (byte)Apple.Send(app, "activateWithOptions:", 2) != 0;
         }
 
-        protected override bool IsReady()
+        protected override bool CanWait() => Foreground == pid || Foreground == Environment.ProcessId;
+        protected override bool IsReady() => Foreground == pid && (CGEventSourceFlagsState(0) & 0x1e0000) == 0;
+        protected override ValueTask<bool?> MatchesFocusAsync(CancellationToken token) => new(Task.Run<bool?>(() =>
         {
-            if (Foreground != pid || (CGEventSourceFlagsState(0) & 0x1e0000) != 0) return false;
             var now = Focus(pid);
-            if (now == 0) return false;
+            if (now == 0) return null;
             try { return _focused != 0 && CFEqual(_focused, now); }
             finally { CFRelease(now); }
-        }
+        }, token));
 
         protected override bool SendPaste()
         {
@@ -158,15 +212,30 @@ internal abstract class PasteTarget : IDisposable
             if (current == window) return true;
             GetWindowThreadProcessId(current, out var owner);
             GetWindowThreadProcessId(window, out var target);
-            return owner == Environment.ProcessId && target == process && SetForegroundWindow(window);
+            if (target != process || current != 0 && owner != Environment.ProcessId) return false;
+            if (current != 0) SetForegroundWindow(window);
+            return true; // Windows may finish restoring focus after the window has closed.
+        }
+
+        protected override bool CanWait()
+        {
+            var active = GetForegroundWindow();
+            if (active == 0 || active == window) return true;
+            GetWindowThreadProcessId(active, out var owner);
+            return owner == Environment.ProcessId;
         }
 
         protected override bool IsReady()
         {
-            if (GetForegroundWindow() != window || IsDown(0x10) || IsDown(0x11) || IsDown(0x12) || IsDown(0x5b) || IsDown(0x5c)) return false;
+            return GetForegroundWindow() == window && !IsDown(0x10) && !IsDown(0x11) && !IsDown(0x12) && !IsDown(0x5b) && !IsDown(0x5c);
+        }
+
+        protected override ValueTask<bool?> MatchesFocusAsync(CancellationToken token)
+        {
             var thread = GetWindowThreadProcessId(window, out var pid);
+            if (pid != process) return ValueTask.FromResult<bool?>(false);
             var info = new GuiThreadInfo { Size = Marshal.SizeOf<GuiThreadInfo>() };
-            return pid == process && GetGUIThreadInfo(thread, ref info) && info.Focus == control;
+            return ValueTask.FromResult<bool?>(GetGUIThreadInfo(thread, ref info) && info.Focus != 0 ? info.Focus == control : null);
         }
 
         private static bool IsDown(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;

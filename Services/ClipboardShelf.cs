@@ -95,6 +95,14 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
         if (_scan.IsCompleted && !_isWriting) _scan = ScanAsync();
     }
 
+    public void RequestRefresh()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_isDisposed && IsEnabled && !IsPaused && _scan.IsCompleted && !_isWriting) _scan = ScanAsync();
+        }, DispatcherPriority.Background);
+    }
+
     public async Task RefreshAsync()
     {
         if (!IsEnabled || IsPaused || _isDisposed || _isWriting) return;

@@ -54,7 +54,8 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     private ScrollWindow? _scroll;
     private Region? _last;
     private FrameletImages? _images;
-    private bool _isPicking, _isChoosing, _isReading, _isStopping;
+    private bool _isPicking, _isReading, _isStopping;
+    private int _historyRequest;
     private CancellationTokenSource? _picking;
     private WeakReference<Window>? _main;
 
@@ -128,6 +129,11 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         Clipboard.StatusChanged += ResetMonitorIfPaused;
         Keys.Start();
         if (_isIsolated) Clipboard.Configure(); else Clipboard.Start();
+        if (!_isIsolated && OperatingSystem.IsWindows())
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!_isStopping && Settings.IsClipboardEnabled) PickerInput.PrepareWindowsHost(_windows);
+            }, DispatcherPriority.ApplicationIdle);
         _expire.Start();
         Run(Recent.LoadAsync);
     }
@@ -165,7 +171,11 @@ internal sealed partial class FrameletSession : IAsyncDisposable
                 nameof(Settings.ClipboardMinutes) or nameof(Settings.CanRememberImages) or nameof(Settings.CanRememberText) or nameof(Settings.IsPrivateFilterEnabled))
             {
                 Clipboard.Configure();
-                if (!Settings.IsClipboardEnabled) _picker?.Close();
+                if (!Settings.IsClipboardEnabled)
+                {
+                    _historyRequest++;
+                    _picker?.Close();
+                }
             }
             if (name.Contains("History", StringComparison.Ordinal)) Recent.Configure();
             Notify();
@@ -252,35 +262,42 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     private async Task ChooseAsync(ClipAction mode, bool fromMain, CancellationToken token)
     {
         if (IsCapturing) return;
-        if (_isChoosing) { _picker?.ShowMode(mode); return; }
+        if (_picker is { IsVisible: true } open) { open.ShowMode(mode); return; }
         if (!Settings.IsClipboardEnabled) throw new UserNotice(Of("请在设置中打开剪贴板历史。", "Enable clipboard history in settings."));
-        _isChoosing = true;
+        var request = ++_historyRequest;
+        var shortcut = !fromMain && !_isIsolated;
+        var capture = shortcut && Settings.ShouldPaste ? PasteTarget.CaptureAsync() : null;
+        ClipboardPicker? picker = null;
+        PasteTarget? target = null;
         try
         {
-            var pointer = Pointer();
-            using var target = !fromMain && !_isIsolated && Settings.ShouldPaste ? PasteTarget.Capture() : null;
-            if (!_isIsolated) await Clipboard.RefreshAsync();
+            var helper = shortcut && (OperatingSystem.IsMacOS() || OperatingSystem.IsWindows()) ? _windows : null;
+            picker = new ClipboardPicker(Clipboard, Settings, mode, Pointer(),
+                !_isIsolated ? _services.GetService<IOverlayInputWatcher>() : null, helper);
+            _picker = picker;
+            // Render the in-memory list immediately. An in-flight image scan or slow clipboard
+            // owner must not block the first frame, search, cancellation or an existing selection.
+            picker.Show();
+            if (helper is null && !picker.IsActive) _windows.BringToForeground(picker);
+            if (!_isIsolated) Clipboard.RequestRefresh();
+            if (capture is not null) target = await capture;
+            var choice = await picker.Completion;
+            if (_picker == picker) _picker = null;
             token.ThrowIfCancellationRequested();
-            if (IsCapturing) return;
-            _picker = new ClipboardPicker(Clipboard, Settings, mode, pointer,
-                !_isIsolated && OperatingSystem.IsMacOS() ? _services.GetService<IOverlayInputWatcher>() : null);
-            _picker.Show();
-            _windows.BringToForeground(_picker);
-            var choice = await _picker.Completion;
-            _picker = null;
-            token.ThrowIfCancellationRequested();
-            if (choice is null) return;
+            if (choice is null || request != _historyRequest || !Settings.IsClipboardEnabled) return;
             if (choice.Action == ClipAction.Pin)
             {
                 await Board.AddAsync(choice.Item, token);
                 return;
             }
             var write = await Clipboard.WriteAsync(choice.Item, token);
+            if (request != _historyRequest || token.IsCancellationRequested) return;
             if (choice.Action == ClipAction.Paste && target is not null && Settings.ShouldPaste)
             {
                 var matches = true;
-                bool Current() => Settings.ShouldPaste && Clipboard.IsCurrent(write);
-                if (await target.PasteAsync(Current, async ct => matches = await Clipboard.MatchesAsync(write, ct), token)) return;
+                bool Current() => request == _historyRequest && Settings.ShouldPaste && Settings.IsClipboardEnabled && Clipboard.IsCurrent(write);
+                if (await target.PasteAsync(Current, async ct => matches = await Clipboard.MatchesAsync(write, ct), token,
+                    allowRestore: !picker.UsedDelegatedInput) || request != _historyRequest) return;
                 if (!matches || !Clipboard.IsCurrent(write))
                 {
                     Tell(Of("剪贴板内容已改变，已取消自动粘贴。", "Clipboard changed. Auto-paste canceled."), true);
@@ -292,7 +309,13 @@ internal sealed partial class FrameletSession : IAsyncDisposable
                     Of("已复制，请在目标位置按 Ctrl+V 粘贴。", "Copied. Press Ctrl+V in the target field."), true);
             else Tell(Of("已复制", "Copied"));
         }
-        finally { _isChoosing = false; _picker = null; }
+        finally
+        {
+            if (_picker == picker) _picker = null;
+            if (picker is { IsVisible: true }) picker.Close();
+            if (capture is not null) (target ?? await capture)?.Dispose();
+            if (picker is not null) await picker.PreviewReady;
+        }
     }
 
     public void Use(Clip clip, PinAction action) => Run(token => UseAsync(clip, action, token));

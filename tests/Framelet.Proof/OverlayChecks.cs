@@ -24,9 +24,36 @@ internal static class OverlayChecks
         try
         {
             check(shell.Screens.ScreenCount > 0, "the desktop reports at least one display");
+            if (OperatingSystem.IsMacOS()) CheckHistoryPanel(check);
             foreach (var screen in shell.Screens.All) Probe(screen, check);
         }
         finally { shell.Close(); }
+    }
+
+    private static void CheckHistoryPanel(Action<bool, string> check)
+    {
+        static nint Foreground() => Apple.Send(Apple.Send(Apple.Send(Apple.objc_getClass("NSWorkspace"), "sharedWorkspace"),
+            "frontmostApplication"), "processIdentifier");
+        Pump();
+        var before = Foreground();
+        var panel = new Window(PickerInput.CreateWindow(true))
+        {
+            ShowActivated = false, IsHitTestVisible = false, ShowInTaskbar = false, Opacity = 0,
+            WindowDecorations = WindowDecorations.None, Width = 376, Height = 373
+        };
+        try
+        {
+            var handle = (panel.TryGetPlatformHandle() as IMacOSTopLevelPlatformHandle)?.NSWindow ?? 0;
+            check(handle != 0 && (byte)Apple.Send(handle, "isKindOfClass:", Apple.objc_getClass("NSPanel")) != 0 &&
+                (Apple.Send(handle, "styleMask") & 128) != 0, "the actual macOS history peer is non-activating from construction");
+            panel.Show();
+            Pump();
+            var same = Foreground() == before;
+            var entered = Foreground() == Environment.ProcessId;
+            var wasFront = before == Environment.ProcessId;
+            check(!panel.IsActive && same, $"mapping the passive history panel keeps the previous foreground app (key {panel.IsActive}, same {same}, test app {wasFront} → {entered})");
+        }
+        finally { panel.Close(); }
     }
 
     private static void Probe(Screen screen, Action<bool, string> check)

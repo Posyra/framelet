@@ -8,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Everywhere.Interop;
 using Posyra.Framelet.Core;
+using Posyra.Framelet.Platform;
 using Posyra.Framelet.Services;
 using Posyra.Framelet.Ui;
 using static Posyra.Framelet.Ui.Kit;
@@ -29,6 +30,9 @@ internal sealed class ClipboardPicker : Window
     private ClipChoice? _choice;
     private PopupDismissal? _dismissal;
     private readonly IOverlayInputWatcher? _watcher;
+    private readonly PickerInput? _input;
+    public Task PreviewReady => _browser.PreviewReady;
+    public bool UsedDelegatedInput { get; private set; }
     private readonly Kit _kit;
     private readonly Border _surface;
     private readonly WindowMotion _trajectory;
@@ -37,9 +41,12 @@ internal sealed class ClipboardPicker : Window
     internal bool IsResizing => _trajectory.Moving;
 
     public ClipboardPicker(ClipboardShelf shelf, FrameletSettings settings, ClipAction action, PixelPoint? pointer = null,
-        IOverlayInputWatcher? watcher = null)
+        IOverlayInputWatcher? watcher = null, IWindowHelper? inputHelper = null)
+        : base(PickerInput.CreateWindow(inputHelper is not null &&
+            Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime))
     {
         _watcher = watcher;
+        if (inputHelper is not null) _input = new(this, inputHelper, LostInput);
         var kit = _kit = Kit.For(settings);
         _settings = settings;
         _trajectory = new WindowMotion(this, kit.Motion);
@@ -74,6 +81,7 @@ internal sealed class ClipboardPicker : Window
         Background = Brushes.Transparent;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         RequestedThemeVariant = kit.Theme;
+        _input?.Prepare();
         _browser = new ClipboardBrowser(kit, shelf, settings, action, SetResult, Cancel, SizePopup);
         surface.Child = _browser;
         Content = surface;
@@ -87,34 +95,52 @@ internal sealed class ClipboardPicker : Window
         AddHandler(KeyDownEvent, (_, e) =>
         {
             if (_retiring) e.Handled = true;
-            else _browser.HandleKey(this, e);
+            else if (_input?.IsComposing != true) _browser.HandleKey(this, e);
         }, RoutingStrategies.Tunnel);
         kit.Motion.Enter(surface, y: 3, scale: .98, duration: 155);
         Opened += (_, _) =>
         {
-            _browser.FocusQuery();
+            if (_input is null) _browser.FocusQuery();
+            else
+            {
+                _input.Begin(_browser.FocusQuery);
+                UsedDelegatedInput = _input.IsDelegated;
+            }
             SetDismissal(settings.ShouldDismissClipboard);
         };
-        Closing += (_, _) => _closing = true;
+        Closing += (_, _) =>
+        {
+            _closing = true;
+            SetDismissal(false);
+            _input?.Dispose();
+        };
         Closed += (_, _) =>
         {
             SetDismissal(false);
             _browser.Dispose();
-            _ = CompleteAsync();
+            _input?.Dispose();
+            // Background refinement cannot delay delivery. The session drains it separately on unload.
+            _result.TrySetResult(_choice);
         };
     }
 
     public void SetDismissal(bool enabled)
     {
-        if (enabled && IsVisible && !_retiring) _dismissal ??= new PopupDismissal(this, () => _browser.HasComposition, _watcher, Cancel);
+        if (enabled && IsVisible && !_retiring)
+        {
+            // AppKit reports key loss for a non-activating panel, including IME-owned popups.
+            // Do not observe global keys or guess candidate-window bounds while it owns the route.
+            var watcher = OperatingSystem.IsMacOS() && _input?.IsDelegated == true ? null : _watcher;
+            _dismissal ??= new PopupDismissal(this, () => _browser.HasComposition || _input?.IsComposing == true,
+                watcher, Cancel, _input?.Capture);
+        }
         else { _dismissal?.Dispose(); _dismissal = null; }
     }
 
-    private async Task CompleteAsync()
+    private void LostInput()
     {
-        // Do not leave a decoder retaining the collectible assembly during hot unload.
-        try { await _browser.PreviewReady; }
-        finally { _result.TrySetResult(_choice); }
+        SetDismissal(false);
+        if (_settings.ShouldDismissClipboard) Cancel();
     }
 
     public void ShowMode(ClipAction mode)
@@ -126,7 +152,12 @@ internal sealed class ClipboardPicker : Window
             _kit.Motion.Enter(_surface, y: 3, scale: .98, duration: 145);
             SetDismissal(_settings.ShouldDismissClipboard);
         }
-        Activate();
+        if (_input is { IsDelegated: false })
+        {
+            _input.Begin(_browser.FocusQuery);
+            UsedDelegatedInput |= _input.IsDelegated;
+        }
+        else if (_input is null) Activate();
         _browser.SetMode(mode);
     }
 
@@ -139,7 +170,14 @@ internal sealed class ClipboardPicker : Window
         _choice = choice;
         _browser.HideHover();
         SetDismissal(false);
-        // Debounce an Enter repeat, and give the target focus only after the window is gone.
+        if (choice?.Action == ClipAction.Paste)
+        {
+            // Finish the current routed click/key before retiring the native input peer.
+            // Never wait for a fade, a preview decode or a second Enter to start the paste.
+            _surface.IsHitTestVisible = false;
+            Dispatcher.UIThread.Post(() => { if (!_closing) Close(); }, DispatcherPriority.Input);
+            return;
+        }
         _kit.Motion.Exit(_surface, () => { if (!_closing && _retiring) Close(); }, scale: .977, y: 3,
             duration: choice is null ? 95 : 73);
     }
@@ -225,7 +263,7 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         Refresh(false);
     }
 
-    public void FocusQuery() => _query.Focus();
+    public bool FocusQuery() => _query.Focus() || _query.IsKeyboardFocusWithin;
 
     private void ToggleLayout()
     {
