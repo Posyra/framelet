@@ -81,10 +81,29 @@ internal static class ChatToolChecks
             await clipboard.SetTextAsync("preserve the fixture clipboard");
             flyout.ShowAt(attachments);
             await SettleAsync(host, chat);
+            var previousLocale = LocaleManager.CurrentLocale;
+            try
+            {
+                foreach (var locale in new[] { LocaleName.ZhHans, LocaleName.En })
+                {
+                    LocaleManager.CurrentLocale = locale;
+                    await SettleAsync(host, chat);
+                    var menuItem = Items().Single(i => i.Name == "posyra.framelet.attach");
+                    check(menuItem.IsEffectivelyVisible && menuItem.Icon is not null &&
+                        menuItem.Header as string == (locale == LocaleName.En ? "Framelet · Capture and attach" : "帧贴 · 截图标注后附加"),
+                        $"the packaged attachment menu updates the visible localized action ({locale})");
+                    // The separate popup presenter applies its own DPI transform. Render the
+                    // content in its original layout with the host's actual menu background.
+                    var panel = (DockPanel)flyout.Content!;
+                    using var background = panel.SetValue(Panel.BackgroundProperty,
+                        ((Avalonia.Controls.Primitives.TemplatedControl)flyout.Popup.Child!).Background,
+                        Avalonia.Data.BindingPriority.Animation);
+                    Renders.Save(panel, output, locale == LocaleName.En ? "chat-attachments" : "chat-attachments.zh-Hans", 3);
+                }
+            }
+            finally { LocaleManager.CurrentLocale = previousLocale; }
+            await SettleAsync(host, chat);
             var attach = Items().Single(i => i.Name == "posyra.framelet.attach");
-            check(attach.IsEffectivelyVisible && attach.Icon is not null && !string.IsNullOrEmpty(attach.Header as string),
-                "the packaged menu item is visible and localized");
-            Renders.Save((Control)flyout.Content!, output, "chat-attachments", 2);
             attach.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             await AppearanceChecks.UntilAsync(host, () => Visible("EditorWindow") is not null);
             var editor = Visible("EditorWindow")!;
