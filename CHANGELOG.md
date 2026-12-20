@@ -1,5 +1,23 @@
 # 更新日志 / Changelog
 
+## [1.5.0] - 2026-12-20
+
+### 预览历史图片，粘回原输入位置
+
+- 在轻量浮窗或详细列表中，鼠标悬停在图片上即可在旁边看大图。保留完整比例，先显示缩略图再加载清晰预览。移开、滚动或按键就会收起。`F4` 仍可逐条浏览。
+- 在输入框按 `Ctrl+Shift+V`，Mac 用 `⌘⇧V`。支持时通过系统非激活面板接收键盘和输入法，保留原应用的前台状态。选中后立即关闭浮窗，粘贴无需等待动画或图片预览。搜索、回车和数字键使用最新结果。
+- 自动粘贴会等组合键松开，核对焦点、草稿及剪贴板，短暂占用时安全重试，确认后只粘贴一次。在 Everywhere 和浮语 1.2 中可恢复原选区。输入位置已变或系统不支持时只复制。Mac 向其他应用粘贴需要辅助功能权限，Wayland 需手动粘贴。
+- 从聊天扩展菜单启动截图提问，或从附件菜单截图标注、滚动长截图。点「附加」或按 `Enter` 只添加到原草稿，保留文字和已有附件。点复制旁的图钉可将已完成的回答贴到桌面。聊天工具和文字贴图可分别关闭。
+- **升级要求**　请先升级到 Everywhere `1.0.0-canary.20261219.42` 或更新的 1.x 版本，并启用内置 `everywhere.api`。Canary 40 和 41 请保留 1.4.2。快捷键与偏好沿用原设置，剪贴板历史只在本次运行的内存中保留。
+
+### Preview images and paste back into the original field
+
+- Hover over a picture in either history list for a larger, uncropped preview. A thumbnail appears first and sharpens in the background. Moving away, scrolling or typing dismisses it. `F4` still opens the browsable preview.
+- Press `Ctrl+Shift+V` or `⌘⇧V` on Mac while typing. Supported systems keep the original app in front while the picker accepts search and IME input. Selecting a result closes the picker immediately, independent of animation and image decoding. Enter and number shortcuts use the latest query.
+- Framelet waits for modifiers to be released, verifies focus, draft and clipboard, and retries short periods of clipboard contention before a single paste. Everywhere and Chatlet 1.2 can restore the original selection. If focus changes or automatic paste is unavailable, paste manually. External paste on Mac requires Accessibility. Wayland requires manual paste.
+- Start a screenshot question from Extensions. Use the attachment menu to capture, annotate or stitch a page. **Attach** or `Enter` adds the result to the original unsent draft with its existing text and attachments. Pin a finished reply beside Copy. Chat tools and text pins can be disabled independently.
+- **Upgrade**　Enable the bundled `everywhere.api` on Everywhere `1.0.0-canary.20261219.42` or a later 1.x build. Keep 1.4.2 on Canary 40 and 41. Shortcuts and preferences carry over. Clipboard history remains in memory for the current session only.
+
 ## [1.4.2] - 2026-12-17
 
 ### 截图后用键盘提问
