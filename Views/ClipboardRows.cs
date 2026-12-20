@@ -30,6 +30,7 @@ internal sealed partial class ClipboardBrowser
     {
         var select = _k.Surface(content, Title(entry), () => Pick(entry, _action), index == _active ? Tone.Accent : Tone.Plain)
             .Named("HistoryRow." + index);
+        EnableImageHover(select, entry);
         _rows.Add(select);
         return select;
     }

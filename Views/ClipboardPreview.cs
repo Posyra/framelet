@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -44,6 +45,7 @@ internal sealed partial class ClipboardBrowser
 
     private void ToggleLook()
     {
+        HideHover();
         _showLook = !_showLook;
         UpdateLook();
         UpdateFooter();
@@ -140,25 +142,27 @@ internal sealed partial class ClipboardBrowser
         _preview.Child = Rows("Auto,*,Auto", 8, head, card, footer);
     }
 
-    private async Task RefineAsync(Task previous, Clip item, Image picture, int generation)
+    private async Task RefineAsync(Task previous, Clip item, Image picture, int generation, Popup? hover = null)
     {
         // Serial decoding bounds transient memory during key-repeat. Stale requests never
         // publish, even if a new selection is made while a native decoder is running.
         await Task.WhenAll(previous, Task.Delay(65));
-        if (_generation != generation || _isDisposed || item.Png is null) return;
+        bool Current() => !_isDisposed && _generation == generation && (hover is null ? _showLook : hover == _hover && hover.IsOpen);
+        if (!Current() || item.Png is null) return;
         try
         {
             var bitmap = await Task.Run(() =>
             {
                 using var stream = new MemoryStream(item.PagePreview ?? item.Png, false);
                 var side = Math.Max(item.Width, item.Height);
-                if (side <= 1280) return new Bitmap(stream);
-                return item.Width >= item.Height ? Bitmap.DecodeToWidth(stream, 1280) : Bitmap.DecodeToHeight(stream, 1280);
+                var limit = hover is null ? 1280 : 960;
+                if (side <= limit) return new Bitmap(stream);
+                return item.Width >= item.Height ? Bitmap.DecodeToWidth(stream, limit) : Bitmap.DecodeToHeight(stream, limit);
             });
-            if (_generation != generation || _isDisposed) { bitmap.Dispose(); return; }
+            if (!Current()) { bitmap.Dispose(); return; }
             picture.Source = bitmap;
-            _large?.Dispose();
-            _large = bitmap;
+            if (hover is null) { _large?.Dispose(); _large = bitmap; }
+            else { _hoverBitmap?.Dispose(); _hoverBitmap = bitmap; }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

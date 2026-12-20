@@ -137,6 +137,7 @@ internal sealed class ClipboardPicker : Window
         if (_retiring || _closing) return;
         _retiring = true;
         _choice = choice;
+        _browser.HideHover();
         SetDismissal(false);
         // Debounce an Enter repeat, and give the target focus only after the window is gone.
         _kit.Motion.Exit(_surface, () => { if (!_closing && _retiring) Close(); }, scale: .977, y: 3,
@@ -196,6 +197,8 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         _query.TextChanged += (_, _) => Refresh(false);
         _list.Margin = new Thickness(0, 0, 4, 0);
         _scroll = Scroll(_list);
+        _scroll.ScrollChanged += (_, e) => { if (e.OffsetDelta != default) HideHover(); };
+        AddHandler(PointerPressedEvent, (_, _) => HideHover(), RoutingStrategies.Tunnel, handledEventsToo: true);
         _title = kit.Text(Of("剪贴板", "History"), 15, kit.Ink, FontWeight.SemiBold);
         Heading = new Border
         {
@@ -388,6 +391,7 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
 
     public void HandleKey(object? sender, KeyEventArgs e)
     {
+        HideHover();
         if (e.Handled || _isDisposed || IsComposing(_query)) return;
         var primary = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         var idx = (int)e.Key - (int)Key.D1;
@@ -428,6 +432,7 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
 
     private void ReleaseRows()
     {
+        HideHover();
         _list.Children.Clear();
         _rows.Clear();
     }

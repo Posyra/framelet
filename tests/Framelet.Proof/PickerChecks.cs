@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -104,6 +105,7 @@ internal static class PickerChecks
                 check(shelf.History.IsStarred(picture), "a keyboard favorite keeps the selected image");
                 await Task.Delay(185);
                 Renders.Save(surface, output, chinese ? "clipboard.zh-Hans" : "clipboard", 2);
+                await HoverAsync(host, picker, output, chinese, true, check);
                 KeyPress(picker, Key.F4);
                 await SettleAsync(host, picker);
                 var browser = picker.GetVisualDescendants().OfType<ClipboardBrowser>().Single();
@@ -177,6 +179,56 @@ internal static class PickerChecks
         check(await target.PasteAsync(() => true, Verified, default) && target.Sent == 1, "one explicit selection produces exactly one paste gesture");
     }
 
+    private static async Task HoverAsync(IModTestContext host, ClipboardPicker picker, string output, bool chinese,
+        bool lightweight, Action<bool, string> check)
+    {
+        var browser = picker.GetVisualDescendants().OfType<ClipboardBrowser>().Single();
+        var search = Find<TextBox>(picker, "SearchHistory");
+        var focused = search.IsFocused;
+        var image = picker.GetVisualDescendants().OfType<Button>().Single(row =>
+            AutomationProperties.GetAutomationId(row)?.StartsWith("Framelet.HistoryRow.") == true &&
+            row.GetVisualDescendants().OfType<Image>().Any());
+        var anchor = image.TranslatePoint(new Point(52, image.Bounds.Height / 2), picker)!.Value;
+        var away = search.TranslatePoint(new Point(8, 8), picker)!.Value;
+        Popup? preview = null;
+        using var watch = Popup.IsOpenProperty.Changed.AddClassHandler<Popup>((popup, _) =>
+        {
+            if (popup is { IsOpen: true, Child: Border c } && AutomationProperties.GetAutomationId(c) == "Framelet.HoverPreview")
+                preview = popup;
+        });
+        picker.MouseMove(anchor);
+        picker.MouseMove(away);
+        await Task.Delay(210);
+        await host.DrainUIAsync();
+        check(preview is null, "passing over an image does not flash a stale preview");
+        picker.MouseMove(anchor);
+        await AppearanceChecks.UntilAsync(host, () => preview is { IsOpen: true });
+        await browser.PreviewReady.WaitAsync(TimeSpan.FromSeconds(5));
+        await SettleAsync(host, picker);
+        var card = (Border)preview!.Child!;
+        var picture = Find<Image>(card, "HoverImage");
+        check(preview is { IsHitTestVisible: false, TakesFocusFromNativeControl: false } && search.IsFocused == focused &&
+            !picker.Completion.IsCompleted && picture.Source is Avalonia.Media.Imaging.Bitmap { PixelSize.Width: 960 } &&
+            picture.Stretch == Avalonia.Media.Stretch.Uniform && card.Bounds.Width > 182 &&
+            picture.Bounds.Width <= card.Bounds.Width - 18 && picture.Bounds.Height <= card.Bounds.Height - 38,
+            $"{(lightweight ? "compact" : "detailed")} hover shows a bounded, uncropped image without changing input or choosing it ({card.Bounds.Size})");
+        if (lightweight)
+        {
+            await Task.Delay(140);
+            Renders.Save(card, output, chinese ? "hover.zh-Hans" : "hover", 2);
+        }
+        picker.MouseMove(away);
+        await SettleAsync(host, picker);
+        check(preview is { IsOpen: false, Child: null, PlacementTarget: null }, "leaving the row releases the image and popup target");
+        picker.MouseMove(anchor);
+        await AppearanceChecks.UntilAsync(host, () => preview is { IsOpen: true });
+        KeyPress(picker, Key.Left);
+        await browser.PreviewReady;
+        check(preview is { IsOpen: false, Child: null } && !picker.Completion.IsCompleted,
+            "keyboard navigation cancels hover while an image upgrade is pending");
+        picker.MouseMove(away);
+    }
+
     private static async Task LayoutsAsync(ClipboardShelf shelf, FrameletSettings settings, IModTestContext host,
         string output, bool chinese, Clip picture, Action<bool, string> check)
     {
@@ -232,6 +284,7 @@ internal static class PickerChecks
         Renders.Save(Find<Border>(detailed, "ClipboardChooser"), output, chinese ? "detailed.zh-Hans" : "detailed", 1.4);
         check(detailed.ClientSize.Width == 520 && Find<Button>(detailed, "HistoryRow.1").Bounds.Height >= 50,
             "choosing detailed history in preferences opens the larger list directly");
+        await HoverAsync(host, detailed, output, chinese, false, check);
         detailed.Close();
         custom.IsLightweightClipboard = true;
         custom.IsCompactClipboard = true;
