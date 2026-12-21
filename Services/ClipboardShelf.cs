@@ -54,7 +54,8 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
         var now = DateTimeOffset.Now;
         History.Configure(IsEnabled ? settings.ClipboardCount : 0, settings.ClipboardMB * 1024L * 1024L,
             TimeSpan.FromMinutes(settings.ClipboardMinutes), now);
-        History.RemoveWhere(i => i.Kind == ClipKind.Image ? !settings.CanRememberImages :
+        if (!IsEnabled) History.Clear();
+        else History.RemoveWhere(i => i.Kind == ClipKind.Image ? !settings.CanRememberImages :
             !settings.CanRememberText || settings.IsPrivateFilterEnabled && ClipPrivacy.LooksSensitive(i.Text ?? ""));
         _generation++;
         if (!_isStarted || _isDisposed) return;
@@ -85,7 +86,7 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
         _generation++;
         _stamp = sequence();
         _skipUnstamped = _stamp is null;
-        History.Clear();
+        History.RemoveWhere(item => !History.IsStarred(item));
     }
 
     private void Tick(object? sender, EventArgs args)

@@ -182,6 +182,7 @@ internal sealed class ClipList
 {
     public IReadOnlyList<Clip> Items => _items;
     public long Bytes { get; private set; }
+    public int StarCount => _stars.Count;
     public event Action? Changed;
 
     private readonly List<Clip> _items = [];
@@ -192,8 +193,26 @@ internal sealed class ClipList
     public void ToggleStar(Clip clip)
     {
         if (!_items.Any(current => current.Id == clip.Id)) return;
-        if (!_stars.Add(clip.Id)) _stars.Remove(clip.Id);
+        if (!_stars.Add(clip.Id))
+        {
+            _stars.Remove(clip.Id);
+            Trim(DateTimeOffset.Now);
+        }
         Changed?.Invoke();
+    }
+
+    /// <summary>Keep newer copies and their positions if the clipboard changed during the read.</summary>
+    public void RestoreFavorites(IEnumerable<Clip> saved)
+    {
+        var known = _items.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        var before = StarCount;
+        foreach (var clip in saved)
+        {
+            if (!_stars.Add(clip.Id) || !known.Add(clip.Id)) continue;
+            _items.Add(clip);
+            Bytes += clip.Bytes;
+        }
+        if (StarCount != before) Changed?.Invoke();
     }
 
     private int _count;
@@ -210,7 +229,7 @@ internal sealed class ClipList
 
     public bool Remember(Clip clip)
     {
-        if (_count == 0 || clip.Bytes > _bytes) return false;
+        if (_count == 0 || clip.Bytes > _bytes && !IsStarred(clip)) return false;
         var index = _items.FindIndex(i => i.Id == clip.Id);
         if (index >= 0) RemoveAt(index, promoted: true);
         _items.Insert(0, clip);
@@ -255,15 +274,24 @@ internal sealed class ClipList
 
     private void Trim(DateTimeOffset now)
     {
-        if (_lifetime > TimeSpan.Zero)
-            for (var i = _items.Count - 1; i >= 0; i--)
-                if (now - _items[i].Time >= _lifetime) RemoveAt(i);
-        while (_items.Count > _count || Bytes > _bytes) RemoveAt(_items.Count - 1);
+        // Favorites have their own lifetime. Only charge the newest unstarred entries to the rolling budget.
+        var remaining = _bytes;
+        var slots = _count;
+        _items.RemoveAll(item =>
+        {
+            if (IsStarred(item)) return false;
+            if (item.Bytes <= _bytes && (_lifetime <= TimeSpan.Zero || now - item.Time < _lifetime))
+            {
+                remaining -= item.Bytes;
+                if (slots-- > 0 && remaining >= 0) return false;
+            }
+            Bytes -= item.Bytes;
+            return true;
+        });
     }
 
     private void RemoveAt(int index, bool promoted = false)
     {
-        // A star is only a filter. It cannot override the time, count or byte budget.
         if (!promoted) _stars.Remove(_items[index].Id);
         Bytes -= _items[index].Bytes;
         _items.RemoveAt(index);

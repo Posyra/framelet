@@ -19,17 +19,27 @@ internal static class ClipboardChecks
         list.Remember(first);
         list.Remember(second);
         list.ToggleStar(first);
-        list.ToggleStar(second);
         list.Remember(first with { Time = now.AddSeconds(20) });
         check(list.IsStarred(first), "a repeated copy retains its favorite marker");
         check(list.Items is [{ Text: "first" }, { Text: "second" }] && list.Bytes == 22, "duplicate copies promote in place and charge memory once");
         check(!list.Remember(Clip.Plain(new string('a', 17))) && list.Items.Count == 2, "one oversized entry cannot evict the list");
         list.Remember(Clip.Plain("longer text", now.AddSeconds(40)));
-        check(list.Bytes == 32 && list.Items.Count == 2 && list.Items[1] == (first with { Time = now.AddSeconds(20) }), "count and byte budgets evict the oldest entries");
-        check(!list.IsStarred(second), "eviction releases even a starred record");
+        check(list.Bytes == 32 && list.Items.Count == 2 && list.Items[1] == (first with { Time = now.AddSeconds(20) }), "the byte budget still evicts the oldest ordinary entry");
+        list.RestoreFavorites([second, first]);
+        check(list.Items is [{ Text: "longer text" }, var promoted, { Text: "second" }] && promoted.Time == now.AddSeconds(20) &&
+            list.StarCount == 2 && list.Bytes == 44, "restored favorites merge behind a newer copy without charging a duplicate");
+        list.Configure(1, 22, TimeSpan.FromMinutes(3), now);
         list.Prune(now.AddMinutes(3).AddSeconds(25));
-        check(!list.IsStarred(first), "favorites do not extend the retention window");
-        check(list.Items is [{ Text: "longer text" }], "retention expires individual entries");
+        check(list.Items.Count == 3 && list.IsStarred(first) && list.IsStarred(second), "starred entries survive age, count and byte limits without using ordinary slots");
+        list.Prune(now.AddMinutes(4));
+        check(list.Items is [{ Text: "first" }, { Text: "second" }] && list.Bytes == 22, "retention still expires ordinary entries behind and ahead of favorites");
+        list.Configure(1, 8, TimeSpan.Zero, now);
+        list.Remember(Clip.Plain("ok"));
+        check(list.Remember(first) && list.StarCount == 2 && list.Bytes == 26, "a saved copy can be promoted even under a smaller memory budget");
+        list.ToggleStar(first);
+        check(list.Items is [{ Text: "ok" }, { Text: "second" }] && list.StarCount == 1 && list.Bytes == 16, "unfavoriting an oversized item preserves other ordinary entries");
+        list.Forget(second.Id);
+        check(list.Items.Count == 1 && list.StarCount == 0 && list.Bytes == 4, "forget releases both membership and storage accounting");
         check(Clip.Plain("#f75").Kind == ClipKind.Color && Clip.Plain("rgb(42, 71, 255)").Color == new SKColor(42,71,255) &&
             Clip.Plain("#Q6AB3").Kind == ClipKind.Text, "HEX and RGB colors pin as swatches, ordinary notes remain text");
         var note = Clip.Plain("line 1\n第二行\n\t🚋");
