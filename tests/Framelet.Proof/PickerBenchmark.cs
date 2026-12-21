@@ -21,7 +21,7 @@ internal static class PickerBenchmark
         try
         {
             var settings = new FrameletSettings { ClipboardMinutes = 0, ClipboardCount = 250, Motion = MotionChoice.Full };
-            await using var shelf = new ClipboardShelf(owner.Clipboard!, settings, () => 1, () => false);
+            await using var shelf = new ClipboardShelf(owner.Clipboard!, settings, host.DataDirectory, () => 1, () => false);
             shelf.Configure();
             using var bitmap = Pixels.Decode(await File.ReadAllBytesAsync("tests/fixtures/coast.png"));
             var image = Clip.Picture(bitmap);

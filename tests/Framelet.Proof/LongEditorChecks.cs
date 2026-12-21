@@ -178,7 +178,7 @@ internal static class LongEditorChecks
             using var restored = clip.Open(22);
             check(restored.GetPixelSpan().SequenceEqual(decoded.GetPixelSpan()), "opening a captured page for editing does not use the input size budget");
             var clipboard = editor.Clipboard ?? throw new InvalidOperationException();
-            await using var shelf = new ClipboardShelf(clipboard, settings, () => null, () => false);
+            await using var shelf = new ClipboardShelf(clipboard, settings, host.DataDirectory, () => null, () => false);
             var write = await shelf.WriteAsync(clip, default);
             check(await shelf.MatchesAsync(write, default) && (await shelf.LatestAsync(default))?.Id == clip.Id,
                 "isolated clipboard readback and latest-item pinning retain the native full PNG");

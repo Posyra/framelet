@@ -32,7 +32,7 @@ internal sealed partial class ClipboardBrowser
 
     private void Star(Clip clip)
     {
-        _shelf.History.ToggleStar(clip);
+        _shelf.ToggleStar(clip);
         FocusQuery();
     }
 

@@ -67,7 +67,7 @@ try
         if (args.Contains("--pin")) { await PinChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--hub")) { await HubChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--editor")) { await EditorChecks.RunAsync(host, output, Check); return; }
-        if (args.Contains("--clipboard")) { await ClipboardChecks.RunAsync(Check); return; }
+        if (args.Contains("--clipboard")) { await ClipboardChecks.RunAsync(host.DataDirectory, Check); return; }
         if (args.Contains("--picker-bench")) { await PickerBenchmark.RunAsync(host, output, Check); return; }
         if (args.Contains("--picker")) { await PickerChecks.RunAsync(host, output, Check); return; }
         if (args.Contains("--vision")) { await VisionChecks.RunAsync(host, Check); return; }
@@ -84,7 +84,7 @@ try
         if (args.Contains("--stitch-stress")) { ScrollingFixtures.Stress(Check); return; }
         if (args.Contains("--stitch")) return;
         ShortcutChecks.Run(Check);
-        await ClipboardChecks.RunAsync(Check);
+        await ClipboardChecks.RunAsync(host.DataDirectory, Check);
         Renders.Icon(output, Check);
         await AppearanceChecks.RunAsync(host, Check);
         await PickerChecks.RunAsync(host, output, Check);

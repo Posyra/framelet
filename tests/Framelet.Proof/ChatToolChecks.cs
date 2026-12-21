@@ -191,7 +191,7 @@ internal static class ChatToolChecks
         using var destination = field is null ? null : PasteTarget.ForEditor(chat, field, chats);
         check(destination is not null && editor.IsKeyboardFocusWithin, $"the native chat editor resolves the focused child to the host paste route ({field?.GetType().Name}, active {chat.IsActive}, focus {editor.IsKeyboardFocusWithin})");
         if (destination is null) return;
-        await using var shelf = new ClipboardShelf(chat.Clipboard!, new FrameletSettings(), () => 1, () => false);
+        await using var shelf = new ClipboardShelf(chat.Clipboard!, new FrameletSettings(), host.DataDirectory, () => 1, () => false);
         shelf.Configure();
         var text = await shelf.WriteAsync(Clip.Plain("a synthetic paste"), default);
         var sent = await destination.PasteAsync(() => shelf.IsCurrent(text), ct => shelf.MatchesAsync(text, ct), default);

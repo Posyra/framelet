@@ -8,10 +8,10 @@ namespace Posyra.Framelet.Proof;
 
 internal static class ClipboardChecks
 {
-    public static async Task RunAsync(Action<bool, string> check)
+    public static async Task RunAsync(string directory, Action<bool, string> check)
     {
         ClipboardFavoriteChecks.Storage(check);
-        await ClipboardTransferChecks.RunAsync(check);
+        await ClipboardTransferChecks.RunAsync(directory, check);
         var now = DateTimeOffset.Now;
         var list = new ClipList();
         list.Configure(2, 32, TimeSpan.FromMinutes(3), now);
@@ -56,11 +56,12 @@ internal static class ClipboardChecks
         try
         {
             var clipboard = window.Clipboard ?? throw new InvalidOperationException("No isolated clipboard.");
+            await ClipboardFavoriteChecks.LifetimeAsync(clipboard, Path.Combine(directory, "favorite-lifetime"), check);
             var sequence = 1L;
             var isExcluded = false;
             var settings = new FrameletSettings();
             await clipboard.SetTextAsync("Before startup");
-            await using var shelf = new ClipboardShelf(clipboard, settings, () => sequence, () => isExcluded);
+            await using var shelf = new ClipboardShelf(clipboard, settings, directory, () => sequence, () => isExcluded);
             shelf.Start();
             await shelf.RefreshAsync();
             check(shelf.History.Items.Count == 0, "startup does not collect preexisting clipboard data");

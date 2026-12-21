@@ -512,7 +512,7 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
             Pick(_results[_active], action);
         }
         else if (primary && e.Key == Key.C && string.IsNullOrEmpty(_query.SelectedText)) Pick(_results[_active], ClipAction.Copy);
-        else if (e.Key == Key.Delete && (primary || string.IsNullOrEmpty(_query.Text))) _shelf.History.Forget(_results[_active].Id);
+        else if (e.Key == Key.Delete && (primary || string.IsNullOrEmpty(_query.Text))) _shelf.Forget(_results[_active]);
         else return;
         e.Handled = true;
     }

@@ -4,7 +4,7 @@ using Posyra.Framelet.Core;
 
 namespace Posyra.Framelet.Services;
 
-/// <summary>Only finalized screenshot pixels can enter this store. Clipboard entries have a separate, memory-only owner.</summary>
+/// <summary>Only finalized screenshot pixels can enter this store. Clipboard favorites use a separate directory.</summary>
 internal sealed class RecentImages(string dataDirectory, FrameletSettings settings) : IAsyncDisposable
 {
     public ClipList History { get; } = new();

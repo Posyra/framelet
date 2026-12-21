@@ -9,12 +9,12 @@ namespace Posyra.Framelet.Proof;
 /// <summary>Exercise contention, delayed ownership and readback without touching a system clipboard.</summary>
 internal static class ClipboardTransferChecks
 {
-    public static async Task RunAsync(Action<bool, string> check)
+    public static async Task RunAsync(string directory, Action<bool, string> check)
     {
         var clipboard = DispatchProxy.Create<IClipboard, Transfer>();
         var backend = (Transfer)clipboard;
         var settings = new FrameletSettings();
-        await using var shelf = new ClipboardShelf(clipboard, settings, () => backend.Stamp, () => false);
+        await using var shelf = new ClipboardShelf(clipboard, settings, directory, () => backend.Stamp, () => false);
         shelf.Configure();
         backend.WriteFailures = 2;
         var text = Clip.Plain("one");

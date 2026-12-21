@@ -25,7 +25,7 @@ internal static class PickerInputChecks
         try
         {
             var settings = new FrameletSettings { Motion = MotionChoice.Full };
-            await using var shelf = new ClipboardShelf(owner.Clipboard!, settings, () => 1, () => false);
+            await using var shelf = new ClipboardShelf(owner.Clipboard!, settings, host.DataDirectory, () => 1, () => false);
             shelf.Configure();
             var original = Clip.Plain("fixture");
             shelf.History.Remember(original);
@@ -134,7 +134,7 @@ internal static class PickerInputChecks
     private static async Task RapidSearchAsync(IModTestContext host, Window owner, Action<bool, string> check)
     {
         var settings = new FrameletSettings { ClipboardCount = 250, ClipboardMinutes = 0 };
-        await using var shelf = new ClipboardShelf(owner.Clipboard!, settings, () => 1, () => false);
+        await using var shelf = new ClipboardShelf(owner.Clipboard!, settings, host.DataDirectory, () => 1, () => false);
         shelf.Configure();
         for (var i = 249; i >= 0; i--) shelf.History.Remember(Clip.Plain($"coast {i:000} sample"));
         async Task<ClipboardPicker> Open()

@@ -21,7 +21,7 @@ internal sealed partial class ClipboardBrowser
     {
         var star = StarButton(entry).Named("Star." + index);
         var copy = _k.Button(Glyph.Copy, null, Of("仅复制", "Copy only"), () => Pick(entry, ClipAction.Copy), height: 28, iconSize: 15).Named("CopyHistory." + index);
-        var remove = _k.Button(Glyph.X, null, Of("移除这条记录", "Remove this entry"), () => _shelf.History.Forget(entry.Id), height: 28, iconSize: 15)
+        var remove = _k.Button(Glyph.X, null, Of("移除这条记录", "Remove this entry"), () => _shelf.Forget(entry), height: 28, iconSize: 15)
             .Named("RemoveHistory." + index);
         return Row(0, star, copy, remove);
     }

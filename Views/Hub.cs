@@ -393,7 +393,7 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
             var details = Col(4, _k.Text(title, 13, _k.Ink, FontWeight.Medium), _k.Text(entry.Time.LocalDateTime.ToString("g"), 11.5, _k.Muted));
             var actions = Row(1, Small(Glyph.Copy, Of("复制", "Copy"), () => _session.Use(entry, PinAction.Copy)),
                 Small(Glyph.Pin, Of("贴图", "Pin"), () => _session.Use(entry, PinAction.Clone)),
-                Small(Glyph.X, Of("移除", "Remove"), () => shelf.History.Forget(entry.Id)));
+                Small(Glyph.X, Of("移除", "Remove"), () => shelf.Forget(entry)));
             var row = _k.Card(Columns("Auto,*,Auto", 10, visual, details.CenterLeft(), actions), 11, 9);
             RevealTile(row, "history/" + entry.Id, content.Children.Count - 3);
             content.Children.Add(row);

@@ -65,7 +65,7 @@ internal static class PickerChecks
             {
                 LocaleManager.CurrentLocale = chinese ? LocaleName.ZhHans : LocaleName.En;
                 var settings = new FrameletSettings { ClipboardMinutes = 0, Motion = MotionChoice.Full, Theme = chinese ? ThemeChoice.Dark : ThemeChoice.Light };
-                await using var shelf = new ClipboardShelf(owner.Clipboard ?? throw new InvalidOperationException(), settings, () => 1, () => false);
+                await using var shelf = new ClipboardShelf(owner.Clipboard ?? throw new InvalidOperationException(), settings, Path.Combine(host.DataDirectory, chinese ? "picker-zh" : "picker-en"), () => 1, () => false);
                 shelf.Configure();
                 var entries = new[]
                 {

@@ -39,7 +39,7 @@ internal sealed class ClipboardFavorites(string dataDirectory)
         if (CheckDirectory()) File.Delete(PathFor(clip));
     }
 
-    public (List<Clip> Items, bool HasErrors) Load(CancellationToken token)
+    public (List<Clip> Items, bool HasErrors) Load(CancellationToken token, bool images = true, bool text = true, bool filter = false)
     {
         var items = new List<Clip>();
         if (!CheckDirectory()) return (items, false);
@@ -48,7 +48,7 @@ internal sealed class ClipboardFavorites(string dataDirectory)
         {
             token.ThrowIfCancellationRequested();
             var id = Path.GetFileNameWithoutExtension(file.Name);
-            if (!IsId(id) || file.Name != FileName(id)) continue;
+            if (!IsId(id) || file.Name != FileName(id) || !(id[0] == 'i' ? images : text)) continue;
             try
             {
                 if ((file.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException();
@@ -62,9 +62,10 @@ internal sealed class ClipboardFavorites(string dataDirectory)
                 if (id[0] == 'i') items.Add(Clip.FromSavedPng(data, id, time, token));
                 else
                 {
-                    var text = Utf8.GetString(data);
-                    if (text.Length > Clip.MaxTextLength || string.IsNullOrWhiteSpace(text)) throw new InvalidDataException();
-                    var clip = Clip.Plain(text, time);
+                    var value = Utf8.GetString(data);
+                    if (value.Length > Clip.MaxTextLength || string.IsNullOrWhiteSpace(value)) throw new InvalidDataException();
+                    if (filter && ClipPrivacy.LooksSensitive(value)) continue;
+                    var clip = Clip.Plain(value, time);
                     if (clip.Id != id) throw new InvalidDataException();
                     items.Add(clip);
                 }

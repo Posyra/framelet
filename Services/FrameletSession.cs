@@ -76,7 +76,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime;
         var clipboard = services.GetService<IClipboard>() ?? services.GetRequiredService<ChatWindow>().Clipboard
             ?? throw new InvalidOperationException("Everywhere has no clipboard service.");
-        Clipboard = new(clipboard, settings, ReadSequence, _isIsolated ? () => false : ClipboardStamp.IsPrivate,
+        Clipboard = new(clipboard, settings, directory, ReadSequence, _isIsolated ? () => false : ClipboardStamp.IsPrivate,
             () => _x11Clipboard?.Synchronize());
         Keys = new(services, settings, key => Execute(key));
         Board = new(settings, _windows, Pointer);

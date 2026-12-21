@@ -1,3 +1,4 @@
+using Avalonia.Input.Platform;
 using Posyra.Framelet.Core;
 using Posyra.Framelet.Services;
 
@@ -5,6 +6,120 @@ namespace Posyra.Framelet.Proof;
 
 internal static class ClipboardFavoriteChecks
 {
+    public static async Task LifetimeAsync(IClipboard clipboard, string root, Action<bool, string> check)
+    {
+        var directory = Path.Combine(root, "clipboard-favorites");
+        var settings = new FrameletSettings { ClipboardMinutes = 0, IsPrivateFilterEnabled = false };
+        var time = DateTimeOffset.Now.AddDays(-10);
+        var note = Clip.Plain("Coast\n港口 ⚓", time);
+        var color = Clip.Plain("#39B69C", time.AddMinutes(1));
+        using var pixels = PixelChecks.Pattern(720, 350);
+        var picture = Clip.Picture(pixels, time.AddMinutes(2));
+        var syntheticCode = Clip.Plain("102984", time.AddMinutes(3));
+        var ordinary = Clip.Plain("keep this only in memory");
+        ClipboardShelf Open()
+        {
+            var shelf = new ClipboardShelf(clipboard, settings, root, () => 1, () => false);
+            shelf.Start();
+            return shelf;
+        }
+        await clipboard.SetTextAsync("untouched live clipboard");
+        await using (var shelf = Open())
+        {
+            await shelf.FavoritesReady;
+            foreach (var clip in new[] { note, color, picture, syntheticCode, ordinary }) shelf.History.Remember(clip);
+            check(!Directory.Exists(directory), "normal collection writes no clipboard files");
+            shelf.ToggleStar(note);
+            await shelf.FavoritesReady;
+            check(shelf.History.IsStarred(note) && Directory.GetFiles(directory).Length == 1 &&
+                File.ReadAllText(Directory.GetFiles(directory).Single()) == note.Text, "starring saves only the selected item before exit");
+            shelf.ToggleStar(picture);
+            shelf.ToggleStar(color);
+            shelf.ToggleStar(syntheticCode);
+        }
+        check(Directory.GetFiles(directory).Length == 4, "immediate unload drains all accepted favorite edits");
+        settings.ClipboardMinutes = 1;
+        settings.ClipboardCount = 1;
+        settings.IsPrivateFilterEnabled = true;
+        await using (var shelf = Open())
+        {
+            shelf.History.Remember(note with { Time = DateTimeOffset.Now });
+            await shelf.FavoritesReady;
+            check(shelf.History.Items is [var newest, { Kind: ClipKind.Image }, { Kind: ClipKind.Color }] && newest.Id == note.Id &&
+                newest.Time > time && shelf.History.StarCount == 3 && await clipboard.TryGetTextAsync() == "untouched live clipboard",
+                "restart merges a live duplicate, honors privacy and restores old favorites without replacing the system clipboard");
+            shelf.History.Remember(ordinary);
+            shelf.History.Remember(Clip.Plain("newer"));
+            shelf.History.Prune(DateTimeOffset.Now.AddMonths(1));
+            shelf.SetPaused(true);
+            shelf.Clear();
+            check(shelf.History.Items.Count == 3 && shelf.History.StarCount == 3 && Directory.GetFiles(directory).Length == 4,
+                "normal eviction, pause and clear preserve visible and hidden favorites");
+            var plainWrite = await shelf.WriteAsync(shelf.History.Items.Single(item => item.Id == note.Id), default);
+            check(await shelf.MatchesAsync(plainWrite, default) && await clipboard.TryGetTextAsync() == note.Text, "restored text can be copied while history is paused");
+            var pictureWrite = await shelf.WriteAsync(shelf.History.Items.Single(item => item.Id == picture.Id), default);
+            check(await shelf.MatchesAsync(pictureWrite, default) && (await shelf.LatestAsync(default))?.Id == picture.Id,
+                "restored PNG can be copied and verified against the isolated clipboard");
+            settings.CanRememberImages = false;
+            shelf.Configure();
+            await shelf.FavoritesReady;
+            check(shelf.History.StarCount == 2 && shelf.History.Items.All(item => item.Kind != ClipKind.Image),
+                "disabling an image type hides its favorites without deleting the files");
+            settings.IsPrivateFilterEnabled = false;
+            settings.CanRememberImages = true;
+            shelf.Configure();
+            settings.IsClipboardEnabled = false;
+            shelf.Configure();
+            await shelf.FavoritesReady;
+            check(shelf.History.Items.Count == 0 && Directory.GetFiles(directory).Length == 4,
+                "disabling history invalidates a pending read and releases all visible records");
+            settings.IsClipboardEnabled = true;
+            shelf.Configure();
+            await shelf.FavoritesReady;
+            check(shelf.History.StarCount == 4 && shelf.History.IsStarred(syntheticCode), "reenabling restores favorites hidden by previous settings");
+            await shelf.WriteAsync(note, default);
+            shelf.ToggleStar(note);
+            shelf.Forget(picture);
+            await shelf.FavoritesReady;
+            check(shelf.History.Items.Any(item => item.Id == note.Id) && !shelf.History.IsStarred(note) &&
+                shelf.History.Items.All(item => item.Id != picture.Id) && Directory.GetFiles(directory).Length == 2,
+                "unstar removes the disk copy but keeps a recent item in memory, delete removes both");
+            shelf.ToggleStar(color);
+            shelf.ToggleStar(color);
+            shelf.ToggleStar(color);
+            shelf.Forget(syntheticCode);
+        }
+        await using (var shelf = Open())
+        {
+            await shelf.FavoritesReady;
+            check(shelf.History.Items.Count == 0 && !Directory.EnumerateFiles(directory).Any(),
+                "rapid toggles followed by unload persist the final intent without resurrecting deleted entries");
+            Directory.Delete(directory);
+            File.WriteAllText(directory, "blocked");
+            shelf.History.Remember(ordinary);
+            shelf.ToggleStar(ordinary);
+            await shelf.FavoritesReady;
+            check(shelf.HasFavoriteError && !shelf.History.IsStarred(ordinary) && shelf.History.Items.Single() == ordinary,
+                "a failed save reports an error and never presents a memory-only item as saved");
+            File.Delete(directory);
+            shelf.ToggleStar(ordinary);
+            await shelf.FavoritesReady;
+            check(!shelf.HasFavoriteError && shelf.History.IsStarred(ordinary), "an explicit retry recovers after storage is repaired");
+            var holding = directory + "-held";
+            Directory.Move(directory, holding);
+            File.WriteAllText(directory, "blocked");
+            shelf.Forget(ordinary);
+            await shelf.FavoritesReady;
+            check(shelf.HasFavoriteError && shelf.History.IsStarred(ordinary), "failed removal keeps the favorite visible for retry");
+            File.Delete(directory);
+            Directory.Move(holding, directory);
+            shelf.Forget(ordinary);
+            await shelf.FavoritesReady;
+            check(!shelf.HasFavoriteError && shelf.History.Items.Count == 0 && !Directory.EnumerateFiles(directory).Any(),
+                "retrying a failed deletion removes the exact saved copy");
+        }
+    }
+
     public static void Storage(Action<bool, string> check)
     {
         var root = Directory.CreateTempSubdirectory("framelet-favorites-");

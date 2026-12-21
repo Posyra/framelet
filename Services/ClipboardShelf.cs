@@ -12,8 +12,8 @@ namespace Posyra.Framelet.Services;
 
 internal readonly record struct ClipboardWrite(int Serial, long? Stamp, Clip Item, IAsyncDataTransfer Transfer);
 
-/// <summary>Lifetime-scoped clipboard collection. No file paths, history files, HTML or clipboard contents in diagnostics.</summary>
-internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings settings, Func<long?> sequence, Func<bool> isPrivate,
+/// <summary>Session clipboard history with explicit local favorites. Never log clipboard data or file paths.</summary>
+internal sealed partial class ClipboardShelf(IClipboard clipboard, FrameletSettings settings, string dataDirectory, Func<long?> sequence, Func<bool> isPrivate,
     Action? synchronize = null) : IAsyncDisposable
 {
     public ClipList History { get; } = new();
@@ -51,20 +51,18 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
 
     public void Configure()
     {
+        if (_isDisposed) return;
         var now = DateTimeOffset.Now;
         History.Configure(IsEnabled ? settings.ClipboardCount : 0, settings.ClipboardMB * 1024L * 1024L,
             TimeSpan.FromMinutes(settings.ClipboardMinutes), now);
-        if (!IsEnabled) History.Clear();
-        else History.RemoveWhere(i => i.Kind == ClipKind.Image ? !settings.CanRememberImages :
-            !settings.CanRememberText || settings.IsPrivateFilterEnabled && ClipPrivacy.LooksSensitive(i.Text ?? ""));
+        ConfigureFavorites();
         _generation++;
-        if (!_isStarted || _isDisposed) return;
         if (!IsEnabled || IsPaused)
         {
             _timer.Stop();
             if (!IsEnabled) { _lastId = null; IsPaused = false; }
         }
-        else if (!_timer.IsEnabled)
+        else if (_isStarted && !_timer.IsEnabled)
         {
             // Do not retroactively collect anything copied before enabling or while paused.
             _stamp = sequence();
@@ -229,8 +227,7 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
             var receipt = new ClipboardWrite(++_writes, _stamp, clip, transfer);
             _pageWrite = clip.PagePreview is null ? null : receipt;
             _skipUnstamped = false;
-            if (IsEnabled && !IsPaused && !_isDisposed && (clip.Kind == ClipKind.Image ? settings.CanRememberImages :
-                settings.CanRememberText && (!settings.IsPrivateFilterEnabled || !ClipPrivacy.LooksSensitive(clip.Text ?? ""))))
+            if (!_isDisposed && !IsPaused && CanRemember(clip))
                 History.Remember(clip with { Time = DateTimeOffset.Now });
             return receipt;
         }
@@ -348,7 +345,7 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
         _timer.Tick -= Tick;
         _generation++;
         _stop.Cancel();
-        await _scan;
+        await Task.WhenAll(_scan, FavoritesReady);
         _stop.Dispose();
         // A delayed system clipboard request may still retain this bitmap after the mod unloads.
         // It contains no code or references owned by the mod. Release our reference only.
