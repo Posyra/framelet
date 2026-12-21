@@ -31,9 +31,11 @@ With Chatlet 1.2 or later, **Show questions and drafts in** follows Chatlet’s 
 - While typing, press **Ctrl+Shift+V** or **⌘⇧V** on Mac. Search, use the arrow keys and press **Enter** to paste into the original field. If the target cannot be confirmed or the OS prevents automatic paste, the selected item stays on the clipboard for manual paste.
 - Hover over an image in either list to see a larger preview beside it. Moving away, scrolling or typing closes the preview. Your selection stays in place.
 - On supported macOS and Windows desktops the original app stays in front. Framelet waits for modifiers to be released and verifies the destination and clipboard before a single paste. Changing fields cancels automatic paste. The workspace offers copy or pin only.
-- Press **Shift+F3** to choose a past item to pin. Use **F4** to preview and **Ctrl/⌘+S** to favorite. Favorites expire with the original entry. In the picker, **Shift+Enter** switches between paste and pin for one action. **Ctrl+C** or **⌘C** copies only.
+- Press **Shift+F3** to choose a past item to pin. Use **F4** to preview, **Shift+Enter** to switch between paste and pin for one action, or **Ctrl+C** / **⌘C** to copy only.
+- Click an entry’s star or press **Ctrl/⌘+S** to save text, a color or the full image on this device. A filled star confirms the save. After restart, use the star filter or **Clipboard → Saved** in the workspace. Restoring favorites leaves the system clipboard untouched.
+- Clearing history keeps favorites. Turning off history or a type hides its favorites until you re-enable it. Unstarring deletes the saved copy and keeps the entry in memory if it still fits the history limits. Click **×** to remove both copies.
 - A small seven-row popup opens by default and closes when you click outside it. Press **Ctrl/⌘+E** to expand. Adjust default layout, width, row count, density and dismissal in Settings.
-- Recording keeps up to 50 items, 48 MiB or four hours in memory by default. Pause, delete, clear or disable history at any time. Sensitive-content filtering is imperfect. Pause recording before handling private information.
+- Unstarred entries stay in memory for up to 50 items, 48 MiB or four hours by default. Favorites are exempt from these limits and saved as unencrypted text or PNG files in `clipboard-favorites` under the mod data directory. Avoid starring secrets and pause before copying sensitive information.
 
 ## Scroll a page
 
