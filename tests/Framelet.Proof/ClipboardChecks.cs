@@ -19,7 +19,7 @@ internal static class ClipboardChecks
         var second = Clip.Plain("second", now.AddSeconds(10));
         list.Remember(first);
         list.Remember(second);
-        list.ToggleStar(first);
+        list.RestoreFavorites([first]);
         list.Remember(first with { Time = now.AddSeconds(20) });
         check(list.IsStarred(first), "a repeated copy retains its favorite marker");
         check(list.Items is [{ Text: "first" }, { Text: "second" }] && list.Bytes == 22, "duplicate copies promote in place and charge memory once");
@@ -37,7 +37,7 @@ internal static class ClipboardChecks
         list.Configure(1, 8, TimeSpan.Zero, now);
         list.Remember(Clip.Plain("ok"));
         check(list.Remember(first) && list.StarCount == 2 && list.Bytes == 26, "a saved copy can be promoted even under a smaller memory budget");
-        list.ToggleStar(first);
+        list.Unstar(first);
         check(list.Items is [{ Text: "ok" }, { Text: "second" }] && list.StarCount == 1 && list.Bytes == 16, "unfavoriting an oversized item preserves other ordinary entries");
         list.Forget(second.Id);
         check(list.Items.Count == 1 && list.StarCount == 0 && list.Bytes == 4, "forget releases both membership and storage accounting");

@@ -7,7 +7,7 @@ namespace Posyra.Framelet.Core;
 
 internal enum ClipKind { Text, Image, Color }
 
-/// <summary>One self-contained clipboard item, never a pointer into another app or a path to its files.</summary>
+/// <summary>A clipboard value or a thumbnail of a local favorite. Never points into another app or its files.</summary>
 internal sealed record Clip
 {
     public const int MaxTextLength = 256_000;
@@ -20,6 +20,7 @@ internal sealed record Clip
     public byte[]? Png { get; init; }
     public byte[]? Thumbnail { get; init; }
     public byte[]? PagePreview { get; private init; }
+    public bool NeedsOriginal => Kind == ClipKind.Image && Png is null;
     public int Width { get; init; }
     public int Height { get; init; }
     public long Bytes => (Png?.Length ?? 0L) + (Thumbnail?.Length ?? 0L) + (PagePreview?.Length ?? 0L) + (Text?.Length ?? 0L) * 2;
@@ -83,7 +84,7 @@ internal sealed record Clip
         return Picture(png, PictureId(png), size, preview, true, timestamp);
     }
 
-    private static string PictureId(byte[] png) => "i" + Convert.ToHexString(SHA256.HashData(png));
+    internal static string PictureId(byte[] png) => "i" + Convert.ToHexString(SHA256.HashData(png));
 
     // Rebuild only the display buffers. Re-encoding the source pixels would change the clipboard identity.
     internal static Clip FromSavedPng(byte[] png, string id, DateTimeOffset time, CancellationToken token)
@@ -138,6 +139,7 @@ internal sealed record Clip
     {
         token.ThrowIfCancellationRequested();
         if (Png is { } image) return PagePreview is null ? Pixels.Decode(image) : PagePng.Open(image, new(Width, Height), token);
+        if (NeedsOriginal) throw new InvalidDataException("The saved image must be loaded before use.");
         if (Kind == ClipKind.Color) return ColorCard(Color, size);
         return Note(Text ?? string.Empty, size);
     }
@@ -209,27 +211,34 @@ internal sealed class ClipList
 
     public bool IsStarred(Clip clip) => _stars.Contains(clip.Id);
 
-    public void ToggleStar(Clip clip)
+    public void Unstar(Clip original)
     {
-        if (!_items.Any(current => current.Id == clip.Id)) return;
-        if (!_stars.Add(clip.Id))
-        {
-            _stars.Remove(clip.Id);
-            Trim(DateTimeOffset.Now);
-        }
+        if (!_stars.Remove(original.Id)) return;
+        var index = _items.FindIndex(current => current.Id == original.Id);
+        var current = _items[index];
+        Bytes += original.Bytes - current.Bytes;
+        _items[index] = original with { Time = current.Time };
+        Trim(DateTimeOffset.Now);
         Changed?.Invoke();
     }
 
     /// <summary>Keep newer copies and their positions if the clipboard changed during the read.</summary>
     public void RestoreFavorites(IEnumerable<Clip> saved)
     {
-        var known = _items.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        var known = _items.Index().ToDictionary(pair => pair.Item.Id, pair => pair.Index, StringComparer.Ordinal);
         var before = StarCount;
         foreach (var clip in saved)
         {
-            if (!_stars.Add(clip.Id) || !known.Add(clip.Id)) continue;
-            _items.Add(clip);
-            Bytes += clip.Bytes;
+            if (!_stars.Add(clip.Id)) continue;
+            // The original is durable before this call. Do not retain every full-size PNG indefinitely.
+            var entry = clip.Png is null ? clip : clip with { Png = null };
+            if (known.TryGetValue(entry.Id, out var index))
+            {
+                Bytes -= _items[index].Bytes;
+                _items[index] = entry with { Time = _items[index].Time };
+            }
+            else _items.Add(entry);
+            Bytes += entry.Bytes;
         }
         if (StarCount != before) Changed?.Invoke();
     }
@@ -250,7 +259,11 @@ internal sealed class ClipList
     {
         if (_count == 0 || clip.Bytes > _bytes && !IsStarred(clip)) return false;
         var index = _items.FindIndex(i => i.Id == clip.Id);
-        if (index >= 0) RemoveAt(index, promoted: true);
+        if (index >= 0)
+        {
+            if (IsStarred(clip)) clip = _items[index] with { Time = clip.Time };
+            RemoveAt(index, promoted: true);
+        }
         _items.Insert(0, clip);
         Bytes += clip.Bytes;
         Trim(clip.Time);

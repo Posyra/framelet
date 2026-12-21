@@ -208,6 +208,7 @@ internal sealed partial class ClipboardShelf(IClipboard clipboard, FrameletSetti
             _isWriting = true;
             _generation++;
             var initial = sequence();
+            clip = await OriginalAsync(clip, token);
             if (clip is { Png: { } image, PagePreview: null })
             {
                 bitmap = await Task.Run(() =>

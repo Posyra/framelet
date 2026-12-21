@@ -70,37 +70,43 @@ internal sealed partial class ClipboardShelf
     public void ToggleStar(Clip item) => ChangeFavorite(item, false);
     public void Forget(Clip item) => ChangeFavorite(item, true);
 
+    public Task<Clip> OriginalAsync(Clip item, CancellationToken token) => item.NeedsOriginal
+        ? Task.Run(() => _favorites.ReadOriginal(item, token), token) : Task.FromResult(item);
+
     private void ChangeFavorite(Clip item, bool remove)
     {
         if (_isDisposed || !CanRemember(item) || !History.Items.Any(current => current.Id == item.Id)) return;
         var pending = _changes.GetValueOrDefault(item.Id);
+        if (pending is { Remove: true }) return;
         var starred = pending?.Save ?? History.IsStarred(item);
         if (remove && !starred && pending is null && _loading is null)
         {
             History.Forget(item.Id);
             return;
         }
-        var change = new FavoriteChange(item, !remove && !starred, remove);
+        // Rapid toggles share a single read, even if the first operation already deleted the file.
+        var original = remove ? Task.FromResult(item) : pending?.Original ?? OriginalAsync(item, CancellationToken.None);
+        var change = new FavoriteChange(original, !remove && !starred, remove);
         _changes[item.Id] = change;
         _error = FavoriteError.None;
-        FavoritesReady = ApplyAsync(FavoritesReady, change);
+        FavoritesReady = ApplyAsync(FavoritesReady, item.Id, change);
         StatusChanged?.Invoke();
     }
 
     // Serialize disk changes with startup and filter reads. Do not acknowledge a star or a deletion
     // until the file operation succeeds. Accepted edits finish even if the picker closes or the mod unloads.
-    private async Task ApplyAsync(Task previous, FavoriteChange change)
+    private async Task ApplyAsync(Task previous, string id, FavoriteChange change)
     {
         await previous;
-        var item = change.Item;
         try
         {
+            var item = await change.Original;
             if (change.Save) await Task.Run(() => _favorites.Save(item));
             else await Task.Run(() => _favorites.Delete(item));
             if (_isDisposed || !CanRemember(item)) return;
             if (change.Remove) History.Forget(item.Id);
             else if (change.Save) History.RestoreFavorites([item]);
-            else if (History.IsStarred(item)) History.ToggleStar(item);
+            else History.Unstar(item);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.EncoderFallbackException)
         {
@@ -108,11 +114,11 @@ internal sealed partial class ClipboardShelf
         }
         finally
         {
-            if (ReferenceEquals(_changes[item.Id], change)) _changes.Remove(item.Id);
+            if (ReferenceEquals(_changes[id], change)) _changes.Remove(id);
             if (!_isDisposed) StatusChanged?.Invoke();
         }
     }
 
-    private sealed record FavoriteChange(Clip Item, bool Save, bool Remove);
+    private sealed record FavoriteChange(Task<Clip> Original, bool Save, bool Remove);
     private enum FavoriteError { None, Save, Delete }
 }

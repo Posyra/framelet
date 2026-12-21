@@ -147,12 +147,14 @@ internal sealed partial class ClipboardBrowser
         // publish, even if a new selection is made while a native decoder is running.
         await Task.WhenAll(previous, Task.Delay(65));
         bool Current() => !_isDisposed && _generation == generation && (hover is null ? _showLook : hover == _hover && hover.IsOpen);
-        if (!Current() || item.Png is null) return;
+        if (!Current()) return;
         try
         {
+            if (item.PagePreview is null) item = await _shelf.OriginalAsync(item, CancellationToken.None);
+            if (!Current() || (item.PagePreview ?? item.Png) is not { } bytes) return;
             var bitmap = await Task.Run(() =>
             {
-                using var stream = new MemoryStream(item.PagePreview ?? item.Png, false);
+                using var stream = new MemoryStream(bytes, false);
                 var side = Math.Max(item.Width, item.Height);
                 var limit = hover is null ? 1280 : 960;
                 if (side <= limit) return new Bitmap(stream);

@@ -77,6 +77,22 @@ internal static class ClipboardFavoriteChecks
             shelf.Configure();
             await shelf.FavoritesReady;
             check(shelf.History.StarCount == 4 && shelf.History.IsStarred(syntheticCode), "reenabling restores favorites hidden by previous settings");
+            var original = shelf.History.Items.Single(item => item.Id == picture.Id);
+            await shelf.WriteAsync(original, default);
+            check(shelf.History.Items[0].NeedsOriginal && shelf.History.Items[0].Id == picture.Id,
+                "copying a saved image promotes it without pinning its full PNG in the list");
+            shelf.ToggleStar(original);
+            shelf.ToggleStar(original);
+            await shelf.FavoritesReady;
+            check(shelf.History.IsStarred(picture) && !shelf.HasFavoriteError && shelf.History.Items[0].NeedsOriginal &&
+                (await shelf.OriginalAsync(shelf.History.Items[0], default)).Png!.AsSpan().SequenceEqual(picture.Png),
+                "a rapid unstar and restar shares the original across the intervening file deletion");
+            shelf.ToggleStar(shelf.History.Items[0]);
+            await shelf.FavoritesReady;
+            check(!shelf.History.IsStarred(picture) && shelf.History.Items[0].Png!.AsSpan().SequenceEqual(picture.Png) &&
+                !Directory.EnumerateFiles(directory, "*.png").Any(), "unstarring a recent image restores an independent in-memory original");
+            shelf.ToggleStar(shelf.History.Items[0]);
+            await shelf.FavoritesReady;
             await shelf.WriteAsync(note, default);
             shelf.ToggleStar(note);
             shelf.Forget(picture);
@@ -151,10 +167,13 @@ internal static class ClipboardFavoriteChecks
             check(!errors && items.Select(item => item.Id).SequenceEqual([page.Id, picture.Id, color.Id, note.Id]) &&
                 items[3].Text == note.Text && items[2].Color == color.Color && items[2].Kind == ClipKind.Color,
                 "a cold read restores newest-first order, exact multiline Unicode text and color semantics");
-            check(items[1].Png!.AsSpan().SequenceEqual(picture.Png) && items[1].Thumbnail!.AsSpan().SequenceEqual(picture.Thumbnail) &&
-                items[0].Png!.AsSpan().SequenceEqual(page.Png) && items[0].PagePreview!.AsSpan().SequenceEqual(page.PagePreview),
+            var restoredPage = store.ReadOriginal(items[0], default);
+            check(items[1].NeedsOriginal && items[0].NeedsOriginal && items[1].Bytes < picture.Bytes && items[0].Bytes < page.Bytes,
+                "the favorites list releases original PNGs and retains display buffers only");
+            check(store.ReadOriginal(items[1], default).Png!.AsSpan().SequenceEqual(picture.Png) && items[1].Thumbnail!.AsSpan().SequenceEqual(picture.Thumbnail) &&
+                restoredPage.Png!.AsSpan().SequenceEqual(page.Png) && items[0].PagePreview!.AsSpan().SequenceEqual(page.PagePreview),
                 "the original PNG bytes, ordinary thumbnail and banded page preview survive a restart");
-            using var reopened = items[0].Open(22);
+            using var reopened = restoredPage.Open(22);
             check(reopened.GetPixelSpan().SequenceEqual(tall.GetPixelSpan()), "the restored scrolling image opens at full resolution");
             var unrelated = Path.Combine(directory, "notes.txt");
             File.WriteAllText(unrelated, "unrelated");
@@ -162,6 +181,8 @@ internal static class ClipboardFavoriteChecks
             File.WriteAllText(bad, "replaced");
             var badImage = Path.Combine(directory, picture.Id + ".png");
             File.WriteAllBytes(badImage, [1, 2, 3]);
+            try { store.ReadOriginal(items[1], default); check(false, "changed image must not be handed off"); }
+            catch (InvalidDataException) { check(true, "a file changed after loading cannot substitute a different image during copy or pin"); }
             var read = store.Load(default);
             check(read.HasErrors && read.Items.Select(item => item.Id).SequenceEqual([page.Id, color.Id]) && File.Exists(bad),
                 "a mismatched text hash or broken PNG does not hide intact favorites or trigger destructive cleanup");

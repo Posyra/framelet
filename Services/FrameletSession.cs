@@ -302,7 +302,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             if (choice is null || !Settings.IsClipboardEnabled) return;
             if (choice.Action == ClipAction.Pin)
             {
-                await Board.AddAsync(choice.Item, token);
+                await Board.AddAsync(await Clipboard.OriginalAsync(choice.Item, token), token);
                 return;
             }
             var write = await Clipboard.WriteAsync(choice.Item, token);
@@ -353,7 +353,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         token.ThrowIfCancellationRequested();
         switch (action)
         {
-            case PinAction.Clone: await Board.AddAsync(clip, token); break;
+            case PinAction.Clone: await Board.AddAsync(await Clipboard.OriginalAsync(clip, token), token); break;
             case PinAction.Edit or PinAction.Ask: await EditAsync(clip, action == PinAction.Ask, token); break;
             case PinAction.CopyText or PinAction.Copy:
                 await Clipboard.WriteAsync(clip, token);

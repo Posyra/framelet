@@ -39,6 +39,15 @@ internal sealed class ClipboardFavorites(string dataDirectory)
         if (CheckDirectory()) File.Delete(PathFor(clip));
     }
 
+    public Clip ReadOriginal(Clip item, CancellationToken token)
+    {
+        if (!item.NeedsOriginal) return item;
+        if (!CheckDirectory()) throw new FileNotFoundException();
+        var png = Read(new FileInfo(PathFor(item)), FrameletSettings.MaxClipboardMB * 1024 * 1024, token);
+        if (Clip.PictureId(png) != item.Id) throw new InvalidDataException();
+        return item with { Png = png };
+    }
+
     public (List<Clip> Items, bool HasErrors) Load(CancellationToken token, bool images = true, bool text = true, bool filter = false)
     {
         var items = new List<Clip>();
@@ -51,15 +60,10 @@ internal sealed class ClipboardFavorites(string dataDirectory)
             if (!IsId(id) || file.Name != FileName(id) || !(id[0] == 'i' ? images : text)) continue;
             try
             {
-                if ((file.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException();
                 var time = new DateTimeOffset(file.LastWriteTimeUtc).ToLocalTime();
-                using var input = file.OpenRead();
                 var limit = id[0] == 't' ? Utf8.GetMaxByteCount(Clip.MaxTextLength) : FrameletSettings.MaxClipboardMB * 1024 * 1024;
-                if (input.Length < 1 || input.Length > limit) throw new InvalidDataException();
-                var data = GC.AllocateUninitializedArray<byte>((int)input.Length);
-                input.ReadExactly(data);
-                token.ThrowIfCancellationRequested();
-                if (id[0] == 'i') items.Add(Clip.FromSavedPng(data, id, time, token));
+                var data = Read(file, limit, token);
+                if (id[0] == 'i') items.Add(Clip.FromSavedPng(data, id, time, token) with { Png = null });
                 else
                 {
                     var value = Utf8.GetString(data);
@@ -78,6 +82,25 @@ internal sealed class ClipboardFavorites(string dataDirectory)
         }
         items.Sort((left, right) => right.Time.CompareTo(left.Time));
         return (items, failed);
+    }
+
+    private static byte[] Read(FileInfo file, int limit, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if ((file.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException();
+        // A preview may still be finishing as the user removes the entry on Windows.
+        using var input = file.Open(FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        var length = input.Length;
+        if (length < 1 || length > limit) throw new InvalidDataException();
+        var data = GC.AllocateUninitializedArray<byte>((int)length);
+        for (var offset = 0; offset < data.Length;)
+        {
+            token.ThrowIfCancellationRequested();
+            var count = Math.Min(1024 * 1024, data.Length - offset);
+            input.ReadExactly(data.AsSpan(offset, count));
+            offset += count;
+        }
+        return data;
     }
 
     private bool CheckDirectory()
