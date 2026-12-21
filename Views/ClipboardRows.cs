@@ -12,6 +12,25 @@ using Glyph = Tabler.Avalonia.TablerIconKind;
 
 namespace Posyra.Framelet.Views;
 
+internal static class ClipboardActions
+{
+    public static string ClearLabel => Of("清空普通历史，保留收藏", "Clear history and keep favorites");
+
+    public static string RemoveLabel(bool starred) => starred
+        ? Of("移除记录并删除本机收藏", "Remove entry and delete saved copy")
+        : Of("移除这条记录", "Remove this entry");
+
+    public static Button StarButton(Kit kit, bool starred, Action toggle, bool inPicker)
+    {
+        var tip = starred ? Of("取消收藏并删除本机副本", "Unstar and delete saved copy") :
+            Of("收藏到本机，重启后保留", "Save to favorites on this device");
+        if (inPicker) tip += OperatingSystem.IsMacOS() ? "  ⌘S" : "  Ctrl+S";
+        var icon = kit.Icon(Glyph.Star, inPicker ? 15 : 16, starred ? kit.Accent : kit.Ink);
+        icon.IsFilled = starred;
+        return kit.Button(null, null, tip, toggle, starred ? Tone.Accent : Tone.Plain, inPicker ? 28 : 30, symbol: icon);
+    }
+}
+
 internal sealed partial class ClipboardBrowser
 {
     private static string Title(Clip entry) => entry.Text is null ? Of("图片", "Image") + "  ·  " + entry.Dimensions : entry.Preview;
@@ -21,7 +40,7 @@ internal sealed partial class ClipboardBrowser
     {
         var star = StarButton(entry).Named("Star." + index);
         var copy = _k.Button(Glyph.Copy, null, Of("仅复制", "Copy only"), () => Pick(entry, ClipAction.Copy), height: 28, iconSize: 15).Named("CopyHistory." + index);
-        var remove = _k.Button(Glyph.X, null, Of("移除这条记录", "Remove this entry"), () => _shelf.Forget(entry), height: 28, iconSize: 15)
+        var remove = _k.Button(Glyph.X, null, ClipboardActions.RemoveLabel(_shelf.History.IsStarred(entry)), () => _shelf.Forget(entry), height: 28, iconSize: 15)
             .Named("RemoveHistory." + index);
         return Row(0, star, copy, remove);
     }

@@ -65,7 +65,8 @@ internal static class PickerChecks
             {
                 LocaleManager.CurrentLocale = chinese ? LocaleName.ZhHans : LocaleName.En;
                 var settings = new FrameletSettings { ClipboardMinutes = 0, Motion = MotionChoice.Full, Theme = chinese ? ThemeChoice.Dark : ThemeChoice.Light };
-                await using var shelf = new ClipboardShelf(owner.Clipboard ?? throw new InvalidOperationException(), settings, Path.Combine(host.DataDirectory, chinese ? "picker-zh" : "picker-en"), () => 1, () => false);
+                var root = Path.Combine(host.DataDirectory, chinese ? "picker-zh" : "picker-en");
+                await using var shelf = new ClipboardShelf(owner.Clipboard ?? throw new InvalidOperationException(), settings, root, () => 1, () => false);
                 shelf.Configure();
                 var entries = new[]
                 {
@@ -102,8 +103,11 @@ internal static class PickerChecks
                 KeyPress(picker, Key.Down);
                 await SettleAsync(host, picker);
                 KeyPress(picker, Key.S, KeyModifiers.Control);
+                await shelf.FavoritesReady;
                 await SettleAsync(host, picker);
-                check(shelf.History.IsStarred(picture), "a keyboard favorite keeps the selected image");
+                check(shelf.History.IsStarred(picture) && !shelf.HasFavoriteError &&
+                    Directory.GetFiles(Path.Combine(root, "clipboard-favorites"), "*.png").Length == 1,
+                    "the keyboard shortcut saves the selected image to the isolated profile");
                 await Task.Delay(185);
                 Renders.Save(surface, output, chinese ? "clipboard.zh-Hans" : "clipboard", 2);
                 await HoverAsync(host, picker, output, chinese, true, check);
@@ -163,6 +167,7 @@ internal static class PickerChecks
                 await SettleAsync(host, clicked);
                 Click(clicked, Find<Button>(clicked, "HistoryRow.0"));
                 check((await clicked.Completion.WaitAsync(TimeSpan.FromSeconds(2)))?.Item.Id == picture.Id, "image filter and pointer selection work at minimum width");
+                await FavoritesAsync(host, shelf, settings, picture, root, output, chinese, check);
             }
         }
         finally { LocaleManager.CurrentLocale = previous; owner.Close(); }
@@ -178,6 +183,73 @@ internal static class PickerChecks
             "moving focus during clipboard verification cancels paste");
         target.HasFocus = true;
         check(await target.PasteAsync(() => true, Verified, default) && target.Sent == 1, "one explicit selection produces exactly one paste gesture");
+    }
+
+    private static async Task FavoritesAsync(IModTestContext host, ClipboardShelf shelf, FrameletSettings settings, Clip picture,
+        string root, string output, bool chinese, Action<bool, string> check)
+    {
+        var directory = Path.Combine(root, "clipboard-favorites");
+        settings.IsLightweightClipboard = false;
+        settings.Motion = MotionChoice.Off;
+        var picker = new ClipboardPicker(shelf, settings, ClipAction.Paste);
+        picker.Show();
+        try
+        {
+            async Task Settle()
+            {
+                await shelf.FavoritesReady;
+                await SettleAsync(host, picker);
+            }
+            void Press(string name) => Click(picker, Find<Button>(picker, name));
+            await Settle();
+            Press("Star.0");
+            await Settle();
+            check(shelf.History.StarCount == 2 && Find<TextBlock>(picker, "ClipboardCount").Text == Of("8 条 · 已收藏 2 条", "8 items · 2 saved locally"),
+                "the detailed list reflects a saved favorite without closing or losing the query");
+            Press("ClearHistory");
+            await Settle();
+            check(Find<TextBlock>(picker, "HistoryStatus").Text?.Contains(Of("保留收藏", "Favorites stay")) == true,
+                "clear explicitly tells the user that favorites remain on disk");
+            KeyPress(picker, Key.Escape);
+            await Settle();
+            check(shelf.History.Items.Count == 8, "Escape cancels clear without discarding history");
+            Press("ClearHistory");
+            await Settle();
+            Press("ClearHistory");
+            await Settle();
+            check(shelf.History.Items.Count == 2 && shelf.History.StarCount == 2 && Directory.GetFiles(directory).Length == 2,
+                "confirmed picker clear keeps exactly the two favorites");
+            Press("Starred");
+            await Settle();
+            check(!Find<Button>(picker, "ClearHistory").IsEffectivelyEnabled, "history clear is disabled while showing favorites only");
+            Renders.Save(Find<Border>(picker, "ClipboardChooser"), output, chinese ? "favorites.zh-Hans" : "favorites", 1.5);
+            KeyPress(picker, Key.F4);
+            await Settle();
+            Press("PreviewStar");
+            await Settle();
+            check(shelf.History.StarCount == 1 && shelf.History.IsStarred(picture) && !Directory.EnumerateFiles(directory, "*.txt").Any() &&
+                Find<Image>(picker, "LookPicture").IsEffectivelyVisible, "unstarring in preview removes the file and advances to the next saved item");
+            KeyPress(picker, Key.Delete);
+            await Settle();
+            check(shelf.History.StarCount == 0 && shelf.History.Items.Count == 1 && !Directory.EnumerateFiles(directory).Any() && picker.IsVisible,
+                "Delete on the last favorite removes its file and safely leaves preview");
+            Press("Starred");
+            await Settle();
+            Directory.Delete(directory);
+            File.WriteAllText(directory, "unavailable");
+            KeyPress(picker, Key.S, KeyModifiers.Meta);
+            await Settle();
+            check(Find<TextBlock>(picker, "HistoryStatus").Text?.Contains(Of("保存失败", "Couldn’t save")) == true && shelf.History.StarCount == 0,
+                "the picker presents an actionable write error in the active language");
+            File.Delete(directory);
+            KeyPress(picker, Key.S, KeyModifiers.Meta);
+            await Settle();
+            check(shelf.History.StarCount == 1 && !shelf.HasFavoriteError, "Command+S retries a failed save without closing the picker");
+            Press("RemoveHistory.0");
+            await Settle();
+            check(shelf.History.Items.Count == 0 && !Directory.EnumerateFiles(directory).Any(), "pointer removal deletes the corresponding saved text");
+        }
+        finally { picker.Close(); await picker.PreviewReady; }
     }
 
     private static async Task HoverAsync(IModTestContext host, ClipboardPicker picker, string output, bool chinese,

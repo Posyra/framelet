@@ -224,6 +224,7 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
     private string _appliedQuery = "";
     private bool _navigated;
     private bool _isConfirming;
+    private bool _wasPaused;
     private bool _isDisposed;
 
     public ClipboardBrowser(Kit kit, ClipboardShelf shelf, FrameletSettings settings, ClipAction action, Action<ClipChoice> choose, Action cancel, Action<bool> resize)
@@ -265,7 +266,7 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         var close = kit.Button(Glyph.X, null, Of("关闭  Esc", "Close  Esc"), cancel, height: 26, iconSize: 15).Named("CloseHistory");
         var input = Columns("Auto,*,Auto,Auto,Auto", 3, Heading, _query, _mode, _layoutButton, close);
         _look = kit.Button(Glyph.Eye, null, Of("预览所选内容  F4", "Preview selection  F4"), ToggleLook, height: 26, iconSize: 16).Named("Look");
-        _favorites = kit.Button(Glyph.Star, null, Of("仅显示收藏", "Show favorites only"), ToggleFavorites, height: 26, iconSize: 16).Named("Starred");
+        _favorites = kit.Button(Glyph.Star, null, Of("仅显示本机收藏", "Show local favorites only"), ToggleFavorites, height: 26, iconSize: 16).Named("Starred");
         var filters = Columns("*,Auto,Auto,Auto,Auto,Auto", 1, _filters, _favorites, _look, kit.Divider(true), _pause, _clear);
         var results = new Panel { Children = { _scroll, _preview } }.Named("HistoryResults");
         Child = Rows("Auto,Auto,Auto,*,Auto", 5, input, kit.Divider(), filters, results, _footer);
@@ -295,8 +296,8 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
 
     private void OnStatusChanged()
     {
+        if (_wasPaused == _shelf.IsPaused) { UpdateFooter(); return; }
         UpdateActions();
-        Refresh(true);
         _k.Motion.Enter(_pause, y: 0, scale: .9, duration: 140);
         _k.Motion.Enter(_footer, y: 2, duration: 115);
     }
@@ -330,15 +331,16 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         _mode.Children.Add(new Border { Child = Row(2, pasteMode, pinMode), Background = _k.Raised,
             Padding = new Thickness(2), CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Center });
         _pause.Children.Clear();
+        _wasPaused = _shelf.IsPaused;
         _pause.Children.Add(_k.Button(_shelf.IsPaused ? Glyph.PlayerPlay : Glyph.PlayerPause, null,
             _shelf.IsPaused ? Of("继续记录", "Resume collection") : Of("暂停记录", "Pause collection"),
             () => _shelf.SetPaused(!_shelf.IsPaused), _shelf.IsPaused ? Tone.Warning : Tone.Plain, 26, 15).Named("PauseHistory"));
         _clear.Children.Clear();
         _clear.Children.Add(_k.Button(_isConfirming ? Glyph.Check : Glyph.Trash, null,
-            _isConfirming ? Of("确认清空", "Confirm clear") : Of("清空历史", "Clear history"), () =>
+            _isConfirming ? Of("确认清空普通历史", "Confirm clearing unstarred items") : ClipboardActions.ClearLabel, () =>
             {
-                if (_isConfirming) _shelf.Clear();
-                _isConfirming = !_isConfirming;
+                if (_isConfirming) { _isConfirming = false; _shelf.Clear(); }
+                else _isConfirming = true;
                 UpdateActions();
                 _k.Motion.Enter(_footer, y: 3, duration: 124);
                 _k.Motion.Enter(_clear, y: 1, scale: .95, duration: 130);
@@ -365,22 +367,23 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
     private void UpdateFooter()
     {
         _footer.Children.Clear();
-        var warning = _isConfirming ? Of("再按一次确认清空 · Esc 取消", "Click again to clear · Esc cancels") :
-            _shelf.IsPaused ? Of("已暂停记录", "Collection paused") :
-            _shelf.HasReadError ? Of("剪贴板忙，正在重试", "Clipboard busy. Retrying…") : null;
+        _count = null;
+        var warning = _isConfirming ? Of("再按一次清空，保留收藏 · Esc 取消", "Click again to clear · Favorites stay · Esc cancels") :
+            _shelf.FavoriteStatus ?? (_shelf.IsPaused ? Of("已暂停记录", "Collection paused") :
+            _shelf.HasReadError ? Of("剪贴板忙，正在重试", "Clipboard busy. Retrying…") : null);
         var footer = new Border { Height = 17, Margin = new Thickness(4, 0) };
-        if (warning is not null) footer.Child = _k.Text(warning, 11.5, _isConfirming ? _k.Danger : _k.Muted);
+        if (warning is not null) footer.Child = _k.Text(warning, 11.5, _isConfirming || _shelf.HasFavoriteError ? _k.Danger : _k.Muted).Named("HistoryStatus");
         else
         {
             _count = _k.Text(CountLabel(), 11, _k.Muted, FontWeight.Medium).Named("ClipboardCount");
-            var memory = Row(4, _k.Icon(Glyph.ShieldCheck, 13, _k.Accent), _count);
-            HintTip.Set(memory, Of("仅保存在本次运行的内存中", "Stored in memory for this session only"));
+            var summary = Row(4, _k.Icon(_onlyStars ? Glyph.Star : Glyph.History, 13, _k.Accent), _count);
+            HintTip.Set(summary, Of("仅收藏保存到本机，普通记录只存内存", "Only favorites are saved on this device. Other entries stay in memory."));
             var paste = _action == ClipAction.Paste;
             var primary = paste ? Of("粘贴", "Paste") : Of("贴图", "Pin");
             var alternate = paste ? Of("贴图", "Pin") : Of("粘贴", "Paste");
             var shortcuts = Row(12, _k.Text(_showLook ? Of("Esc  返回", "Esc  Back") : Of("F4  预览", "F4  Preview"), 11, _k.Muted),
                 _k.Text("⇧↵  " + alternate, 11, _k.Muted), _k.Text("↵  " + primary, 11.5, _k.Accent, FontWeight.SemiBold));
-            footer.Child = Columns("*,Auto", 4, memory, shortcuts);
+            footer.Child = Columns("*,Auto", 4, summary, shortcuts);
         }
         _footer.Children.Add(Col(6, _k.Divider(), footer));
     }
@@ -405,7 +408,15 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         FocusQuery();
     }
 
-    private string CountLabel() => _small ? Of($"{_results.Length} 条", $"{_results.Length} items") : Of($"仅内存 · {_results.Length} 条", $"In memory · {_results.Length}");
+    private string CountLabel()
+    {
+        var count = _results.Length;
+        if (_onlyStars) return Of($"{count} 条收藏", $"{count} saved");
+        var total = Of($"{count} 条", count == 1 ? "1 item" : $"{count} items");
+        if (_small) return total;
+        var saved = _results.Count(_shelf.History.IsStarred);
+        return total + Of($" · 已收藏 {saved} 条", $" · {saved} saved locally");
+    }
 
     private void ApplyPendingSearch()
     {
@@ -444,6 +455,8 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
             _list.Children.RemoveRange(retained, _list.Children.Count - retained);
         }
         _results = next;
+        _clear.IsEnabled = !_onlyStars && _shelf.History.Items.Count > _shelf.History.StarCount;
+        if (!_clear.IsEnabled && _isConfirming) { _isConfirming = false; UpdateActions(); }
         if (_count is not null) _count.Text = CountLabel();
         _active = active;
         _shown = retained;
@@ -452,7 +465,8 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         if (wasLooking != _showLook) UpdateFooter();
         if (_results.Length == 0)
         {
-            var message = _onlyStars ? Of("没有匹配的收藏。按 Ctrl / ⌘ + S 收藏一条记录。", "No matching favorites. Press Ctrl / ⌘ + S to star an item.") :
+            var message = _onlyStars && _shelf.History.StarCount == 0 ? Of("点上方星标返回列表，按 Ctrl / ⌘ + S 收藏到本机。", "Turn off the star filter, then press Ctrl / ⌘ + S to save an item on this device.") :
+                _onlyStars ? Of("没有匹配的收藏", "No matching favorites") :
                 _shelf.History.Items.Count > 0 ? Of("没有匹配项", "No matching entries") :
                 _shelf.IsEnabled ? Of("复制文字、图片或色值后，可在这里找回", "Copy text, an image or a color to see it here") :
                 Of("请在模组设置中开启剪贴板历史", "Enable clipboard history in mod settings");

@@ -110,14 +110,14 @@
   <data name="Framelet_CanPinText" xml:space="preserve"><value>允许贴出剪贴板文字与 HEX 色卡</value></data>
   <data name="Framelet_NoteSize" xml:space="preserve"><value>文字贴图字号</value></data>
   <data name="Framelet_Group_Clipboard" xml:space="preserve"><value>剪贴板历史</value></data>
-  <data name="Framelet_IsClipboardEnabled" xml:space="preserve"><value>在内存中保留复制的文字与图片</value></data>
-  <data name="Framelet_IsClipboardEnabled_Help" xml:space="preserve"><value>启用模组后开始记录。暂停可停止新增，关闭会清空列表。剪贴板历史不写入磁盘。</value></data>
+  <data name="Framelet_IsClipboardEnabled" xml:space="preserve"><value>记录剪贴板历史</value></data>
+  <data name="Framelet_IsClipboardEnabled_Help" xml:space="preserve"><value>普通记录只存内存。点星标后，帧贴将文字、色值或图片保存在本机，重启后仍可用。关闭历史会清除普通记录并隐藏收藏。</value></data>
   <data name="Framelet_CanRememberImages" xml:space="preserve"><value>记录复制的图片</value></data>
   <data name="Framelet_CanRememberText" xml:space="preserve"><value>记录纯文本与色值</value></data>
-  <data name="Framelet_ClipboardCount" xml:space="preserve"><value>剪贴板条目上限</value></data>
-  <data name="Framelet_ClipboardMB" xml:space="preserve"><value>剪贴板容量上限（MiB）</value></data>
-  <data name="Framelet_ClipboardMinutes" xml:space="preserve"><value>条目保留分钟数</value></data>
-  <data name="Framelet_ClipboardMinutes_Help" xml:space="preserve"><value>0 表示保留到停用模组或手动清空。</value></data>
+  <data name="Framelet_ClipboardCount" xml:space="preserve"><value>普通记录条数上限</value></data>
+  <data name="Framelet_ClipboardMB" xml:space="preserve"><value>普通记录内存上限（MiB）</value></data>
+  <data name="Framelet_ClipboardMinutes" xml:space="preserve"><value>普通记录保留时间（分钟）</value></data>
+  <data name="Framelet_ClipboardMinutes_Help" xml:space="preserve"><value>0 表示不按时间清理。收藏不受以上限制，取消收藏或移除该条记录会删除本机副本。</value></data>
   <data name="Framelet_IsPrivateFilterEnabled" xml:space="preserve"><value>跳过疑似密码、验证码和密钥</value></data>
   <data name="Framelet_IsPrivateFilterEnabled_Help" xml:space="preserve"><value>筛选无法保证完全识别。复制敏感内容前请暂停记录。可识别的系统隐私标记始终生效。</value></data>
   <data name="Framelet_ShouldPaste" xml:space="preserve"><value>选中后粘贴到之前的输入框</value></data>

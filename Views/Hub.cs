@@ -48,6 +48,8 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
     private Kit _k;
     private Section _section;
     private int _visibleCount = 12;
+    private int _visibleClips = 12;
+    private bool _onlyFavorites;
     private bool _isAttached, _isDisposed, _isQueued, _confirmClear, _confirmPins;
     private bool _isStacked;
     private int _columns;
@@ -261,6 +263,8 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
         var direction = section > _section ? 1 : -1;
         _section = section;
         _confirmPins = _confirmClear = false;
+        _onlyFavorites = false;
+        _visibleClips = 12;
         _selected.Clear();
         _joining = false;
         Refresh(direction);
@@ -367,37 +371,61 @@ internal sealed class Hub : Border, IMainViewNavigationTopLevelItem, IDisposable
     {
         var shelf = _session.Clipboard;
         if (!shelf.IsEnabled) return Empty(Glyph.ClipboardList, Of("剪贴板历史已关闭", "Clipboard history is off"),
-            Of("当前剪贴板仍可直接贴图。可在模组设置中开启历史。", "Pin the current clipboard at any time. Enable history in mod preferences."));
-        var state = shelf.IsPaused ? Of("已暂停", "Paused") : Of("仅保存在内存", "In memory only");
-        var status = _k.Text($"{state}   ·   {shelf.History.Items.Count} / {_session.Settings.ClipboardCount}", 13, _k.Muted, FontWeight.Medium);
-        var pause = _k.Button(shelf.IsPaused ? Glyph.PlayerPlay : Glyph.PlayerPause, shelf.IsPaused ? Of("继续", "Resume") : Of("暂停", "Pause"), state,
+            Of("仍可贴出当前剪贴板。已收藏的内容保留在本机，重新开启历史后可查看。", "You can still pin the current clipboard. Re-enable history to see favorites saved on this device."));
+        var history = shelf.History;
+        var regular = history.Items.Count - history.StarCount;
+        var state = shelf.IsPaused ? Of("已暂停", "Paused") : Of("普通记录", "Recent");
+        var status = _k.Text($"{state}   ·   {regular} / {_session.Settings.ClipboardCount}", 13, _k.Muted, FontWeight.Medium);
+        var favorites = _k.Button(Glyph.Star, Of($"收藏 {history.StarCount}", $"Saved {history.StarCount}"),
+            _onlyFavorites ? Of("显示全部记录", "Show all entries") : Of("仅显示本机收藏", "Show local favorites only"), () =>
+            {
+                _onlyFavorites = !_onlyFavorites;
+                _visibleClips = 12;
+                _confirmClear = false;
+                Queue();
+            }, _onlyFavorites ? Tone.Accent : Tone.Soft).Named("ClipboardStarred");
+        var pause = _k.Button(shelf.IsPaused ? Glyph.PlayerPlay : Glyph.PlayerPause, shelf.IsPaused ? Of("继续", "Resume") : Of("暂停", "Pause"),
+            shelf.IsPaused ? Of("继续记录", "Resume collection") : Of("暂停记录", "Pause collection"),
             () => shelf.SetPaused(!shelf.IsPaused), Tone.Soft);
-        var clear = _k.Button(Glyph.Trash, _confirmClear ? Of("确认清空", "Confirm") : Of("清空", "Clear"), Of("清空历史", "Clear clipboard history"), () =>
+        if (regular == 0) _confirmClear = false;
+        var clear = _k.Button(Glyph.Trash, _confirmClear ? Of("确认清空", "Confirm") : Of("清空", "Clear"), ClipboardActions.ClearLabel, () =>
         {
             if (_confirmClear) shelf.Clear();
             _confirmClear = !_confirmClear;
             Queue();
-        }, _confirmClear ? Tone.Warning : Tone.Soft);
-        var bar = Columns("*,Auto,Auto", 6, status, pause, clear);
+        }, _confirmClear ? Tone.Warning : Tone.Soft).Named("ClearClipboard");
+        clear.IsEnabled = !_onlyFavorites && regular > 0;
+        var bar = Columns("*,Auto,Auto,Auto", 6, status, favorites, pause, clear);
         var choose = _k.Button(Glyph.Search, Of("选择历史内容", "Search history"), Of("打开剪贴板列表", "Open clipboard picker"), () => _session.Execute(Command.PasteHistory, true), Tone.Soft);
         var pin = _k.Button(Glyph.Pin, Of("选择历史贴图", "Pin from history"), Of("选择一条并贴图", "Pin a selected entry"), () => _session.Execute(Command.PinHistory, true), Tone.Solid).Named("OpenPinHistory");
-        var text = _k.Text(Of("在其他应用的输入框中按历史粘贴快捷键，选中后会尝试返回原位置粘贴。从此处打开时只复制。复制敏感信息前请暂停记录。",
-            "Use the paste-history shortcut while typing in another app to return there. Choosing here copies only. Pause before copying sensitive data."), 12, _k.Muted, wrap: true);
+        var hint = _confirmClear ? Of("只清空普通记录，保留本机收藏。", "Clear unstarred entries only. Favorites stay on this device.") :
+            shelf.FavoriteStatus ?? Of("点星标保存到本机，重启后仍可使用。普通记录只存内存。复制敏感信息前请暂停记录。",
+                "Star an entry to keep it on this device after restart. Other entries stay in memory. Pause before copying sensitive data.");
+        var text = _k.Text(hint, 12, shelf.HasFavoriteError || _confirmClear ? _k.Danger : _k.Muted, wrap: true).Named("ClipboardStatus");
         var content = Col(12, bar, Columns("*,*", 8, choose, pin), text);
-        if (shelf.History.Items.Count == 0) content.Children.Add(Empty(Glyph.ClipboardText, Of("暂无记录", "Clipboard is empty"),
+        if (_onlyFavorites && history.StarCount == 0) content.Children.Add(Empty(Glyph.Star, Of("暂无收藏", "No favorites yet"),
+            Of("再次点击「收藏」显示全部记录，再点记录旁的星标。", "Select Saved again to show all entries, then click the star beside an item.")));
+        else if (history.Items.Count == 0) content.Children.Add(Empty(Glyph.ClipboardText, Of("暂无记录", "Clipboard is empty"),
             Of("新复制的文字、图片和颜色会出现在这里。", "New text, images and colors will appear here.")));
-        foreach (var entry in shelf.History.Items.Take(12))
+        var items = _onlyFavorites ? history.Items.Where(history.IsStarred) : history.Items;
+        var index = 0;
+        foreach (var entry in items.Take(_visibleClips))
         {
             var visual = Visual(entry, 44, 60);
             var title = entry.Kind == ClipKind.Image ? Of("图片 ", "Image ") + entry.Dimensions : entry.Preview;
             var details = Col(4, _k.Text(title, 13, _k.Ink, FontWeight.Medium), _k.Text(entry.Time.LocalDateTime.ToString("g"), 11.5, _k.Muted));
-            var actions = Row(1, Small(Glyph.Copy, Of("复制", "Copy"), () => _session.Use(entry, PinAction.Copy)),
+            var starred = history.IsStarred(entry);
+            var star = ClipboardActions.StarButton(_k, starred, () => shelf.ToggleStar(entry), false).Named("ClipboardStar." + index);
+            var actions = Row(1, star, Small(Glyph.Copy, Of("复制", "Copy"), () => _session.Use(entry, PinAction.Copy)).Named("ClipboardCopy." + index),
                 Small(Glyph.Pin, Of("贴图", "Pin"), () => _session.Use(entry, PinAction.Clone)),
-                Small(Glyph.X, Of("移除", "Remove"), () => shelf.Forget(entry)));
+                Small(Glyph.X, ClipboardActions.RemoveLabel(starred), () => shelf.Forget(entry)).Named("ClipboardRemove." + index));
             var row = _k.Card(Columns("Auto,*,Auto", 10, visual, details.CenterLeft(), actions), 11, 9);
-            RevealTile(row, "history/" + entry.Id, content.Children.Count - 3);
+            RevealTile(row, "history/" + entry.Id, index++);
             content.Children.Add(row);
         }
+        if (index < (_onlyFavorites ? history.StarCount : history.Items.Count))
+            content.Children.Add(_k.Button(Glyph.ChevronDown, Of("显示更多", "Show more"), Of("显示更多", "Show more"),
+                () => { _visibleClips += 12; Queue(); }, Tone.Soft).Named("MoreClipboard"));
         return content;
     }
 

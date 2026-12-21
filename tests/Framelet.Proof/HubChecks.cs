@@ -56,7 +56,8 @@ internal static class HubChecks
                 LocaleManager.CurrentLocale = chinese ? LocaleName.ZhHans : LocaleName.En;
                 var settings = new FrameletSettings { Theme = chinese ? ThemeChoice.Light : ThemeChoice.Dark, HasNotifications = false };
                 var log = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Framelet.Hub.Proof");
-                await using var session = new FrameletSession(host.Services, settings, host.DataDirectory, default, log);
+                var root = Path.Combine(host.DataDirectory, chinese ? "hub-zh" : "hub-en");
+                await using var session = new FrameletSession(host.Services, settings, root, default, log);
                 session.Start();
                 using var page = new Hub(HostChecks.Id, session, () => { });
                 var shots = session.Recent.History;
@@ -109,7 +110,35 @@ internal static class HubChecks
                         Click(window, Find<Button>(page, "Page." + tab));
                         await SettleAsync(host, window);
                         await Task.Delay(225);
+                        if (tab == "Clipboard")
+                        {
+                            Click(window, Find<Button>(page, "ClipboardStar.1"));
+                            await session.Clipboard.FavoritesReady;
+                            await SettleAsync(host, window);
+                            check(session.Clipboard.History.StarCount == 1 && session.Clipboard.History.IsStarred(Clip.Plain("#096D65")) &&
+                                Directory.GetFiles(Path.Combine(root, "clipboard-favorites"), "*.txt").Length == 1,
+                                "a workspace star saves the selected color and updates its count");
+                        }
                         Renders.Save(page, output, "hub-" + tab.ToLowerInvariant() + suffix);
+                        if (tab == "Clipboard")
+                        {
+                            Click(window, Find<Button>(page, "ClipboardStarred"));
+                            await SettleAsync(host, window);
+                            check(page.GetVisualDescendants().OfType<Button>().Count(button =>
+                                    AutomationProperties.GetAutomationId(button)?.StartsWith("Framelet.ClipboardStar.") == true) == 1 &&
+                                !Find<Button>(page, "ClearClipboard").IsEffectivelyEnabled, "the workspace filters saved items and protects hidden recent entries");
+                            Click(window, Find<Button>(page, "ClipboardCopy.0"));
+                            await SettleAsync(host, window);
+                            check(await window.Clipboard!.TryGetTextAsync() == "#096D65" && session.Clipboard.History.StarCount == 1,
+                                "copying a workspace favorite promotes it without losing its star");
+                            Click(window, Find<Button>(page, "ClipboardStarred"));
+                            await SettleAsync(host, window);
+                            Click(window, Find<Button>(page, "ClearClipboard"));
+                            await SettleAsync(host, window);
+                            Click(window, Find<Button>(page, "ClearClipboard"));
+                            await SettleAsync(host, window);
+                            check(session.Clipboard.History.Items is [{ Text: "#096D65" }], "workspace clear leaves the local favorite available");
+                        }
                     }
                     Click(window, Find<Button>(page, "Palette.Peach"));
                     await SettleAsync(host, window);
@@ -129,6 +158,18 @@ internal static class HubChecks
                     var next = Find<Button>(page, "Launch.Ask");
                     check(first.TranslatePoint(default, page)?.Y < next.TranslatePoint(default, page)?.Y && first.Bounds.Width >= 400,
                         "narrow host stacks launch controls without horizontal scrolling");
+                    Click(window, Find<Button>(page, "Page.Clipboard"));
+                    await SettleAsync(host, window);
+                    await Task.Delay(275);
+                    Renders.Save(page, output, "hub-clipboard-narrow" + suffix);
+                    var remove = Find<Button>(page, "ClipboardRemove.0");
+                    check(remove.TranslatePoint(new Point(remove.Bounds.Width, 0), page) is { X: <= 472 } &&
+                        Find<Button>(page, "ClipboardStarred").Bounds.Width > 60, "narrow clipboard workspace keeps star filter and row actions in bounds");
+                    Click(window, remove);
+                    await session.Clipboard.FavoritesReady;
+                    await SettleAsync(host, window);
+                    check(session.Clipboard.History.StarCount == 0 && !Directory.EnumerateFiles(Path.Combine(root, "clipboard-favorites")).Any(),
+                        "workspace removal deletes the saved copy");
                     if (!chinese) await CaptureWithPopupAsync(host, session, check);
                 }
                 finally { window.Close(); }

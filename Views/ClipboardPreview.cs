@@ -23,10 +23,12 @@ internal sealed partial class ClipboardBrowser
 
     private void ToggleFavorites()
     {
+        if (_isConfirming) { _isConfirming = false; UpdateActions(); }
         _onlyStars = !_onlyStars;
         _k.Motion.Enter(_showLook ? _preview : _scroll, y: 3, duration: 130);
         _k.SetTone(_favorites, _onlyStars ? Tone.Accent : Tone.Plain);
         Refresh(true);
+        UpdateFooter();
         FocusQuery();
     }
 
@@ -36,12 +38,7 @@ internal sealed partial class ClipboardBrowser
         FocusQuery();
     }
 
-    private Button StarButton(Clip clip)
-    {
-        var saved = _shelf.History.IsStarred(clip);
-        var label = saved ? Of("取消收藏", "Remove favorite") : Of("收藏至过期或删除", "Favorite until expiry or deletion");
-        return _k.Button(Glyph.Star, null, label + "  Ctrl / ⌘ + S", () => Star(clip), saved ? Tone.Accent : Tone.Plain, 28, 15);
-    }
+    private Button StarButton(Clip clip) => ClipboardActions.StarButton(_k, _shelf.History.IsStarred(clip), () => Star(clip), true);
 
     private void ToggleLook()
     {
@@ -104,7 +101,7 @@ internal sealed partial class ClipboardBrowser
         var down = _k.Button(Glyph.ChevronDown, null, Of("下一条  ↓", "Next  ↓"), () => Move(1), height: 28);
         up.IsEnabled = _active > 0;
         down.IsEnabled = _active + 1 < _results.Length;
-        var head = Columns("Auto,*,Auto,Auto,Auto", 4, back, label, StarButton(item), up, down);
+        var head = Columns("Auto,*,Auto,Auto,Auto", 4, back, label, StarButton(item).Named("PreviewStar"), up, down);
         Control body;
         if (item.Thumbnail is { } bytes)
         {

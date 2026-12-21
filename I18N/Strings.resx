@@ -110,14 +110,14 @@
   <data name="Framelet_CanPinText" xml:space="preserve"><value>Pin clipboard text and HEX colors</value></data>
   <data name="Framelet_NoteSize" xml:space="preserve"><value>Text pin font size</value></data>
   <data name="Framelet_Group_Clipboard" xml:space="preserve"><value>Clipboard history</value></data>
-  <data name="Framelet_IsClipboardEnabled" xml:space="preserve"><value>Remember copied text and images in memory</value></data>
-  <data name="Framelet_IsClipboardEnabled_Help" xml:space="preserve"><value>Starts when the mod is enabled. Pausing stops new entries. Turning off clears this list. No clipboard archive is written to disk.</value></data>
+  <data name="Framelet_IsClipboardEnabled" xml:space="preserve"><value>Keep clipboard history</value></data>
+  <data name="Framelet_IsClipboardEnabled_Help" xml:space="preserve"><value>Only starred text, colors and images are saved on this device across restarts. Turning history off clears in-memory entries and hides favorites.</value></data>
   <data name="Framelet_CanRememberImages" xml:space="preserve"><value>Keep copied images</value></data>
   <data name="Framelet_CanRememberText" xml:space="preserve"><value>Keep plain text and colors</value></data>
-  <data name="Framelet_ClipboardCount" xml:space="preserve"><value>Maximum clipboard entries</value></data>
-  <data name="Framelet_ClipboardMB" xml:space="preserve"><value>Clipboard memory budget (MiB)</value></data>
-  <data name="Framelet_ClipboardMinutes" xml:space="preserve"><value>Clear entries after this many minutes</value></data>
-  <data name="Framelet_ClipboardMinutes_Help" xml:space="preserve"><value>0 keeps entries until the mod is disabled or the list is cleared.</value></data>
+  <data name="Framelet_ClipboardCount" xml:space="preserve"><value>Maximum unstarred entries</value></data>
+  <data name="Framelet_ClipboardMB" xml:space="preserve"><value>Memory for unstarred entries (MiB)</value></data>
+  <data name="Framelet_ClipboardMinutes" xml:space="preserve"><value>Keep unstarred entries for this many minutes</value></data>
+  <data name="Framelet_ClipboardMinutes_Help" xml:space="preserve"><value>Use 0 to disable expiry. Favorites are exempt from these limits. Unstar or remove an item to delete its saved copy.</value></data>
   <data name="Framelet_IsPrivateFilterEnabled" xml:space="preserve"><value>Skip likely passwords, codes and private keys</value></data>
   <data name="Framelet_IsPrivateFilterEnabled_Help" xml:space="preserve"><value>Filtering is best effort. Pause before copying anything sensitive. System exclusion flags are always respected when available.</value></data>
   <data name="Framelet_ShouldPaste" xml:space="preserve"><value>Paste into the previous input after choosing</value></data>
