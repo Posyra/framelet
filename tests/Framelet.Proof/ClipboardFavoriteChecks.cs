@@ -145,6 +145,17 @@ internal static class ClipboardFavoriteChecks
             var store = new ClipboardFavorites(root.FullName);
             check(store.Load(default) is { Items.Count: 0, HasErrors: false } && !Directory.Exists(directory),
                 "an empty profile does not create a clipboard archive");
+            foreach (var (width, height) in new[] { (512, 32769), (65541, 11) })
+            {
+                using var surface = CaptureSurface.Create(width, height);
+                surface.Erase(SkiaSharp.SKColors.CornflowerBlue);
+                surface.Erase(SkiaSharp.SKColors.Coral, new(width / 2, height / 2, width, height));
+                surface.SetImmutable();
+                var source = Clip.Picture(surface);
+                var restored = Clip.FromSavedPng(source.Png!, source.Id, source.Time, default);
+                check(restored.PagePreview!.AsSpan().SequenceEqual(source.PagePreview) && restored.Width == width && restored.Height == height,
+                    $"saved {width} × {height} page rebuilds the exact bounded preview");
+            }
             var time = DateTimeOffset.Now.AddDays(-90);
             var note = Clip.Plain("  coast\r\n\t海岸 🚋\n\0end  ", time);
             var color = Clip.Plain("rgb(41, 137, 112)", time.AddSeconds(10));

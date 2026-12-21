@@ -40,7 +40,7 @@ internal sealed class SaveImage
             else if (!KeepPng(format) || !output.CanRead || !output.CanSeek) _page.WritePng(output, token);
             else
             {
-                using var preview = Clip.PagePreviewBuffer(_page.Size);
+                using var preview = PreviewGrid.CreateBuffer(_page.Size);
                 _page.WritePng(output, token, preview);
                 // Flush any write error before the optional history readback.
                 output.Flush();

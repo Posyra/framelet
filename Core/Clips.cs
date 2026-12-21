@@ -52,19 +52,13 @@ internal sealed record Clip
 
     public static Clip FromPage(PageRender page, CancellationToken token, DateTimeOffset? timestamp = null)
     {
-        using var preview = PagePreviewBuffer(page.Size);
+        using var preview = PreviewGrid.CreateBuffer(page.Size);
         // The clipboard requires one byte array. For a large page use a private
         // spool, avoiding the doubling and final full-size copy of a MemoryStream.
         using Stream encoded = CaptureSurface.PreferMapping(page.Size.Width, page.Size.Height) ? CaptureSurface.Temporary() : new MemoryStream();
         page.WritePng(encoded, token, preview);
         if (encoded.Length > Array.MaxLength) throw new InvalidDataException("The PNG cannot fit in a single clipboard item.");
         return EncodedPage(encoded, page.Size, preview, token, timestamp);
-    }
-
-    internal static SKBitmap PagePreviewBuffer(SKSizeI size)
-    {
-        var ratio = Math.Min(1, Math.Min(4096d / Math.Max(size.Width, size.Height), Math.Sqrt(4194304d / size.Width / size.Height)));
-        return Pixels.New(Math.Max(1, (int)Math.Round(size.Width * ratio)), Math.Max(1, (int)Math.Round(size.Height * ratio)));
     }
 
     // Only consume an exclusive handle to our own finished, flattened PNG. The
@@ -95,9 +89,7 @@ internal sealed record Clip
             using var image = Pixels.Decode(png);
             return Picture(png, id, image.Info.Size, image, false, time);
         }
-        using var page = PagePng.Open(png, size, token);
-        using var preview = PagePreviewBuffer(size);
-        new PreviewGrid(size, preview).Add(page, 0, size.Height);
+        using var preview = PagePng.Open(png, size, token, previewOnly: true);
         return Picture(png, id, size, preview, true, time);
     }
 

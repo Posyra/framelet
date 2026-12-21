@@ -19,13 +19,13 @@ internal static partial class PagePng
         return size.Width > 0 && size.Height > 0;
     }
 
-    public static SKBitmap Open(byte[] bytes, SKSizeI expected, CancellationToken token = default)
+    public static SKBitmap Open(byte[] bytes, SKSizeI expected, CancellationToken token = default, bool previewOnly = false)
     {
         using var input = new MemoryStream(bytes, false);
-        return Open(input, expected, token);
+        return Open(input, expected, token, previewOnly);
     }
 
-    public static SKBitmap Open(Stream input, SKSizeI expected, CancellationToken token)
+    public static SKBitmap Open(Stream input, SKSizeI expected, CancellationToken token, bool previewOnly = false)
     {
         token.ThrowIfCancellationRequested();
         Span<byte> header = stackalloc byte[33];
@@ -36,7 +36,17 @@ internal static partial class PagePng
         if (size.Width > int.MaxValue / 4) throw new InvalidDataException("Row cannot be addressed by Skia.");
         // A rotated page can be much wider than the original display. Decode it
         // in horizontal strips too, without allocating an untrusted, full-width row.
-        if (size.Width > 65536) return WidePage(raw, payload, size, token);
+        if (size.Width > 65536)
+        {
+            var wide = WidePage(raw, payload, size, token);
+            if (!previewOnly) return wide;
+            using (wide)
+            {
+                var preview = PreviewGrid.CreateBuffer(size);
+                try { new PreviewGrid(size, preview).Add(wide, 0, size.Height); return preview; }
+                catch { preview.Dispose(); throw; }
+            }
+        }
         var stride = checked(size.Width * 4);
         var scan = new byte[checked(stride + 1)];
         var rows = Math.Min(CaptureSurface.BandHeight(size.Width), size.Height);
@@ -44,10 +54,13 @@ internal static partial class PagePng
         using var pixels = straight.PeekPixels();
         // Never reserve a file based on an incoming IHDR. Grow only as validated
         // rows arrive, then transfer ownership to the immutable Skia reference.
-        using var backing = CaptureSurface.PreferMapping(size.Width, size.Height) ? CaptureSurface.Temporary() : null;
-        var result = backing is null ? CaptureSurface.Create(size.Width, size.Height) : null;
+        // A favorite needs display pixels at startup. Reduce each band as it arrives instead of
+        // expanding the entire scrolling capture into a potentially multi-gigabyte temporary file.
+        using var backing = !previewOnly && CaptureSurface.PreferMapping(size.Width, size.Height) ? CaptureSurface.Temporary() : null;
+        var result = previewOnly ? PreviewGrid.CreateBuffer(size) : backing is null ? CaptureSurface.Create(size.Width, size.Height) : null;
         try
         {
+            var grid = previewOnly && result is not null ? new PreviewGrid(size, result) : null;
             for (var y = 0; y < size.Height;)
             {
                 var count = Math.Min(size.Height - y, rows);
@@ -60,8 +73,9 @@ internal static partial class PagePng
                     for (var i = 4; i < line.Length; i++) line[i] = unchecked((byte)(line[i] + line[i - 4]));
                     line.CopyTo(straight.GetPixelSpan(0, row));
                 }
-                using var tile = result is null ? CaptureSurface.Create(size.Width, count) : CaptureSurface.Rows(result, y, count);
+                using var tile = result is null || previewOnly ? CaptureSurface.Create(size.Width, count) : CaptureSurface.Rows(result, y, count);
                 if (!pixels.ReadPixels(tile.Info, tile.GetPixels(), tile.RowBytes)) throw new InvalidDataException("Invalid page rows.");
+                grid?.Add(tile, 0, count);
                 backing?.Write(tile.GetPixelSpan());
                 y += count;
             }

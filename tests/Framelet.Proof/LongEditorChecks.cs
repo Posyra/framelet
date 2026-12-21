@@ -175,6 +175,10 @@ internal static class LongEditorChecks
             await editor.Pending.WaitAsync(TimeSpan.FromSeconds(10));
             var clip = copied ?? throw new InvalidOperationException("No page on Copy");
             check(clip.Png!.AsSpan().SequenceEqual(data) && clip.PagePreview is not null, "copy uses the same complete PNG as save plus a bounded preview");
+            using (var preview = PagePng.Open(data, size, previewOnly: true))
+            using (var original = clip.OpenDisplay(22))
+                check(preview.Info.Size == original.Info.Size && preview.GetPixelSpan().SequenceEqual(original.GetPixelSpan()),
+                    "a streaming favorite preview matches all pixels of the editor preview, including transparency and band edges");
             using var restored = clip.Open(22);
             check(restored.GetPixelSpan().SequenceEqual(decoded.GetPixelSpan()), "opening a captured page for editing does not use the input size budget");
             var clipboard = editor.Clipboard ?? throw new InvalidOperationException();

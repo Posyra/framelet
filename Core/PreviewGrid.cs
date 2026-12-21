@@ -15,6 +15,12 @@ internal sealed class PreviewGrid
     private readonly Sample[] _columns;
     private int _read, _written;
 
+    public static SKBitmap CreateBuffer(SKSizeI size)
+    {
+        var ratio = Math.Min(1, Math.Min(4096d / Math.Max(size.Width, size.Height), Math.Sqrt(4194304d / size.Width / size.Height)));
+        return Pixels.New(Math.Max(1, (int)Math.Round(size.Width * ratio)), Math.Max(1, (int)Math.Round(size.Height * ratio)));
+    }
+
     public PreviewGrid(SKSizeI size, SKBitmap output)
     {
         if (output.Width > size.Width || output.Height > size.Height || output.ColorType != SKColorType.Bgra8888)
