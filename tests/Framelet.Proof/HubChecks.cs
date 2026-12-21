@@ -359,6 +359,13 @@ internal static class HubChecks
             await WaitAsync(() => opened.Any(w => w.GetType().Name == "ClipboardPicker"));
             var history = opened.Last(w => w.GetType().Name == "ClipboardPicker");
             await SettleAsync(host, history);
+            KeyPress(history, Key.S, KeyModifiers.Control);
+            await WaitAsync(() => page.GetVisualDescendants().OfType<Button>().Any(button =>
+                AutomationProperties.GetAutomationId(button) == "Framelet.ClipboardStar.0" &&
+                button.GetVisualDescendants().OfType<Tabler.Avalonia.TablerIcon>().Any(icon => icon.IsFilled)));
+            var favorites = Path.Combine(host.GetModDataDirectory(HostChecks.Id), "clipboard-favorites");
+            check(Directory.GetFiles(favorites, "*.png").Length == 1 && await clipboard.TryGetTextAsync() == "#096D65",
+                "the packaged picker saves its selected image in the host mod directory without overwriting the clipboard");
             KeyPress(history, Key.Enter);
             await WaitAsync(() => opened.Count(w => w.GetType().Name == "PinWindow" && w.IsVisible) == 2);
             var previousPin = opened.Last(w => w.GetType().Name == "PinWindow");
@@ -398,5 +405,40 @@ internal static class HubChecks
             for (var i = 0; i < 90 && !ready(); i++) { await host.DrainUIAsync(); await Task.Delay(35); }
             if (!ready()) throw new InvalidOperationException("No expected mod window. Opened " + string.Join(", ", opened.Select(w => w.GetType().Name)));
         }
+    }
+
+    public static async Task CheckRestoredFavoriteAsync(IModTestContext host, Action<bool, string> check)
+    {
+        var main = host.Services.GetRequiredService<MainViewModel>();
+        var page = (Control)main.Items.Single(i => i.Tag as string == HostChecks.Id).Route!;
+        var window = new Window { Width = 1050, Height = 765, Content = page };
+        window.Show();
+        try
+        {
+            await SettleAsync(host, window);
+            Click(window, Find<Button>(page, "Page.Clipboard"));
+            await SettleAsync(host, window);
+            Click(window, Find<Button>(page, "ClipboardStarred"));
+            await AppearanceChecks.UntilAsync(host, () => page.GetVisualDescendants().OfType<Button>().Any(button =>
+                AutomationProperties.GetAutomationId(button) == "Framelet.ClipboardCopy.0"));
+            await SettleAsync(host, window);
+            var clipboard = window.Clipboard ?? throw new InvalidOperationException("Expected the isolated test clipboard.");
+            var directory = Path.Combine(host.GetModDataDirectory(HostChecks.Id), "clipboard-favorites");
+            var saved = await File.ReadAllBytesAsync(Directory.GetFiles(directory, "*.png").Single());
+            using var expected = Pixels.Decode(saved);
+            check(await clipboard.TryGetTextAsync() == "#096D65" && !Find<Button>(page, "ClearClipboard").IsEffectivelyEnabled,
+                "reloading the packaged mod restores favorites without touching the current clipboard");
+            Click(window, Find<Button>(page, "ClipboardCopy.0"));
+            for (var i = 0; i < 100 && await clipboard.TryGetBitmapAsync() is null; i++) await Task.Delay(25);
+            using var actual = Pixels.FromAvalonia(await clipboard.TryGetBitmapAsync() ?? throw new InvalidDataException("Missing restored image."));
+            check(expected.GetPixelSpan().SequenceEqual(actual.GetPixelSpan()), "copy from the reloaded ZIP restores every pixel of the saved image");
+            await SettleAsync(host, window);
+            Click(window, Find<Button>(page, "ClipboardRemove.0"));
+            await AppearanceChecks.UntilAsync(host, () => !Directory.EnumerateFiles(directory).Any());
+            await SettleAsync(host, window);
+            check(!page.GetVisualDescendants().OfType<Button>().Any(button => AutomationProperties.GetAutomationId(button) == "Framelet.ClipboardStar.0"),
+                "removing the restored item in the packaged workspace clears its file and row");
+        }
+        finally { window.Content = null; window.Close(); await host.DrainUIAsync(); }
     }
 }
