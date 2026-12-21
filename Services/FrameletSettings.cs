@@ -454,9 +454,11 @@ public sealed partial class FrameletSettings : ObservableObject
     [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Clipboard, Min = 1, Max = 250)]
     public int ClipboardCount { get; set => SetProperty(ref field, Math.Clamp(value, 1, 250)); } = 50;
 
+    internal const int MaxClipboardMB = 180;
+
     [DynamicLocaleKey(LocaleKey.Framelet_ClipboardMB)]
-    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Clipboard, Min = 4, Max = 180)]
-    public int ClipboardMB { get; set => SetProperty(ref field, Math.Clamp(value, 4, 180)); } = 48;
+    [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Clipboard, Min = 4, Max = MaxClipboardMB)]
+    public int ClipboardMB { get; set => SetProperty(ref field, Math.Clamp(value, 4, MaxClipboardMB)); } = 48;
 
     [DynamicLocaleKey(LocaleKey.Framelet_ClipboardMinutes, LocaleKey.Framelet_ClipboardMinutes_Help)]
     [SettingsIntegerItem(Group = LocaleKey.Framelet_Group_Clipboard, Min = 0, Max = 1440)]

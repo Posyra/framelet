@@ -11,7 +11,7 @@ internal static partial class PagePng
     public static bool ReadHeader(ReadOnlySpan<byte> bytes, out SKSizeI size)
     {
         size = default;
-        if (bytes.Length < 33 || !bytes[..8].SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }) ||
+        if (bytes.Length < 33 || !bytes.StartsWith(Signature) ||
             BinaryPrimitives.ReadInt32BigEndian(bytes[8..]) != 13 || !bytes.Slice(12, 4).SequenceEqual("IHDR"u8) ||
             !bytes.Slice(24, 5).SequenceEqual(new byte[] { 8, 6, 0, 0, 0 }) ||
             BinaryPrimitives.ReadUInt32BigEndian(bytes[29..]) != Checksum("IHDR"u8, bytes.Slice(16, 13))) return false;

@@ -11,12 +11,14 @@ namespace Posyra.Framelet.Core;
 /// </summary>
 internal static partial class PagePng
 {
+    internal static ReadOnlySpan<byte> Signature => [137, 80, 78, 71, 13, 10, 26, 10];
+
     public static void Write(Stream output, SKSizeI size, Action<SKCanvas, int, int> paint, CancellationToken token, SKBitmap? preview = null, Action<int>? progress = null)
     {
         token.ThrowIfCancellationRequested();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Height);
-        output.Write([137, 80, 78, 71, 13, 10, 26, 10]);
+        output.Write(Signature);
         Span<byte> header = stackalloc byte[13];
         BinaryPrimitives.WriteInt32BigEndian(header, size.Width);
         BinaryPrimitives.WriteInt32BigEndian(header[4..], size.Height);

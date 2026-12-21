@@ -10,6 +10,8 @@ internal enum ClipKind { Text, Image, Color }
 /// <summary>One self-contained clipboard item, never a pointer into another app or a path to its files.</summary>
 internal sealed record Clip
 {
+    public const int MaxTextLength = 256_000;
+
     public required string Id { get; init; }
     public required DateTimeOffset Time { get; init; }
     public required ClipKind Kind { get; init; }
@@ -44,12 +46,7 @@ internal sealed record Clip
         }
         var png = Pixels.Encode(bitmap);
         if (png.Length > Pixels.MaxBytes) throw new InvalidDataException("Image exceeds the encoded image budget.");
-        using var thumb = Pixels.Shrink(bitmap, 360);
-        return new Clip
-        {
-            Kind = ClipKind.Image, Time = timestamp ?? DateTimeOffset.Now, Width = bitmap.Width, Height = bitmap.Height,
-            Id = "i" + Convert.ToHexString(SHA256.HashData(png)), Png = png, Thumbnail = Pixels.Encode(thumb)
-        };
+        return Picture(png, PictureId(png), bitmap.Info.Size, bitmap, false, timestamp);
     }
 
     public static Clip FromPage(PageRender page, CancellationToken token, DateTimeOffset? timestamp = null)
@@ -83,12 +80,34 @@ internal sealed record Clip
             encoded.ReadExactly(png.AsSpan(offset, count));
             offset += count;
         }
-        using var thumb = Pixels.Shrink(preview, 360);
+        return Picture(png, PictureId(png), size, preview, true, timestamp);
+    }
+
+    private static string PictureId(byte[] png) => "i" + Convert.ToHexString(SHA256.HashData(png));
+
+    // Rebuild only the display buffers. Re-encoding the source pixels would change the clipboard identity.
+    internal static Clip FromSavedPng(byte[] png, string id, DateTimeOffset time, CancellationToken token)
+    {
+        if (!png.AsSpan().StartsWith(PagePng.Signature) || id != PictureId(png)) throw new InvalidDataException();
+        if (!PagePng.ReadHeader(png, out var size) || !PageRender.NeedsBands(size.Width, size.Height))
+        {
+            using var image = Pixels.Decode(png);
+            return Picture(png, id, image.Info.Size, image, false, time);
+        }
+        using var page = PagePng.Open(png, size, token);
+        using var preview = PagePreviewBuffer(size);
+        new PreviewGrid(size, preview).Add(page, 0, size.Height);
+        return Picture(png, id, size, preview, true, time);
+    }
+
+    private static Clip Picture(byte[] png, string id, SKSizeI size, SKBitmap display, bool isPage, DateTimeOffset? timestamp)
+    {
+        using var thumb = Pixels.Shrink(display, 360);
         return new Clip
         {
             Kind = ClipKind.Image, Time = timestamp ?? DateTimeOffset.Now, Width = size.Width, Height = size.Height,
-            Id = "i" + Convert.ToHexString(SHA256.HashData(png)), Png = png,
-            Thumbnail = Pixels.Encode(thumb), PagePreview = Pixels.Encode(preview)
+            Id = id, Png = png,
+            Thumbnail = Pixels.Encode(thumb), PagePreview = isPage ? Pixels.Encode(display) : null
         };
     }
 

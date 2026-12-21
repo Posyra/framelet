@@ -18,7 +18,7 @@ internal static class ClipPrivacy
     public static bool LooksSensitive(string value)
     {
         var text = value.Trim();
-        if (text.Length == 0 || text.Length > 256_000) return true;
+        if (text.Length == 0 || text.Length > Clip.MaxTextLength) return true;
         if (text.Length is >= 4 and <= 8 && text.All(char.IsDigit)) return true;
         if (text.Contains("PRIVATE KEY-----", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("Authorization: Bearer", StringComparison.OrdinalIgnoreCase) ||

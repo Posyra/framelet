@@ -184,7 +184,7 @@ internal sealed class ClipboardShelf(IClipboard clipboard, FrameletSettings sett
         }
         if (!formats.Contains(DataFormat.Text) || !isExplicit && !settings.CanRememberText) return null;
         var value = await source.TryGetTextAsync().WaitAsync(token);
-        if (string.IsNullOrWhiteSpace(value) || value.Length > 256_000 || (!isExplicit && settings.IsPrivateFilterEnabled && ClipPrivacy.LooksSensitive(value))) return null;
+        if (string.IsNullOrWhiteSpace(value) || value.Length > Clip.MaxTextLength || (!isExplicit && settings.IsPrivateFilterEnabled && ClipPrivacy.LooksSensitive(value))) return null;
         return Clip.Plain(value);
     }
 
