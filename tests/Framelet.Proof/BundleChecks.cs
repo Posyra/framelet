@@ -5,6 +5,8 @@ using Everywhere.Modding.DevHost;
 using Everywhere.Modding.Testing;
 using Everywhere.ProcessIsolation.ModDevHost;
 using Everywhere.Views;
+using Posyra.Framelet.Core;
+using Posyra.Framelet.Services;
 using static Posyra.Framelet.Proof.PackageChecks;
 
 namespace Posyra.Framelet.Proof;
@@ -44,6 +46,13 @@ internal static class BundleChecks
             var settingsFile = Path.Combine(session.ProfileDirectory, "user", "mods-data", ModId, "settings.json");
             var pause = await session.SetModEnabledAsync(ModId, false, cancellationToken: token);
             if (!pause.IsSuccess || !File.Exists(settingsFile)) throw new InvalidOperationException("Old profile is missing mod settings.");
+            // Seed the preview's documented on-disk layout, independently of any live clipboard.
+            var favorites = new ClipboardFavorites(Path.GetDirectoryName(settingsFile)!);
+            var swatch = Clip.Plain("#18A4A1");
+            using var pixels = PixelChecks.Pattern(136, 82);
+            var picture = Clip.Picture(pixels);
+            favorites.Save(swatch);
+            favorites.Save(picture);
             var settings = JsonNode.Parse(await File.ReadAllTextAsync(settingsFile, token))!.AsObject();
             settings["CaptureKey"] = "Ctrl+Shift+F8";
             settings["PinOpacity"] = 73;
@@ -64,6 +73,11 @@ internal static class BundleChecks
             // settings engine before we inspect the durable result, without a timing guess.
             var flush = await session.SetModEnabledAsync(ModId, false, cancellationToken: token);
             check(flush.IsSuccess, "the updated mod closes its settings engine cleanly");
+            var (loaded, hasErrors) = favorites.Load(token);
+            var image = loaded.SingleOrDefault(item => item.Id == picture.Id);
+            check(!hasErrors && loaded.Any(item => item.Text == swatch.Text) && image is not null &&
+                favorites.ReadOriginal(image, token).Png!.AsSpan().SequenceEqual(picture.Png),
+                "the upgrade retains saved color and original PNG bytes independently of in-memory history");
             var migrated = JsonNode.Parse(await File.ReadAllTextAsync(settingsFile, token))!.AsObject();
             check(migrated["Palette"]?.GetValue<int>() == (int)Posyra.Framelet.Services.PaletteChoice.Everywhere &&
                 migrated["ClientPaletteRevision"]?.GetValue<int>() == 1, "the old default color pair now follows the client");
