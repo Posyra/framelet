@@ -67,6 +67,10 @@ internal static class ChatToolChecks
         try
         {
             await SettleAsync(host, chat);
+            var hasStarters = chat.FindControl<Control>("ChatEmptyStateView") is not null;
+            int Starts(string name) => chat.GetVisualDescendants().OfType<Button>().Count(b => b.Name == "FrameletStart" + name);
+            check(Starts("Capture") == (hasStarters ? 1 : 0) && Starts("History") == (hasStarters ? 1 : 0),
+                $"the API exposes starter actions only on a host with an empty-state footer ({hasStarters})");
             var attachments = chat.FindControl<Button>("AddAttachmentButton")!;
             var flyout = (Flyout)attachments.Flyout!;
             var menu = ((Control)flyout.Content!).GetLogicalDescendants().OfType<ItemsControl>().Single(x => x.Name == "AddAttachmentMenuItemsControl");
@@ -76,11 +80,13 @@ internal static class ChatToolChecks
                 "posyra.framelet.attach", "posyra.framelet.scroll", "PasteClipboardMenuItem", "posyra.framelet.history", "AttachFileMenuItem"]),
                 "history and capture actions follow the corresponding native menu items without reordering them");
             await Set("ShowChatTools", false);
-            check(Items().SequenceEqual(native), "disabling chat integration restores the exact original attachment controls");
+            check(Items().SequenceEqual(native) && Starts("Capture") == 0 && Starts("History") == 0,
+                "disabling chat integration restores the exact original attachment controls and empty state");
             await Set("ShowChatTools", true);
             check(Items().Length == 7, "re-enabling chat tools restores each item once");
             await Set("IsClipboardEnabled", false);
-            check(Items().Length == 6 && !Items().Any(i => i.Name == "posyra.framelet.history"),
+            check(Items().Length == 6 && !Items().Any(i => i.Name == "posyra.framelet.history") && Starts("History") == 0 &&
+                Starts("Capture") == (hasStarters ? 1 : 0),
                 "disabling history leaves both screenshot actions intact");
             await Set("IsClipboardEnabled", true);
             var clipboard = chat.Clipboard!;

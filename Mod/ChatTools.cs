@@ -1,6 +1,9 @@
 using System.ComponentModel;
 using System.Reactive.Disposables;
+using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -20,7 +23,8 @@ internal sealed class ChatTools(IChatApi chat, FrameletSession session) : IDispo
 {
     private readonly List<IDisposable> _actions = [];
     private IDisposable? _pin;
-    private IDisposable? _history;
+    private IDisposable? _history, _starters;
+    private (bool History, bool Capsule)? _starterOptions;
     private bool _disposed;
 
     public void Start()
@@ -32,7 +36,8 @@ internal sealed class ChatTools(IChatApi chat, FrameletSession session) : IDispo
     private void Changed(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is not (nameof(FrameletSettings.ShowChatTools) or nameof(FrameletSettings.CanPinText) or
-            nameof(FrameletSettings.AllowCompanionPins) or nameof(FrameletSettings.IsClipboardEnabled))) return;
+            nameof(FrameletSettings.AllowCompanionPins) or nameof(FrameletSettings.IsClipboardEnabled) or
+            nameof(FrameletSettings.AllowChatletActions))) return;
         if (Dispatcher.UIThread.CheckAccess()) Configure();
         else Dispatcher.UIThread.Post(Configure);
     }
@@ -68,6 +73,7 @@ internal sealed class ChatTools(IChatApi chat, FrameletSession session) : IDispo
             _history ??= MenuItem("posyra.framelet.history", LocaleKey.Framelet_ChatHistory, TablerIconKind.ClipboardText,
                 session.AttachHistory, ChatSlotPlacement.After(ChatSlotIds.BuiltInAttachmentsClipboard));
         else { _history?.Dispose(); _history = null; }
+        ConfigureStarters();
         if (!settings.AllowCompanionPins || !settings.CanPinText)
         {
             _pin?.Dispose();
@@ -99,6 +105,58 @@ internal sealed class ChatTools(IChatApi chat, FrameletSession session) : IDispo
         }, ChatSlotPlacement.After(ChatSlotIds.BuiltInTranscriptCopy));
     }
 
+    // v1.1 adds a footer underneath the host's strategies. Keep v1.0 free of hidden
+    // contributions and never override the built-in greeting, avatar or strategy grid.
+    private void ConfigureStarters()
+    {
+        const string footer = "empty-state.footer";
+        var options = (History: session.CanAttachHistory, Capsule: session.Settings.AllowChatletActions);
+        if (_starterOptions == options || chat.UI.TryGetZoneHost(footer) is null) return;
+        _starters?.Dispose();
+        var surfaces = new HashSet<ChatSurfaceKind> { ChatSurfaceKind.PrimaryWindow };
+        if (options.Capsule) surfaces.Add(ChatSurfaceKind.Capsule);
+        _starters = chat.UI.Contribute(footer, new ChatViewContribution
+        {
+            Id = "posyra.framelet.starters", TitleKey = new DynamicLocaleKey(LocaleKey.Framelet_ChatCapture),
+            SupportedSurfaces = surfaces, ViewFactory = surface => StarterRow(surface, options.History)
+        }, ChatSlotPlacement.AtOrder(100));
+        _starterOptions = options;
+    }
+
+    private ChatSurfaceViewLease StarterRow(ChatSurfaceContext surface, bool history)
+    {
+        var leases = new CompositeDisposable();
+        var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, ItemSpacing = 6, LineSpacing = 4 };
+        Add("Capture", LocaleKey.Framelet_StartCapture, TablerIconKind.Screenshot, () => session.CaptureAttachment(false));
+        if (history) Add("History", LocaleKey.Framelet_StartHistory, TablerIconKind.ClipboardText, session.AttachHistory);
+        return new(row, leases);
+
+        void Add(string name, string key, TablerIconKind icon, Action run)
+        {
+            var title = new DynamicLocaleKey(key);
+            var label = new TextBlock { FontSize = 12, MaxWidth = 136, TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center };
+            var button = new Button
+            {
+                Name = "FrameletStart" + name, MinHeight = 30, Padding = new Thickness(9, 4), CornerRadius = new CornerRadius(9),
+                Content = Kit.Row(6, new TablerIcon { Kind = icon, Size = 15 }, label)
+            };
+            button.Classes.Add("Outline");
+            button.Classes.Add("Compact");
+            leases.Add(label.Bind(TextBlock.TextProperty, title));
+            leases.Add(button.Bind(AutomationProperties.NameProperty, title));
+            void Click(object? sender, RoutedEventArgs args)
+            {
+                if (_disposed || !session.Settings.ShowChatTools ||
+                    surface.Kind == ChatSurfaceKind.Capsule && !session.Settings.AllowChatletActions) return;
+                run();
+            }
+            button.Click += Click;
+            leases.Add(Disposable.Create(() => button.Click -= Click));
+            row.Children.Add(button);
+        }
+    }
+
     private void AddAttachment(string id, string title, TablerIconKind icon, bool scroll) =>
         _actions.Add(MenuItem(id, title, icon, () => session.CaptureAttachment(scroll),
             ChatSlotPlacement.After(ChatSlotIds.BuiltInAttachmentsScreenshot, scroll ? 1 : 0)));
@@ -125,6 +183,9 @@ internal sealed class ChatTools(IChatApi chat, FrameletSession session) : IDispo
 
     private void Remove()
     {
+        _starters?.Dispose();
+        _starters = null;
+        _starterOptions = null;
         _history?.Dispose();
         _history = null;
         _pin?.Dispose();
