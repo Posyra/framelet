@@ -2,7 +2,7 @@
 
 **From a small detail to a question.** An Everywhere mod by [Posyra](https://github.com/Posyra). Try drawing an arrow to the tram in the example above, then ask how to crop a portrait poster that keeps the coast in view.
 
-Use Everywhere Canary 44 (`1.0.0-canary.20261223.44`) or a later 1.x build with the bundled `everywhere.api` enabled.
+Use Everywhere Canary 44 (`1.0.0-canary.20261223.44`) or a later 1.x build with the bundled `everywhere.api` enabled. Keep 1.5.0 on Canary 42 or 43.
 
 ## Capture, adjust and pin
 
@@ -21,6 +21,18 @@ Visible reasoning and answers are saved separately. While Framelet is enabled, v
 Find **Framelet · Ask about a screenshot** in Extensions and pin it to the title bar if you like. For a draft in progress, open the composer’s attachment menu and choose **Framelet · Capture and attach** or **Framelet · Stitch and attach**. Check the crop and redactions, then click **Attach** or press `Enter`. The draft keeps its text, strategy and existing attachments. Attaching leaves the clipboard alone and waits for you to send. If you switch chats or edits, or reach the attachment limit, the image stays in the editor.
 
 After a reply finishes, use the pin beside Copy to keep the final answer on your desktop. Disable **Show Framelet in chat** to remove the chat tools. Reply pins also require text pins and companion pins.
+
+## Attach a saved item or recent clip
+
+**Before updating**　Stars from 1.5.0 exist only in the running session. Save important items separately before updating. Favorites already saved by the 1.5.1 preview carry over.
+
+Open the paperclip menu and choose **Framelet · Attach from history**. Search or select the star to filter favorites. Click an entry or press `Enter`. Text and colors become removable mod attachments. Images use the native picture preview. Chatlet 1.3 and later also offer this action under `+`.
+
+Attaching preserves the system clipboard and the current draft. The same item is added only once. Switching conversations or edits cancels the handoff. Turn off clipboard history to hide this action.
+
+**Review before sending.** Everywhere saves the full selected text with the draft. The sent message keeps its own snapshot even after you unstar, remove the source entry or disable Framelet. Keep passwords and verification codes out of your attachments.
+
+With the `everywhere.api` 1.1 empty-state footer, screenshot and history actions also appear below the built-in starter cards. On Canary 44, use the paperclip menu.
 
 ## Continue in Chatlet
 

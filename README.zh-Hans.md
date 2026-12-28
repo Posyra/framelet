@@ -62,6 +62,20 @@
 
 回答完成后，点复制按钮旁的图钉，将最终正文贴到桌面。可关闭「在聊天窗口显示帧贴工具」。图钉还受文字贴图和「允许固定回答与上下文用量」控制。
 
+## 从剪贴板历史添加附件
+
+**升级前**　1.5.0 的星标仅保存在当次运行的内存中，请先另存需要的内容。1.5.1 预览版已写入本机的收藏会继续保留。
+
+打开聊天输入框的回形针菜单，选择 **帧贴 · 从剪贴板历史附加**。搜索记录，或点星标只看收藏。选中后按 `Enter`，也可以直接单击。文字和色值会成为可移除的模组附件，图片会成为可预览的原生图片附件。浮语 1.3 及以上版本的 `+` 菜单也有这个入口。
+
+附加不会改写系统剪贴板、替换已输入的文字或自动发送。重复选择同一条记录不会添加第二份。打开选择器后切换会话或编辑对象，帧贴会取消这次附加。关闭剪贴板历史可单独隐藏这个入口。
+
+**发送前请核对内容。** 选中的完整文字会随附件保存到 Everywhere 草稿中。发送后，对话会保留这份快照。取消收藏、删除历史或停用帧贴不会删除已附加的内容。不要附加密码或验证码。
+
+如果客户端提供 `everywhere.api` 1.1 的空白会话扩展区，原有策略卡片下方还会出现截图和历史附加操作。Canary 44 使用回形针菜单。
+
+查看[历史选择器](docs/examples/attach-history.zh-Hans.png)和[附加后的草稿](docs/examples/chat-history-attachments.zh-Hans.png)。
+
 ## 让回答出现在截图旁
 
 启用 [浮语 1.2 或更新版](https://github.com/Posyra/chatlet)，按 `F2` 框选并提问，回答会直接出现在气泡里。想先补充文字就选「放入草稿」。在帧贴的「截图提问与草稿的显示方式」里，可跟随浮语的两套场景规则，或固定为气泡、胶囊、完整聊天。未启用浮语时仍打开完整聊天。
@@ -74,7 +88,7 @@
 
 ## 安装
 
-1. 适用的 [Everywhere 桌面版](https://github.com/Sylinko/Everywhere) 为 `>=1.0.0-canary.20261223.44` 且 `<2.0.0`。请启用随客户端提供的 `everywhere.api`（Everywhere 标准扩展 API）。Canary 40 或 41 请先保留 [1.4.2](https://github.com/Posyra/framelet/releases/tag/v1.4.2)，待客户端升级后再更新。
+1. 适用的 [Everywhere 桌面版](https://github.com/Sylinko/Everywhere) 为 `>=1.0.0-canary.20261223.44` 且 `<2.0.0`。请启用随客户端提供的 `everywhere.api`（Everywhere 标准扩展 API）。Canary 40 或 41 请先保留 [1.4.2](https://github.com/Posyra/framelet/releases/tag/v1.4.2)，待客户端升级后再更新。Canary 42 或 43 请保留 [1.5.0](https://github.com/Posyra/framelet/releases/tag/v1.5.0)。
 2. 在 [Releases](https://github.com/Posyra/framelet/releases/latest) 的 **Assets** 下载 `posyra.framelet-版本号.zip`。macOS、Windows 和 Linux 使用同一个文件。`.sha256` 用于校验，`Source code` 是源码。
 3. 在 Everywhere 打开 **模组 → 更多操作（…）→ 导入模组包 (.zip)**，直接选择 ZIP，启用帧贴。首次使用前可检查下方的权限与历史记录设置。
 4. 打开侧栏的 **帧贴**。从这里启动截图，也能在快捷键冲突时操作全部主要功能。升级时核对模组 ID `posyra.framelet`，然后导入新版 ZIP。

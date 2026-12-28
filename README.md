@@ -62,6 +62,20 @@ Find **Framelet · Ask about a screenshot** in Extensions and pin it to the titl
 
 After a reply finishes, use the pin beside Copy to keep the final answer on your desktop. Disable **Show Framelet in chat** to remove the chat tools. Reply pins also require text pins and companion pins.
 
+## Attach a saved item or recent clip
+
+**Before updating**　Stars from 1.5.0 exist only in the running session. Save important items separately before updating. Favorites already saved by the 1.5.1 preview carry over.
+
+Open the paperclip menu and choose **Framelet · Attach from history**. Search or select the star to filter favorites. Click an entry or press `Enter`. Text and colors become removable mod attachments. Images use the native picture preview. Chatlet 1.3 and later also offer this action under `+`.
+
+Attaching preserves the system clipboard and the current draft. The same item is added only once. Switching conversations or edits cancels the handoff. Turn off clipboard history to hide this action.
+
+**Review before sending.** Everywhere saves the full selected text with the draft. The sent message keeps its own snapshot even after you unstar, remove the source entry or disable Framelet. Keep passwords and verification codes out of your attachments.
+
+With the `everywhere.api` 1.1 empty-state footer, screenshot and history actions also appear below the built-in starter cards. On Canary 44, use the paperclip menu.
+
+See the [history picker](docs/examples/attach-history.png) and [draft with attachments](docs/examples/chat-history-attachments.png).
+
 ## Keep the answer beside the image
 
 Enable [Chatlet 1.2 or later](https://github.com/Posyra/chatlet), press `F2` and ask about a selection. Follow up in the bubble or send the image to a draft first. **Show questions and drafts in** can follow separate Chatlet rules or always open a bubble, a capsule or full chat. Full chat remains available without Chatlet.
@@ -74,7 +88,7 @@ Enable [Chatlet 1.2 or later](https://github.com/Posyra/chatlet), press `F2` and
 
 ## Install
 
-1. Requires [Everywhere desktop](https://github.com/Sylinko/Everywhere) `>=1.0.0-canary.20261223.44` and `<2.0.0`. Keep the bundled `everywhere.api` (Everywhere API) enabled. On Canary 40 or 41, keep [1.4.2](https://github.com/Posyra/framelet/releases/tag/v1.4.2) until you upgrade Everywhere.
+1. Requires [Everywhere desktop](https://github.com/Sylinko/Everywhere) `>=1.0.0-canary.20261223.44` and `<2.0.0`. Keep the bundled `everywhere.api` (Everywhere API) enabled. On Canary 40 or 41, keep [1.4.2](https://github.com/Posyra/framelet/releases/tag/v1.4.2) until you upgrade Everywhere. On Canary 42 or 43, keep [1.5.0](https://github.com/Posyra/framelet/releases/tag/v1.5.0).
 2. Download `posyra.framelet-X.Y.Z.zip` under **Assets** in [Releases](https://github.com/Posyra/framelet/releases/latest). macOS, Windows and Linux share the same ZIP. The `.sha256` file verifies it. GitHub’s *Source code* files contain the project sources.
 3. In Everywhere, open **Mods → More (…) → Import package (.zip)**. Choose the ZIP without extracting it and enable Framelet. Review permissions and history preferences below before your first capture.
 4. Open **Framelet** from the sidebar. The workspace keeps the main actions accessible even when shortcuts are unavailable. To update, confirm the mod ID `posyra.framelet` and import the newer package.

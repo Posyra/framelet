@@ -13,7 +13,7 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="Framelet_ShowChatTools" xml:space="preserve"><value>Show Framelet in chat</value></data>
-  <data name="Framelet_ShowChatTools_Help" xml:space="preserve"><value>Add capture actions to Extensions and the attachment menu. Allow pinning completed replies when text pins are enabled.</value></data>
+  <data name="Framelet_ShowChatTools_Help" xml:space="preserve"><value>Show capture and history actions in chat and on supported starter pages. Pin completed replies when text pins are enabled.</value></data>
   <data name="Framelet_StartCapture" xml:space="preserve"><value>Capture and attach</value></data>
   <data name="Framelet_StartHistory" xml:space="preserve"><value>Attach from history</value></data>
   <data name="Framelet_ChatHistory" xml:space="preserve"><value>Framelet · Attach from history</value></data>

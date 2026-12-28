@@ -10,6 +10,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class DocumentationTests(unittest.TestCase):
+    def test_api_rollout(self):
+        for folder in (ROOT, ROOT / 'docs/mod'):
+            for suffix in ('', '.zh-Hans'):
+                guide = (folder / f'README{suffix}.md').read_text(encoding='utf-8')
+                for term in ('1.0.0-canary.20261223.44', '`everywhere.api` 1.1', 'Canary 42', '草稿' if suffix else 'draft'):
+                    self.assertIn(term, guide)
+
     def test_companion_docs(self):
         for suffix in ('', '.zh-Hans'):
             public = (ROOT / f'README{suffix}.md').read_text(encoding='utf-8')
@@ -46,7 +53,7 @@ class DocumentationTests(unittest.TestCase):
             self.assertTrue(versions.endswith(',2.0.0)'))
             self.assertIn('>=' + versions[1:].split(',')[0], readme)
             self.assertIn('<2.0.0', readme)
-            extras = ('hover', 'chat-attachments', 'look', 'frame', 'detailed', 'favorites', 'assistants', 'ask-empty', 'ask-tab', 'seam', 'margins')
+            extras = ('hover', 'chat-attachments', 'attach-history', 'chat-history-attachments', 'look', 'frame', 'detailed', 'favorites', 'assistants', 'ask-empty', 'ask-tab', 'seam', 'margins')
             for name in ('home', 'select', 'editor', 'ask', 'pin', 'clipboard', *extras):
                 directory = 'examples' if name in extras else 'images'
                 file = f'docs/{directory}/{name}{lang}.png'
