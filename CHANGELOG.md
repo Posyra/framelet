@@ -1,5 +1,21 @@
 # 更新日志 / Changelog
 
+## [1.6.0] - 2026-12-28
+
+### 从剪贴板历史直接附加到对话
+
+- 打开回形针菜单，选择「帧贴 · 从剪贴板历史附加」。文字、色值和图片都可追加到原草稿，不改写剪贴板或自动发送。支持浮语 1.3 的 `+` 菜单。切换会话或编辑目标时取消附加。
+- 收藏的文字、颜色与 PNG 图片会保存在本机，重启后可用。清空普通历史保留收藏，取消收藏会删除本地副本。长图按段恢复预览。普通记录仍只在内存中。
+- 修复 Canary 44 的截图直发和图像追问，保留其他模组的附件处理。在支持 `everywhere.api` 1.1 的客户端，可从新会话策略下方开始截图或选择历史。
+- **隐私与升级**　收藏文件未加密，请勿收藏敏感数据。已附加的内容由 Everywhere 随草稿或对话另行保存。请先另存 v1.5.0 的内存收藏。v1.5.1 预览版已写入本机的收藏会保留。需要 Everywhere `1.0.0-canary.20261223.44` 或更新的 1.x 版本和内置 `everywhere.api`。Canary 42、43 请保留 v1.5.0。
+
+### Attach from clipboard history
+
+- Open the paperclip menu and select **Framelet · Attach from history**. Add text, colors or images to the original draft without changing the clipboard or sending. Switching chats or edits cancels the handoff. Chatlet 1.3 also offers this action under `+`.
+- Starred text, colors and PNG images survive restarts. Clearing recent items keeps favorites. Unstarring removes the saved copy. Long screenshots restore their previews in bands. Unstarred history stays in memory.
+- Restores direct screenshot questions and follow-up images on Canary 44 while preserving other mods’ attachment handlers. The `everywhere.api` 1.1 starter area also offers capture and history actions where available.
+- **Privacy and upgrade**　Local favorites are unencrypted. Avoid saving sensitive items. Chat attachments have a separate lifetime in Everywhere. Save any in-memory v1.5.0 stars before updating. Favorites saved by the v1.5.1 preview carry over. Use Everywhere `1.0.0-canary.20261223.44` or later in the 1.x series with the bundled `everywhere.api`. Stay on v1.5.0 for Canary 42 or 43.
+
 ## [1.5.0] - 2026-12-20
 
 ### 预览历史图片，粘回原输入位置
