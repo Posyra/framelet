@@ -86,7 +86,7 @@ To exercise an upgrade, pack the current version and supply the verified previou
 
 ## Clipboard picker timings
 
-Run `./proof.sh --picker-bench` to time 24 picker cycles after four warm-ups in the isolated host. The synthetic fixture contains 250 items and never reads the desktop clipboard. `proof-out/picker-timings.csv` records opening through layout and one render tick, each of seven searches and the time from Enter to the picker returning its selection. External app processing and OS clipboard latency are outside this measurement. Compare runs with the same build configuration, host and runtime settings.
+Run `./proof.sh --picker-bench` to time 24 picker cycles after four warm-ups in the isolated host. The synthetic fixture contains 250 items and never reads the desktop clipboard. `proof-out/picker-timings.csv` records opening through layout and one render tick, each of seven searches and the time from Enter to the picker returning its selection. External app processing and OS clipboard latency are outside this measurement. Set `PROOF_PACED=1` to insert 55 ms between search terms and 180 ms between cycles. The first cold open is logged separately. Compare runs with the same build configuration, host and runtime settings.
 
 ## Optional macOS shortcut check
 

@@ -27,6 +27,7 @@ internal static class PickerBenchmark
             var image = Clip.Picture(bitmap);
             var samples = new List<(string Step, int Cycle, double Milliseconds)>();
             var correct = 0;
+            var paced = Environment.GetEnvironmentVariable("PROOF_PACED") == "1";
             const int cycles = 24;
             for (var i = 249; i >= 0; i--)
                 shelf.History.Remember(i == 1 ? image : Clip.Plain($"coast {i:000} record " + new string('a', 4096)));
@@ -41,6 +42,7 @@ internal static class PickerBenchmark
                 var search = Find<TextBox>(picker, "SearchHistory");
                 foreach (var term in new[] { "c", "co", "coa", "coast", "coast 2", "coast 24", "coast 243" })
                 {
+                    if (paced) await Task.Delay(55);
                     timer.Restart();
                     search.Text = term;
                     await Present();
@@ -52,6 +54,7 @@ internal static class PickerBenchmark
                 Record("commit");
                 if (cycle >= 0 && result is { Action: ClipAction.Paste, Item.Text: { } text } && text.StartsWith("coast 243 ", StringComparison.Ordinal)) correct++;
                 await host.DrainUIAsync();
+                if (paced) await Task.Delay(180);
 
                 async Task Present()
                 {
@@ -61,6 +64,7 @@ internal static class PickerBenchmark
                 }
                 void Record(string step)
                 {
+                    if (cycle == -4 && step == "open") Console.WriteLine($"COLD {timer.Elapsed.TotalMilliseconds:F3}");
                     if (cycle >= 0) samples.Add((step, cycle, timer.Elapsed.TotalMilliseconds));
                 }
             }
@@ -70,7 +74,9 @@ internal static class PickerBenchmark
             foreach (var group in samples.GroupBy(s => s.Step))
             {
                 var ms = group.Select(s => s.Milliseconds).Order().ToArray();
-                Console.WriteLine($"BENCH {group.Key} n={ms.Length} median {ms[ms.Length / 2]:F2} ms p95 {ms[(int)(ms.Length * .95)]:F2} ms");
+                var median = (ms[(ms.Length - 1) / 2] + ms[ms.Length / 2]) * .5;
+                var p95 = ms[(int)Math.Ceiling(ms.Length * .95) - 1];
+                Console.WriteLine($"BENCH {group.Key} n={ms.Length} median {median:F2} ms p95 {p95:F2} ms");
             }
         }
         finally { owner.Close(); }
