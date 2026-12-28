@@ -47,6 +47,9 @@ internal sealed class HintTip
     private void Enter(object? sender, PointerEventArgs e)
     {
         Stop();
+        // ShadWindow owns the animated tooltip for its whole visual tree. Keep our
+        // local delay only in plain windows, so a single hover never opens two tips.
+        if (TopLevel.GetTopLevel(_owner) is ShadUI.ShadWindow window && !ToolTip.GetServiceEnabled(window)) return;
         if (e.Pointer.Type == PointerType.Touch || e.GetCurrentPoint(_owner).Properties.IsLeftButtonPressed) return;
         var between = ToolTip.GetBetweenShowDelay(_owner);
         var delay = _lastDismissed is { } last && Environment.TickCount64 - last <= between ? 1 : ToolTip.GetShowDelay(_owner);
