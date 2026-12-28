@@ -24,7 +24,7 @@ namespace Posyra.Framelet.Proof;
 
 internal static class ChatToolChecks
 {
-    public const string SelectedText = "First line\r\nSecond line & punctuation: 海岸";
+    public const string SelectedText = "Harbor blue · 港湾蓝\r\nCoast & sky · 海岸与天空";
 
     public static async Task RunAsync(IModTestContext host, string output, Action<bool, string> check)
     {
@@ -180,8 +180,17 @@ internal static class ChatToolChecks
                 "pinning a visible answer performs no model request or clipboard write");
             Renders.Save(chat, output, "chat-tools");
             Visible("PinWindow")?.Close();
-            await CheckHistoryAsync(host, chat, chats, () => Items().Single(i => i.Name == "posyra.framelet.history"),
-                () => Visible("ClipboardPicker"), output, check);
+            var language = LocaleManager.CurrentLocale;
+            try
+            {
+                foreach (var locale in new[] { LocaleName.ZhHans, LocaleName.En })
+                {
+                    LocaleManager.CurrentLocale = locale;
+                    await CheckHistoryAsync(host, chat, chats, () => Items().Single(i => i.Name == "posyra.framelet.history"),
+                        () => Visible("ClipboardPicker"), output, check);
+                }
+            }
+            finally { LocaleManager.CurrentLocale = language; }
             await CheckChatPasteAsync(host, chat, chats, check);
         }
         finally
@@ -200,7 +209,9 @@ internal static class ChatToolChecks
         var before = requests.Requests;
         var root = chats.CreateChat(true);
         var draft = root.Input.Draft;
-        draft.Text = "An unsent question";
+        var suffix = Tr.IsChinese ? ".zh-Hans" : "";
+        var question = Tr.Of("帮我用这个颜色设计一张海边旅行海报。", "Use this color for a seaside travel poster.");
+        draft.Text = question;
         await chat.Clipboard!.SetTextAsync("untouched fixture");
         async Task<Window> Open(string category)
         {
@@ -218,7 +229,7 @@ internal static class ChatToolChecks
         check(Find<StackPanel>(text, "AttachMode").IsEffectivelyVisible && !text.GetVisualDescendants().OfType<Button>()
             .Any(b => AutomationProperties.GetAutomationId(b) is "Framelet.PinMode" or "Framelet.PasteMode"),
             "attach-only mode is distinct from pinning and pasting");
-        Renders.Save(Find<Border>(text, "ClipboardChooser"), output, "attach-history", 2);
+        Renders.Save(Find<Border>(text, "ClipboardChooser"), output, "attach-history" + suffix, 2);
         KeyPress(text, Key.Enter, KeyModifiers.Shift);
         await AppearanceChecks.UntilAsync(host, () => draft.Attachments.Count == 1);
         var snapshot = (ModAttachment)draft.Attachments[0];
@@ -244,13 +255,13 @@ internal static class ChatToolChecks
         check(draft.Attachments is [ModAttachment, ModAttachment { FallbackPrompt: "#146C94" }, FileAttachment { IsImage: true }] &&
             chat.GetVisualDescendants().OfType<ModAttachmentContentHost>().Count(c => c.Child != c.FallbackContent) == 2,
             "a saved color gets its swatch and a saved image keeps native preview and file handling");
-        Renders.Save(chat, output, "chat-history-attachments");
+        Renders.Save(chat, output, "chat-history-attachments" + suffix);
         var stale = await Open("Color");
         var next = chats.CreateChat(true);
         KeyPress(stale, Key.Enter);
         await AppearanceChecks.UntilAsync(host, () => currentPicker() is null);
         await SettleAsync(host, chat);
-        check(!next.Input.HasContent && draft.Attachments.Count == 3 && draft.Text == "An unsent question" && !root.Data.HasHistory &&
+        check(!next.Input.HasContent && draft.Attachments.Count == 3 && draft.Text == question && !root.Data.HasHistory &&
             requests.Requests == before && await chat.Clipboard!.TryGetTextAsync() == "untouched fixture",
             "a stale picker cannot target another chat, overwrite text, write the clipboard or send a request");
     }
