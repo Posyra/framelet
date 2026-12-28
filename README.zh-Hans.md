@@ -74,7 +74,7 @@
 
 ## 安装
 
-1. 适用的 [Everywhere 桌面版](https://github.com/Sylinko/Everywhere) 为 `>=1.0.0-canary.20261219.42` 且 `<2.0.0`。请启用随客户端提供的 `everywhere.api`（Everywhere 标准扩展 API）。Canary 40 或 41 请先保留 [1.4.2](https://github.com/Posyra/framelet/releases/tag/v1.4.2)，待客户端升级后再更新。
+1. 适用的 [Everywhere 桌面版](https://github.com/Sylinko/Everywhere) 为 `>=1.0.0-canary.20261223.44` 且 `<2.0.0`。请启用随客户端提供的 `everywhere.api`（Everywhere 标准扩展 API）。Canary 40 或 41 请先保留 [1.4.2](https://github.com/Posyra/framelet/releases/tag/v1.4.2)，待客户端升级后再更新。
 2. 在 [Releases](https://github.com/Posyra/framelet/releases/latest) 的 **Assets** 下载 `posyra.framelet-版本号.zip`。macOS、Windows 和 Linux 使用同一个文件。`.sha256` 用于校验，`Source code` 是源码。
 3. 在 Everywhere 打开 **模组 → 更多操作（…）→ 导入模组包 (.zip)**，直接选择 ZIP，启用帧贴。首次使用前可检查下方的权限与历史记录设置。
 4. 打开侧栏的 **帧贴**。从这里启动截图，也能在快捷键冲突时操作全部主要功能。升级时核对模组 ID `posyra.framelet`，然后导入新版 ZIP。

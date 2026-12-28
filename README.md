@@ -74,7 +74,7 @@ Enable [Chatlet 1.2 or later](https://github.com/Posyra/chatlet), press `F2` and
 
 ## Install
 
-1. Requires [Everywhere desktop](https://github.com/Sylinko/Everywhere) `>=1.0.0-canary.20261219.42` and `<2.0.0`. Keep the bundled `everywhere.api` (Everywhere API) enabled. On Canary 40 or 41, keep [1.4.2](https://github.com/Posyra/framelet/releases/tag/v1.4.2) until you upgrade Everywhere.
+1. Requires [Everywhere desktop](https://github.com/Sylinko/Everywhere) `>=1.0.0-canary.20261223.44` and `<2.0.0`. Keep the bundled `everywhere.api` (Everywhere API) enabled. On Canary 40 or 41, keep [1.4.2](https://github.com/Posyra/framelet/releases/tag/v1.4.2) until you upgrade Everywhere.
 2. Download `posyra.framelet-X.Y.Z.zip` under **Assets** in [Releases](https://github.com/Posyra/framelet/releases/latest). macOS, Windows and Linux share the same ZIP. The `.sha256` file verifies it. GitHub’s *Source code* files contain the project sources.
 3. In Everywhere, open **Mods → More (…) → Import package (.zip)**. Choose the ZIP without extracting it and enable Framelet. Review permissions and history preferences below before your first capture.
 4. Open **Framelet** from the sidebar. The workspace keeps the main actions accessible even when shortcuts are unavailable. To update, confirm the mod ID `posyra.framelet` and import the newer package.

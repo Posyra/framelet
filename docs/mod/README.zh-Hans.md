@@ -2,7 +2,7 @@
 
 **一张图，从框选到提问。** 由 [Posyra](https://github.com/Posyra) 为 Everywhere 制作。试着框住上方示例里的电车，画一支箭头，再问助手「怎样裁成竖版海报，还能看见海？」
 
-需要 Everywhere Canary 42（`1.0.0-canary.20261219.42`）或更新的 1.x 版本，并启用内置 `everywhere.api`。
+需要 Everywhere Canary 44（`1.0.0-canary.20261223.44`）或更新的 1.x 版本，并启用内置 `everywhere.api`。
 
 ## 截图、改标注、贴在旁边
 

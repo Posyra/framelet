@@ -8,8 +8,9 @@ using Everywhere.Storage;
 using MonoMod.RuntimeDetour;
 using AI = Microsoft.Extensions.AI;
 using Capture = System.Func<Everywhere.AI.IPromptRenderer, string, System.Collections.Generic.IReadOnlyList<Everywhere.Chat.ChatMessage>,
-    Everywhere.AI.Modalities, System.Collections.Generic.IReadOnlySet<Everywhere.Chat.ChatImageOccurrence>?, System.Threading.CancellationToken,
-    Everywhere.Chat.ChatContext?, string?, bool, System.Threading.Tasks.ValueTask<Everywhere.Harness.ChatModelInput>>;
+    Everywhere.AI.Modalities, System.Collections.Generic.IReadOnlySet<Everywhere.Chat.ChatImageOccurrence>?, Everywhere.Chat.ChatContext?,
+    string?, bool, Everywhere.Chat.IModAttachmentRegistry?, System.Threading.CancellationToken,
+    System.Threading.Tasks.ValueTask<Everywhere.Harness.ChatModelInput>>;
 
 namespace Posyra.Framelet.Services;
 
@@ -32,15 +33,16 @@ internal sealed class FrameletImages : IDisposable
         _settings = settings;
         Capture target = ChatHistoryBuilder.CaptureModelInputAsync;
         _hook = new Hook(target.Method, (Func<Capture, IPromptRenderer, string, IReadOnlyList<ChatMessage>, Modalities,
-            IReadOnlySet<ChatImageOccurrence>?, CancellationToken, ChatContext?, string?, bool, ValueTask<ChatModelInput>>)Project);
+            IReadOnlySet<ChatImageOccurrence>?, ChatContext?, string?, bool, IModAttachmentRegistry?, CancellationToken, ValueTask<ChatModelInput>>)Project);
     }
 
     public static void Remember(FileAttachment attachment, ChatImage image) => Prepared.Add(attachment, new(image));
 
     private ValueTask<ChatModelInput> Project(Capture next, IPromptRenderer renderer, string systemPrompt,
         IReadOnlyList<ChatMessage> selected, Modalities modalities, IReadOnlySet<ChatImageOccurrence>? omitted,
-        CancellationToken token, ChatContext? context, string? dialect, bool toolBlocks)
+        ChatContext? context, string? dialect, bool toolBlocks, IModAttachmentRegistry? attachments, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         // Leave auxiliary requests, other attachment types, offloaded images and text-only
         // assistants exactly as they were. Never hold the detour trampoline across an await.
         List<Selection>? images = null;
@@ -66,7 +68,7 @@ internal sealed class FrameletImages : IDisposable
                 (images ??= []).Add(new(key, file, message.Content, current, occurrence));
             }
         }
-        var input = next(renderer, systemPrompt, projection ?? selected, modalities, omitted, token, context, dialect, toolBlocks);
+        var input = next(renderer, systemPrompt, projection ?? selected, modalities, omitted, context, dialect, toolBlocks, attachments, token);
         return images is null ? input : CompleteAsync(input, images, token);
     }
 

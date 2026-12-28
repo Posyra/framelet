@@ -1,4 +1,3 @@
-using DynamicData;
 using Everywhere.Chat;
 using Everywhere.Configuration;
 using Everywhere.I18N;
@@ -41,7 +40,9 @@ internal sealed record DraftDestination(ChatNavigationSnapshot Navigation, ChatI
         token.ThrowIfCancellationRequested();
         Check(chats, state);
         // The draft stays entirely host-owned. Never set its text, strategy or approval state.
-        Draft.AttachmentsSource.Add(new FileAttachment(new DirectLocaleKey(Title), blob.LocalPath, blob.Sha256, blob.MimeType));
+        var file = new FileAttachment(new DirectLocaleKey(Title), blob.LocalPath, blob.Sha256, blob.MimeType);
+        if (!Draft.TryAddAttachment(file, state.MaxChatAttachmentCount))
+            throw new UserNotice(Of("当前草稿的附件已满，请先移除一个附件。", "The draft is full. Remove an attachment first."));
     }
 }
 

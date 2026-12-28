@@ -18,7 +18,7 @@ class DocumentationTests(unittest.TestCase):
             self.assertIn(image, public)
             self.assertIn('https://github.com/Posyra/chatlet', public)
             for guide in (public, bundled):
-                for term in ('1.2', '1.4', 'everywhere.api', '1.0.0-canary.20261219.42', '悬停' if suffix else 'hover'):
+                for term in ('1.2', '1.4', 'everywhere.api', '1.0.0-canary.20261223.44', '悬停' if suffix else 'hover'):
                     self.assertIn(term, guide if suffix else guide.lower())
                 self.assertIn('clipboard-favorites', guide)
             self.assertIn('遥测' if suffix else 'telemetry', bundled)
