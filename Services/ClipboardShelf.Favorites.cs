@@ -70,6 +70,8 @@ internal sealed partial class ClipboardShelf
     public void ToggleStar(Clip item) => ChangeFavorite(item, false);
     public void Forget(Clip item) => ChangeFavorite(item, true);
 
+    public bool CanAttach(Clip item) => !_isDisposed && CanRemember(item) && History.Items.Any(current => current.Id == item.Id);
+
     public Task<Clip> OriginalAsync(Clip item, CancellationToken token) => item.NeedsOriginal
         ? Task.Run(() => _favorites.ReadOriginal(item, token), token) : Task.FromResult(item);
 

@@ -14,6 +14,7 @@
   </resheader>
   <data name="Framelet_ShowChatTools" xml:space="preserve"><value>在聊天窗口显示帧贴工具</value></data>
   <data name="Framelet_ShowChatTools_Help" xml:space="preserve"><value>在扩展区和附件菜单显示截图入口。允许文字贴图时，可将已完成的回答贴到桌面。</value></data>
+  <data name="Framelet_ChatHistory" xml:space="preserve"><value>帧贴 · 从剪贴板历史附加</value></data>
   <data name="Framelet_ChatCapture" xml:space="preserve"><value>帧贴 · 截图标注后附加</value></data>
   <data name="Framelet_ChatScroll" xml:space="preserve"><value>帧贴 · 滚动长截图后附加</value></data>
   <data name="Framelet_ChatAsk" xml:space="preserve"><value>帧贴 · 截图提问</value></data>

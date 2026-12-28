@@ -24,6 +24,8 @@ namespace Posyra.Framelet.Proof;
 
 internal static class ChatToolChecks
 {
+    public const string SelectedText = "First line\r\nSecond line & punctuation: 海岸";
+
     public static async Task RunAsync(IModTestContext host, string output, Action<bool, string> check)
     {
         // Testing beta.5 supplies the chat template. The desktop application also installs
@@ -71,12 +73,16 @@ internal static class ChatToolChecks
             MenuItem[] Items() => menu.Items.OfType<MenuItem>().ToArray();
             var native = Items().Where(item => item.Name?.StartsWith("posyra.") != true).ToArray();
             check(native.Length == 4 && Items().Select(x => x.Name).SequenceEqual(["PickVisualElementMenuItem", "TakeScreenshotMenuItem",
-                "posyra.framelet.attach", "posyra.framelet.scroll", "PasteClipboardMenuItem", "AttachFileMenuItem"]),
-                "the two Framelet actions follow the official screenshot action and keep all native items in order");
+                "posyra.framelet.attach", "posyra.framelet.scroll", "PasteClipboardMenuItem", "posyra.framelet.history", "AttachFileMenuItem"]),
+                "history and capture actions follow the corresponding native menu items without reordering them");
             await Set("ShowChatTools", false);
             check(Items().SequenceEqual(native), "disabling chat integration restores the exact original attachment controls");
             await Set("ShowChatTools", true);
-            check(Items().Length == 6, "re-enabling chat tools restores each item once");
+            check(Items().Length == 7, "re-enabling chat tools restores each item once");
+            await Set("IsClipboardEnabled", false);
+            check(Items().Length == 6 && !Items().Any(i => i.Name == "posyra.framelet.history"),
+                "disabling history leaves both screenshot actions intact");
+            await Set("IsClipboardEnabled", true);
             var clipboard = chat.Clipboard!;
             await clipboard.SetTextAsync("preserve the fixture clipboard");
             flyout.ShowAt(attachments);
@@ -168,6 +174,8 @@ internal static class ChatToolChecks
                 "pinning a visible answer performs no model request or clipboard write");
             Renders.Save(chat, output, "chat-tools");
             Visible("PinWindow")?.Close();
+            await CheckHistoryAsync(host, chat, chats, () => Items().Single(i => i.Name == "posyra.framelet.history"),
+                () => Visible("ClipboardPicker"), output, check);
             await CheckChatPasteAsync(host, chat, chats, check);
         }
         finally
@@ -177,6 +185,68 @@ internal static class ChatToolChecks
             chat.Hide();
             await host.DrainUIAsync();
         }
+    }
+
+    private static async Task CheckHistoryAsync(IModTestContext host, ChatWindow chat, IChatContextManager chats, Func<MenuItem> action,
+        Func<Window?> currentPicker, string output, Action<bool, string> check)
+    {
+        var requests = (OfflineVision)host.Services.GetRequiredService<IModelSessionFactory>();
+        var before = requests.Requests;
+        var root = chats.CreateChat(true);
+        var draft = root.Input.Draft;
+        draft.Text = "An unsent question";
+        await chat.Clipboard!.SetTextAsync("untouched fixture");
+        async Task<Window> Open(string category)
+        {
+            action().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await AppearanceChecks.UntilAsync(host, () => currentPicker() is not null);
+            var picker = currentPicker()!;
+            await SettleAsync(host, picker);
+            Click(picker, Find<Button>(picker, "HistoryFilter." + category));
+            await AppearanceChecks.UntilAsync(host, () => picker.GetVisualDescendants().OfType<Button>()
+                .Any(button => AutomationProperties.GetAutomationId(button) == "Framelet.HistoryRow.0"));
+            await SettleAsync(host, picker);
+            return picker;
+        }
+        var text = await Open("Text");
+        check(Find<StackPanel>(text, "AttachMode").IsEffectivelyVisible && !text.GetVisualDescendants().OfType<Button>()
+            .Any(b => AutomationProperties.GetAutomationId(b) is "Framelet.PinMode" or "Framelet.PasteMode"),
+            "attach-only mode is distinct from pinning and pasting");
+        Renders.Save(Find<Border>(text, "ClipboardChooser"), output, "attach-history", 2);
+        KeyPress(text, Key.Enter, KeyModifiers.Shift);
+        await AppearanceChecks.UntilAsync(host, () => draft.Attachments.Count == 1);
+        var snapshot = (ModAttachment)draft.Attachments[0];
+        check(snapshot is { TypeId: "posyra.framelet:clipboard", PayloadJson: "{}", FallbackPrompt: SelectedText, IsEphemeralInDraft: false } &&
+            snapshot.DeduplicationKey == Clip.Plain(SelectedText).Id, "the host persists the exact chosen text once, without a second copy in JSON");
+        var registry = host.Services.GetRequiredService<IModAttachmentRegistry>();
+        var content = new List<Microsoft.Extensions.AI.AIContent>();
+        if (registry.TryGetHandler(snapshot.TypeId, out var handler)) handler.BuildModelContent(snapshot, content);
+        check(content is [Microsoft.Extensions.AI.TextContent body] && body.Text.Contains(SelectedText),
+            "the model projection uses the saved text, not the current clipboard");
+        var duplicate = await Open("Text");
+        KeyPress(duplicate, Key.Enter);
+        await AppearanceChecks.UntilAsync(host, () => currentPicker() is null);
+        await SettleAsync(host, chat);
+        check(draft.Attachments.Count == 1, "a repeated choice never duplicates a mod attachment");
+        var swatch = await Open("Color");
+        Click(swatch, Find<Button>(swatch, "HistoryRow.0"));
+        await AppearanceChecks.UntilAsync(host, () => draft.Attachments.Count == 2);
+        var image = await Open("Image");
+        KeyPress(image, Key.Enter);
+        await AppearanceChecks.UntilAsync(host, () => draft.Attachments.Count == 3);
+        await SettleAsync(host, chat);
+        check(draft.Attachments is [ModAttachment, ModAttachment { FallbackPrompt: "#146C94" }, FileAttachment { IsImage: true }] &&
+            chat.GetVisualDescendants().OfType<ModAttachmentContentHost>().Count(c => c.Child != c.FallbackContent) == 2,
+            "a saved color gets its swatch and a saved image keeps native preview and file handling");
+        Renders.Save(chat, output, "chat-history-attachments");
+        var stale = await Open("Color");
+        var next = chats.CreateChat(true);
+        KeyPress(stale, Key.Enter);
+        await AppearanceChecks.UntilAsync(host, () => currentPicker() is null);
+        await SettleAsync(host, chat);
+        check(!next.Input.HasContent && draft.Attachments.Count == 3 && draft.Text == "An unsent question" && !root.Data.HasHistory &&
+            requests.Requests == before && await chat.Clipboard!.TryGetTextAsync() == "untouched fixture",
+            "a stale picker cannot target another chat, overwrite text, write the clipboard or send a request");
     }
 
     private static async Task CheckChatPasteAsync(IModTestContext host, ChatWindow chat, IChatContextManager chats, Action<bool, string> check)

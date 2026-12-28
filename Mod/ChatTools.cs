@@ -20,6 +20,7 @@ internal sealed class ChatTools(IChatApi chat, FrameletSession session) : IDispo
 {
     private readonly List<IDisposable> _actions = [];
     private IDisposable? _pin;
+    private IDisposable? _history;
     private bool _disposed;
 
     public void Start()
@@ -31,7 +32,7 @@ internal sealed class ChatTools(IChatApi chat, FrameletSession session) : IDispo
     private void Changed(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is not (nameof(FrameletSettings.ShowChatTools) or nameof(FrameletSettings.CanPinText) or
-            nameof(FrameletSettings.AllowCompanionPins))) return;
+            nameof(FrameletSettings.AllowCompanionPins) or nameof(FrameletSettings.IsClipboardEnabled))) return;
         if (Dispatcher.UIThread.CheckAccess()) Configure();
         else Dispatcher.UIThread.Post(Configure);
     }
@@ -63,6 +64,10 @@ internal sealed class ChatTools(IChatApi chat, FrameletSession session) : IDispo
             AddAttachment("posyra.framelet.attach", LocaleKey.Framelet_ChatCapture, TablerIconKind.Screenshot, false);
             AddAttachment("posyra.framelet.scroll", LocaleKey.Framelet_ChatScroll, TablerIconKind.ArrowsVertical, true);
         }
+        if (session.CanAttachHistory)
+            _history ??= MenuItem("posyra.framelet.history", LocaleKey.Framelet_ChatHistory, TablerIconKind.ClipboardText,
+                session.AttachHistory, ChatSlotPlacement.After(ChatSlotIds.BuiltInAttachmentsClipboard));
+        else { _history?.Dispose(); _history = null; }
         if (!settings.AllowCompanionPins || !settings.CanPinText)
         {
             _pin?.Dispose();
@@ -94,7 +99,11 @@ internal sealed class ChatTools(IChatApi chat, FrameletSession session) : IDispo
         }, ChatSlotPlacement.After(ChatSlotIds.BuiltInTranscriptCopy));
     }
 
-    private void AddAttachment(string id, string title, TablerIconKind icon, bool scroll)
+    private void AddAttachment(string id, string title, TablerIconKind icon, bool scroll) =>
+        _actions.Add(MenuItem(id, title, icon, () => session.CaptureAttachment(scroll),
+            ChatSlotPlacement.After(ChatSlotIds.BuiltInAttachmentsScreenshot, scroll ? 1 : 0)));
+
+    private IDisposable MenuItem(string id, string title, TablerIconKind icon, Action run, ChatSlotPlacement placement)
     {
         var item = new ChatMenuItemContribution
         {
@@ -106,17 +115,18 @@ internal sealed class ChatTools(IChatApi chat, FrameletSession session) : IDispo
                 // Close before capture so the menu is never part of the selected pixels.
                 if (chat.UI.TryGetSlotControl(ChatSlotIds.BuiltInComposerAttachments) is Button { Flyout.IsOpen: true } button)
                     button.Flyout.Hide();
-                session.CaptureAttachment(scroll);
+                run();
             })
         };
-        _actions.Add(chat.UI.ContributeMenuItem(ChatSlotIds.ComposerAttachmentsMenu, item,
-            ChatSlotPlacement.After(ChatSlotIds.BuiltInAttachmentsScreenshot, scroll ? 1 : 0)));
+        var registration = chat.UI.ContributeMenuItem(ChatSlotIds.ComposerAttachmentsMenu, item, placement);
         // A closed flyout can retain a rendered menu item until the next compositor pass.
-        _actions.Add(Disposable.Create(() => item.Command = null));
+        return Disposable.Create(() => { item.Command = null; registration.Dispose(); });
     }
 
     private void Remove()
     {
+        _history?.Dispose();
+        _history = null;
         _pin?.Dispose();
         _pin = null;
         for (var i = _actions.Count - 1; i >= 0; --i) _actions[i].Dispose();

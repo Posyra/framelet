@@ -2,6 +2,7 @@ using System.Runtime.Loader;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Messaging;
+using Everywhere.Chat;
 using Everywhere.I18N;
 using Everywhere.Messages;
 using Everywhere.Modding.Abstractions;
@@ -42,7 +43,10 @@ public sealed class FrameletMod : IMod, IAsyncDisposable
             var services = context.Services;
             var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(context.ModId);
             _session = new FrameletSession(services, _registration.Settings, context.DataDirectory, context.Stopping, logger);
-            _session.Start();
+            var registry = services.GetRequiredService<IModAttachmentRegistry>();
+            var handler = new HistoryAttachment();
+            context.Register(registry.Register(context, handler));
+            _session.Start(registry.GetTypeId(context, handler.LocalTypeId));
             if (EverywhereApi.TryGetChat(out var chat))
             {
                 _chat = new ChatTools(chat, _session);

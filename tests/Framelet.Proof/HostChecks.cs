@@ -1,5 +1,8 @@
 using System.Text.Json;
+using Everywhere.Chat;
 using Everywhere.Configuration;
+using Posyra.Framelet.Services;
+using Posyra.Framelet.Core;
 using Everywhere.I18N;
 using Everywhere.Modding.Testing;
 using Everywhere.Views;
@@ -29,7 +32,18 @@ internal static class HostChecks
         check(host.Mods.IsAvailable(Id) && fresh.Diagnostics.Count == 0, "desktop actions are available again after a busy unload");
         if (!host.Mods.IsAvailable(Id)) return;
         await HubChecks.CheckRestoredFavoriteAsync(host, check);
-        await ChatToolChecks.RunAsync(host, output, check);
+        var ready = await host.ModManager.SetEnabledAsync(Id, false);
+        var handlers = host.Services.GetRequiredService<IModAttachmentRegistry>();
+        check(ready.Diagnostics.Count == 0 && !handlers.TryGetHandler(Id + ":clipboard", out _),
+            "a hot disable removes the history attachment handler");
+        var favorites = new ClipboardFavorites(host.GetModDataDirectory(Id));
+        favorites.Save(Clip.Plain(ChatToolChecks.SelectedText));
+        favorites.Save(Clip.Plain("#146C94"));
+        using (var sample = PixelChecks.Pattern(190, 118)) favorites.Save(Clip.Picture(sample));
+        var restarted = await host.ModManager.SetEnabledAsync(Id, true);
+        check(restarted.Diagnostics.Count == 0 && handlers.TryGetHandler(Id + ":clipboard", out _),
+            "a new activation can render restored clipboard attachments");
+        using (HostViewServices.Install(host)) await ChatToolChecks.RunAsync(host, output, check);
         await ShowcaseChecks.RunAsync(host, output, check);
         var registry = host.Services.GetRequiredService<IModSettingsRegistry>();
         var stop = await host.ModManager.SetEnabledAsync(Id, false);

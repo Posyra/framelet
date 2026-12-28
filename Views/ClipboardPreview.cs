@@ -127,14 +127,16 @@ internal sealed partial class ClipboardBrowser
             if (text.Length > 8000)
             {
                 text = text[..(char.IsHighSurrogate(text[7999]) ? 7999 : 8000)] +
-                    Of("\n\n… 预览已截短，粘贴时将使用全文。", "\n\n… Preview shortened. Paste uses the full text.");
+                    Of("\n\n… 预览已截短，选择时将使用全文。", "\n\n… Preview shortened. Selecting it uses the full text.");
             }
             body = Scroll(_k.Text(text, 15, wrap: true).Margin(14, 12).Named("LookText"));
         }
         var card = new Border { Background = _k.Raised, CornerRadius = new CornerRadius(11), ClipToBounds = true, Child = body };
         var info = item.Kind == ClipKind.Image ? item.Dimensions + " px" : Of($"{item.Text?.Length} 字符", $"{item.Text?.Length} characters");
         var pin = _action == ClipAction.Pin;
-        var use = _k.Button(pin ? Glyph.Pin : Glyph.Clipboard, pin ? Of("贴图", "Pin") : Of("粘贴", "Paste"), Of("使用所选内容  ↵", "Use this item  ↵"),
+        var attach = _action == ClipAction.Attach;
+        var use = _k.Button(attach ? Glyph.Paperclip : pin ? Glyph.Pin : Glyph.Clipboard,
+            attach ? Of("附加", "Attach") : pin ? Of("贴图", "Pin") : Of("粘贴", "Paste"), Of("使用所选内容  ↵", "Use this item  ↵"),
             () => Pick(item, _action), Tone.Solid).Named("LookChoose");
         var copy = _k.Button(Glyph.Copy, null, Of("仅复制", "Copy only"), () => Pick(item, ClipAction.Copy), Tone.Soft);
         var footer = Columns("*,Auto,Auto", 6, _k.Text(info, 12, _k.Muted), copy, use);

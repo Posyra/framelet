@@ -51,6 +51,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     private bool _triedX11;
     private Feedback? _feedback;
     private ClipboardPicker? _picker;
+    private string? _historyType;
     private ScrollWindow? _scroll;
     private Region? _last;
     private FrameletImages? _images;
@@ -109,8 +110,9 @@ internal sealed partial class FrameletSession : IAsyncDisposable
 
     private Ui.ClientTheme? _clientTheme;
 
-    public void Start()
+    public void Start(string? historyType = null)
     {
+        _historyType = historyType;
         _clientTheme = new();
         try { _images = new FrameletImages(_services.GetRequiredService<IBlobStorage>(), Settings); }
         catch (Exception error) when (error is not OutOfMemoryException)
@@ -166,6 +168,11 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             if (_isStopping) return;
             if (name.EndsWith("Key", StringComparison.Ordinal) || name is nameof(Settings.IsHotkeysEnabled) or nameof(Settings.IsFallbackEnabled) or nameof(Settings.IsClipboardEnabled))
                 Keys.Schedule();
+            if (name == nameof(Settings.ShowChatTools) && !Settings.ShowChatTools && _picker?.IsAttachmentMode == true)
+            {
+                _historyRequest?.Cancel();
+                _picker.Close();
+            }
             if (name == nameof(Settings.ShouldDismissClipboard)) _picker?.SetDismissal(Settings.ShouldDismissClipboard);
             if (name is nameof(Settings.IsClipboardEnabled) or nameof(Settings.ClipboardCount) or nameof(Settings.ClipboardMB) or
                 nameof(Settings.ClipboardMinutes) or nameof(Settings.CanRememberImages) or nameof(Settings.CanRememberText) or nameof(Settings.IsPrivateFilterEnabled))
@@ -259,12 +266,12 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         finally { _isReading = false; }
     }
 
-    private async Task ChooseAsync(ClipAction mode, bool fromMain, CancellationToken lifetime)
+    private async Task ChooseAsync(ClipAction mode, bool fromMain, CancellationToken lifetime, DraftDestination? draft = null)
     {
         if (IsCapturing) return;
         if (_picker is { IsVisible: true } open)
         {
-            if (fromMain || open.HasInput) { open.ShowMode(mode); return; }
+            if (draft is null && !open.IsAttachmentMode && (fromMain || open.HasInput)) { open.ShowMode(mode); return; }
             // With outside dismissal disabled the old picker may still be visible in a new app.
             // A new shortcut must acquire that app's focus, never reuse the prior destination.
             open.Close();
@@ -274,7 +281,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
         using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
         _historyRequest = request;
         var token = request.Token;
-        var shortcut = !fromMain && !_isIsolated;
+        var shortcut = draft is null && !fromMain && !_isIsolated;
         var capture = shortcut ? PasteTarget.CaptureAsync(_services.GetService<IChatContextManager>(), Settings.ShouldPaste) : null;
         ClipboardPicker? picker = null;
         PasteCapture destination = default;
@@ -287,11 +294,11 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             // In-app targets resolve synchronously. Never block the first frame on external
             // accessibility IPC or a clipboard scan. Hold an active bubble through the handoff.
             if (capture is { IsCompletedSuccessfully: true }) destination = await capture;
-            using var hold = shortcut ? ChatletBridge.BeginHistory() : null;
+            using var hold = shortcut || draft is not null ? ChatletBridge.BeginHistory() : null;
             if (destination.Target?.Owner is { IsActive: true, IsVisible: true } owner) picker.Show(owner);
             else picker.Show();
             if (helper is null && !picker.IsActive) _windows.BringToForeground(picker);
-            if (!_isIsolated) Clipboard.RequestRefresh();
+            if (!_isIsolated && draft is null) Clipboard.RequestRefresh();
             if (capture is not null) destination = await capture;
             var choice = await picker.Completion;
             if (_picker == picker) _picker = null;
@@ -300,6 +307,11 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             // programmatic closes keep their new focus. External apps are never activated here.
             if (picker.ReturnToEditor) destination.Target?.ResumeEditor();
             if (choice is null || !Settings.IsClipboardEnabled) return;
+            if (draft is not null && choice.Action != ClipAction.Copy)
+            {
+                if (choice.Action == ClipAction.Attach) await AddHistoryAsync(draft, choice.Item, token);
+                return;
+            }
             if (choice.Action == ClipAction.Pin)
             {
                 await Board.AddAsync(await Clipboard.OriginalAsync(choice.Item, token), token);

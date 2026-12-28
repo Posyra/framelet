@@ -17,7 +17,7 @@ using Glyph = Tabler.Avalonia.TablerIconKind;
 
 namespace Posyra.Framelet.Views;
 
-internal enum ClipAction { Paste, Pin, Copy }
+internal enum ClipAction { Paste, Pin, Copy, Attach }
 internal sealed record ClipChoice(Clip Item, ClipAction Action);
 
 /// <summary>The picker returns a value after it closes. Pasting never targets the search box.</summary>
@@ -32,6 +32,7 @@ internal sealed class ClipboardPicker : Window
     private readonly IOverlayInputWatcher? _watcher;
     private readonly PickerInput? _input;
     public Task PreviewReady => _browser.PreviewReady;
+    public bool IsAttachmentMode { get; }
     public bool UsedDelegatedInput { get; private set; }
     public bool ReturnToEditor { get; private set; }
     public bool HasInput => _input?.IsDelegated == true || IsActive;
@@ -52,7 +53,8 @@ internal sealed class ClipboardPicker : Window
         var kit = _kit = Kit.For(settings);
         _settings = settings;
         _trajectory = new WindowMotion(this, kit.Motion);
-        Title = Of("帧贴 · 剪贴板历史", "Framelet · Clipboard history");
+        IsAttachmentMode = action == ClipAction.Attach;
+        Title = IsAttachmentMode ? Of("帧贴 · 附加到草稿", "Framelet · Attach to draft") : Of("帧贴 · 剪贴板历史", "Framelet · Clipboard history");
         var placement = FloatingPlacement.Choose(Screens, settings.ClipboardPosition, pointer);
         WindowStartupLocation = WindowStartupLocation.Manual;
         MinWidth = 320;
@@ -180,7 +182,7 @@ internal sealed class ClipboardPicker : Window
         ReturnToEditor |= choice is not null;
         _browser.HideHover();
         SetDismissal(false);
-        if (choice?.Action == ClipAction.Paste)
+        if (choice?.Action is ClipAction.Paste or ClipAction.Attach)
         {
             // Finish the current routed click/key before retiring the native input peer.
             // Never wait for a fade, a preview decode or a second Enter to start the paste.
@@ -323,13 +325,24 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         _layoutButton.Children.Add(_k.Button(_small ? Glyph.ArrowsDiagonal : Glyph.ArrowsDiagonalMinimize, null,
             title + (OperatingSystem.IsMacOS() ? "  ⌘E" : "  Ctrl+E"), ToggleLayout, height: 26, iconSize: 15).Named("HistoryLayout"));
         _mode.Children.Clear();
-        var pasteMode = _k.Button(_narrow ? Glyph.Clipboard : null, _narrow ? null : Of("粘贴", "Paste"),
-            Of("选择后粘贴", "Paste the selection"), () => SetMode(ClipAction.Paste), paste ? Tone.Solid : Tone.Plain, 26, 15).Named("PasteMode");
-        var pinMode = _k.Button(_narrow ? Glyph.Pin : null, _narrow ? null : Of("贴图", "Pin"),
-            Of("贴到桌面", "Pin above the desktop"), () => SetMode(ClipAction.Pin), paste ? Tone.Plain : Tone.Solid, 26, 15).Named("PinMode");
-        if (!_narrow) pasteMode.Padding = pinMode.Padding = new Thickness(8, 0);
-        _mode.Children.Add(new Border { Child = Row(2, pasteMode, pinMode), Background = _k.Raised,
-            Padding = new Thickness(2), CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Center });
+        if (_action == ClipAction.Attach)
+        {
+            var badge = Row(4, _k.Icon(Glyph.Paperclip, 14, _k.Accent),
+                _k.Text(Of("附加", "Attach"), 12, _k.Accent, FontWeight.SemiBold)).Named("AttachMode");
+            badge.VerticalAlignment = VerticalAlignment.Center;
+            HintTip.Set(badge, Of("添加到打开此窗口时的草稿，不会发送", "Add to the original draft without sending"));
+            _mode.Children.Add(badge);
+        }
+        else
+        {
+            var pasteMode = _k.Button(_narrow ? Glyph.Clipboard : null, _narrow ? null : Of("粘贴", "Paste"),
+                Of("选择后粘贴", "Paste the selection"), () => SetMode(ClipAction.Paste), paste ? Tone.Solid : Tone.Plain, 26, 15).Named("PasteMode");
+            var pinMode = _k.Button(_narrow ? Glyph.Pin : null, _narrow ? null : Of("贴图", "Pin"),
+                Of("贴到桌面", "Pin above the desktop"), () => SetMode(ClipAction.Pin), paste ? Tone.Plain : Tone.Solid, 26, 15).Named("PinMode");
+            if (!_narrow) pasteMode.Padding = pinMode.Padding = new Thickness(8, 0);
+            _mode.Children.Add(new Border { Child = Row(2, pasteMode, pinMode), Background = _k.Raised,
+                Padding = new Thickness(2), CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Center });
+        }
         _pause.Children.Clear();
         _wasPaused = _shelf.IsPaused;
         _pause.Children.Add(_k.Button(_shelf.IsPaused ? Glyph.PlayerPlay : Glyph.PlayerPause, null,
@@ -379,10 +392,12 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
             var summary = Row(4, _k.Icon(_onlyStars ? Glyph.Star : Glyph.History, 13, _k.Accent), _count);
             HintTip.Set(summary, Of("仅收藏保存到本机，普通记录只存内存", "Only favorites are saved on this device. Other entries stay in memory."));
             var paste = _action == ClipAction.Paste;
-            var primary = paste ? Of("粘贴", "Paste") : Of("贴图", "Pin");
+            var attach = _action == ClipAction.Attach;
+            var primary = attach ? Of("附加到草稿", "Attach to draft") : paste ? Of("粘贴", "Paste") : Of("贴图", "Pin");
             var alternate = paste ? Of("贴图", "Pin") : Of("粘贴", "Paste");
             var shortcuts = Row(12, _k.Text(_showLook ? Of("Esc  返回", "Esc  Back") : Of("F4  预览", "F4  Preview"), 11, _k.Muted),
                 _k.Text("⇧↵  " + alternate, 11, _k.Muted), _k.Text("↵  " + primary, 11.5, _k.Accent, FontWeight.SemiBold));
+            if (attach) shortcuts.Children[1].IsVisible = false;
             footer.Child = Columns("*,Auto", 4, summary, shortcuts);
         }
         _footer.Children.Add(Col(6, _k.Divider(), footer));
@@ -522,7 +537,7 @@ internal sealed partial class ClipboardBrowser : Border, IDisposable
         }
         else if (e.Key == Key.Enter)
         {
-            var action = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? (_action == ClipAction.Paste ? ClipAction.Pin : ClipAction.Paste) : _action;
+            var action = _action != ClipAction.Attach && e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? (_action == ClipAction.Paste ? ClipAction.Pin : ClipAction.Paste) : _action;
             Pick(_results[_active], action);
         }
         else if (primary && e.Key == Key.C && string.IsNullOrEmpty(_query.SelectedText)) Pick(_results[_active], ClipAction.Copy);

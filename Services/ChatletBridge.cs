@@ -61,16 +61,19 @@ internal sealed partial class FrameletSession
         if (!Settings.AllowChatletActions) return;
         if (command == "can-pin-reply") { if (CanPinFromChat) accepted(); return; }
         if (command == "probe") { accepted(); return; }
+        if (command == "can-attach-history") { if (CanAttachHistory) accepted(); return; }
+        if (command == "attach-history" && !CanAttachHistory) return;
         if (command == "can-attach") { if (Settings.ShowChatTools) accepted(); return; }
         if (command is "attach" or "attach-scroll" && !Settings.ShowChatTools) return;
         if (command == "can-repeat") { if (CanRepeat) accepted(); return; }
-        if (IsCapturing || command is not ("ask" or "capture" or "scroll" or "clipboard" or "repeat" or "attach" or "attach-scroll") ||
+        if (IsCapturing || command is not ("ask" or "capture" or "scroll" or "clipboard" or "repeat" or "attach" or "attach-scroll" or "attach-history") ||
             command == "repeat" && !CanRepeat) return;
         using var scope = AssemblyLoadContext.EnterContextualReflection(null);
         switch (command)
         {
             case "ask": Capture(Settings.Capture, false, ask: true); break;
             case "attach": CaptureAttachment(false); break;
+            case "attach-history": AttachHistory(); break;
             case "attach-scroll": CaptureAttachment(true); break;
             case "capture": Capture(Settings.Capture, false); break;
             case "scroll": Capture(CaptureMode.Freeze, false, scroll: true); break;

@@ -23,13 +23,13 @@ internal sealed record DraftDestination(ChatNavigationSnapshot Navigation, ChatI
         if (Navigation.WasSwitching || now.WasSwitching || now.Version != Navigation.Version ||
             now.Context != Navigation.Context || now.Context.Data.IsDisposed || now.Context.Data.Metadata.IsArchived ||
             !ReferenceEquals(now.Context.Input.ActiveDraft, Draft))
-            throw new UserNotice(Of("对话或编辑目标已改变。图片仍可编辑，请复制后粘贴到目标对话。",
-                "The chat or edit changed. Your image is still here. Copy it into the intended conversation."));
+            throw new UserNotice(Of("对话或编辑目标已改变，未添加附件。请在目标对话中重试。",
+                "The chat or edit changed. Nothing was attached. Try again in the intended chat."));
         if (Draft.AttachmentsSource.Count >= state.MaxChatAttachmentCount)
             throw new UserNotice(Of("当前草稿的附件已满，请先移除一个附件。", "The draft is full. Remove an attachment first."));
     }
 
-    public async Task AppendAsync(IServiceProvider services, Clip image, int limit, CancellationToken token)
+    public async Task AppendAsync(IServiceProvider services, Clip image, int limit, CancellationToken token, Func<bool>? canAttach = null)
     {
         var chats = services.GetRequiredService<IChatContextManager>();
         var state = services.GetRequiredService<PersistentState>();
@@ -39,6 +39,12 @@ internal sealed record DraftDestination(ChatNavigationSnapshot Navigation, ChatI
         var blob = await services.GetRequiredService<IBlobStorage>().StorageBlobAsync(stream, "image/png", cancellationToken: token);
         token.ThrowIfCancellationRequested();
         Check(chats, state);
+        if (canAttach is not null)
+        {
+            if (!canAttach()) return;
+            if (Draft.AttachmentsSource.Items.OfType<FileAttachment>().Any(f => f.Sha256 == blob.Sha256))
+                throw new UserNotice(Of("草稿中已有这张图片。", "This image is already attached."));
+        }
         // The draft stays entirely host-owned. Never set its text, strategy or approval state.
         var file = new FileAttachment(new DirectLocaleKey(Title), blob.LocalPath, blob.Sha256, blob.MimeType);
         if (!Draft.TryAddAttachment(file, state.MaxChatAttachmentCount))
