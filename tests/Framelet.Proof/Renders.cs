@@ -26,7 +26,7 @@ internal static class Renders
             if (new FileInfo(Path.Combine(output, file)).Length < 10000) throw new InvalidDataException(file);
         foreach (var file in files) File.Copy(Path.Combine(output, file), Path.Combine(destination, file), true);
         var supplemental = Directory.CreateDirectory("docs/examples").FullName;
-        string[] extras = ["hover", "look", "frame", "detailed", "favorites", "ask-empty", "ask-tab", "assistants", "seam", "margins", "scroll", "scroll-small", "scroll-reader", "scroll-overview"];
+        string[] extras = ["hover", "look", "frame", "detailed", "favorites", "ask-menu", "ask-empty", "ask-tab", "assistants", "seam", "margins", "scroll", "scroll-small", "scroll-reader", "scroll-overview"];
         foreach (var name in extras)
         foreach (var locale in new[] { "", ".zh-Hans" })
         {

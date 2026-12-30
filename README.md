@@ -28,7 +28,7 @@ The install badge opens the official Everywhere registry. The optional subscript
 
 [**Download**](https://github.com/Posyra/framelet/releases/latest)　·　[Changelog](CHANGELOG.md)　·　[Builds](https://github.com/Posyra/framelet/actions/workflows/release.yml)　·　[Verify a download](docs/releasing.md#verify-a-download)　·　[Artwork](docs/artwork.md)
 
-[Watch the 48-second walkthrough](docs/examples/walkthrough.zh-Hans.mp4)　·　Adjust an arrow, compare margins, switch assistants, browse history, collapse a pin, align a seam and read a long page.
+[Watch the 50-second walkthrough](docs/examples/walkthrough.zh-Hans.mp4)　·　Adjust an arrow, compare margins, explore the Ask menu, switch assistants, browse history, collapse a pin, align a seam and read a long page.
 
 [![An arrow over the tram with editable endpoints and controls for reverse, duplicate and delete.](docs/images/editor.png)](docs/images/editor.png)
 
@@ -51,8 +51,8 @@ Open any image for details. These are real controls in the isolated Everywhere h
 | [![Workspace with six recent captures](docs/images/home.png)](docs/images/home.png) | [![Loupe and pixel coordinates](docs/images/select.png)](docs/images/select.png) |
 | --- | --- |
 | **Workspace** · Start a timed capture, repeat a region or combine images. | **Selection** · Inspect pixels and press `C` for HEX or RGB. |
-| [![Search the image assistant list](docs/examples/assistants.png)](docs/examples/assistants.png) | [![Review a poster question with the annotated image](docs/images/ask.png)](docs/images/ask.png) |
-| **Assistants** · Choose a destination for one image. | **Question** · Inspect the final image, send it or create a draft. |
+| [![The Ask menu with Translate highlighted](docs/examples/ask-menu.png)](docs/examples/ask-menu.png) | [![Review a poster question with the annotated image](docs/images/ask.png)](docs/images/ask.png) |
+| **Ask** · Hover or click, then choose a preset to send the image. | **Custom** · Review the image, [change assistants](docs/examples/assistants.png), write a question or create a draft. |
 | [![Floating pin menu and opacity slider](docs/images/pin.png)](docs/images/pin.png) | [![Choose a past image in the clipboard popup](docs/images/clipboard.png)](docs/images/clipboard.png) |
 | **Pin** · Rotate, shrink or click through a reference. | **Clipboard** · Search, preview, favorite, paste or pin. |
 
@@ -152,9 +152,15 @@ If focus changes or the OS blocks paste, use `Ctrl/⌘+V` in the intended field.
 
 ### Ask Everywhere
 
-A new image opens with an empty Custom question. Start from scratch or choose a recipe for explanation, OCR, translation, tables, troubleshooting or summary. In the question field, press **Tab** for the [next recipe](docs/examples/ask-tab.png) or **Shift+Tab** for the previous one. Type to replace the selected text, or press **F6** to move between sections. Each recipe keeps its own edits. Return to the same image to keep writing. Click the preview to enlarge it, or use the thumbnail beside the assistant on narrow screens. `Esc` steps back. After confirming any IME candidates, press **Enter** to send or **Shift+Enter** for a new line. **Ctrl/⌘+Enter** still works. With direct sending unavailable, Enter creates a draft for review.
+After selecting or marking an area, hover over or click **Ask** on the toolbar. The menu shows the action and destination. Choose **Explain**, **Read text**, **Translate**, **Table**, **Diagnose** or **Summarize** to send the finished image with that prompt. Translate uses the language shown in the menu. All presets include your extra instructions.
 
-[Select the assistant name](docs/examples/assistants.png) to search by assistant or model. Use the arrow keys and `Enter` to choose. The override applies to direct sends for this image, leaving your usual chat settings alone. Choose a vision-capable assistant or set an image understanding assistant in Everywhere. The destination is checked again before sending. Drafts follow the assistant in the destination chat.
+Opening the menu never sends the image. After clicking Ask, use `↑` or `↓` to select, `Enter` to confirm and `Esc` to close. If direct sending is off or an image assistant is unavailable, the menu says **Draft only**. Choosing a preset then creates a draft for review in chat.
+
+Choose **Custom** to inspect the image, write a question or change the assistant or destination. **F2** opens the editor directly and uses your default recipe for a new image.
+
+In the question field, press **Tab** for the [next recipe](docs/examples/ask-tab.png) or **Shift+Tab** for the previous one. Type to replace the selected text, or press **F6** to move between sections. Each recipe keeps its own edits. Return to the same image to keep writing. Click the preview to enlarge it, or use the thumbnail beside the assistant on narrow screens. `Esc` steps back. After confirming any IME candidates, press **Enter** to send or **Shift+Enter** for a new line. **Ctrl/⌘+Enter** still works. With direct sending unavailable, Enter creates a draft for review.
+
+[Select the assistant name](docs/examples/assistants.png) to search by assistant or model. Use the arrow keys and `Enter` to choose. Changing the assistant in the question editor applies only to this image. Quick questions use the assistant and destination shown in the menu. Choose a vision-capable assistant or set an image understanding assistant in Everywhere. The destination is checked again before sending. Drafts follow the assistant in the destination chat.
 
 **Send** delivers the annotated selection and question through Everywhere’s native chat. Stop generation, continue the conversation and keep your existing draft. Host tool permissions and usage reporting still apply. Preview, copy and pin never send the image. Image size limits can reduce the resolution.
 
@@ -164,7 +170,7 @@ To supply pixels even with tools disabled, Framelet uses the host’s MonoMod li
 
 ## Permissions and privacy
 
-This independent community mod has no telemetry. It registers global shortcuts, reads screen pixels and pointer position during captures, and verifies the target and clipboard before issuing a paste shortcut to external apps. Clipboard history starts enabled and can be paused or disabled. Image import and export use the files you choose. Large images can use temporary storage. Clicking a reply pin reads the selected final answer from the active conversation. Sending a question lets Everywhere share the image and question with the selected model provider.
+This independent community mod has no telemetry. It registers global shortcuts, reads screen pixels and pointer position during captures, and verifies the target and clipboard before issuing a paste shortcut to external apps. Clipboard history starts enabled and can be paused or disabled. Image import and export use the files you choose. Large images can use temporary storage. Clicking a reply pin reads the selected final answer from the active conversation. Choosing a direct-send preset or sending from the question editor shares the image and question with the selected model provider through Everywhere.
 
 - **macOS** · Allow screen recording for Everywhere. Window or element selection and automatic paste may require Accessibility. If the top row adjusts brightness or opens Mission Control, hold `Fn` or enable standard function keys in keyboard settings.
 - **Windows** · Another app may already own a shortcut. Different privilege levels may prevent automatic paste. Check registration status and rebind keys from the workspace.

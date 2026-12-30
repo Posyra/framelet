@@ -12,7 +12,15 @@ Use Everywhere Canary 44 (`1.0.0-canary.20261223.44`) or a later 1.x build with 
 
 ## Ask Everywhere
 
-Press **F2** to make a selection or use an existing one. A new image opens with an empty Custom question. Choose a recipe or type your own. In the question field, press **Tab** for the next recipe or **Shift+Tab** for the previous one. Type to replace the selected text, or press **F6** to move between sections. Click the assistant name to search for a different image-capable assistant for this send. Enlarge the preview to inspect it. After confirming any IME candidates, press **Enter** to send or **Shift+Enter** for a new line. **Ctrl/⌘+Enter** still works. With direct sending unavailable, Enter creates a draft for review. Send uses native chat. Current chat shares the selected branch’s available history with this assistant. New temporary and saved chats start empty. Drafts use the assistant in the destination chat and wait for your review.
+After selecting or marking an area, hover over or click **Ask** on the toolbar. The menu shows the action and destination. Choose **Explain**, **Read text**, **Translate**, **Table**, **Diagnose** or **Summarize** to send the finished image with that prompt. Translate uses the language shown in the menu. All presets include your extra instructions.
+
+Opening the menu never sends the image. After clicking Ask, use `↑` or `↓` to select, `Enter` to confirm and `Esc` to close. If direct sending is off or an image assistant is unavailable, the menu says **Draft only**. Choosing a preset then creates a draft for review in chat.
+
+Choose **Custom** to inspect the image, write a question or change the assistant or destination. **F2** opens the editor directly and uses your default recipe for a new image.
+
+In the question field, press **Tab** for the next recipe or **Shift+Tab** for the previous one. Type to replace the selected text, or press **F6** to move between sections. Click the assistant name to search for a different image-capable assistant for this send. Enlarge the preview to inspect it. After confirming any IME candidates, press **Enter** to send or **Shift+Enter** for a new line. **Ctrl/⌘+Enter** still works. With direct sending unavailable, Enter creates a draft for review.
+
+Send uses native chat. Current chat shares the selected branch’s available history with this assistant. New temporary and saved chats start empty. Drafts use the assistant in the destination chat and wait for your review.
 
 Visible reasoning and answers are saved separately. While Framelet is enabled, vision follow-ups include up to two recent images sent directly from Framelet in this chat. Set **Previous Framelet images for follow-ups** to 0–4. With 0, earlier images remain file references.
 
@@ -71,4 +79,4 @@ Check Shortcuts in the workspace. Rebind conflicts or leave a shortcut blank to 
 
 Recent captures stay in memory by default. Optional disk history saves the finished PNG locally. Use a solid cover for confidential content before sharing. Blur and mosaic only soften detail.
 
-This independent community mod has no telemetry. It registers global shortcuts, reads screen pixels and pointer position during captures, and verifies the target and clipboard before issuing a paste shortcut to external apps. Clipboard history starts enabled and can be paused or disabled. Image import and export use the files you choose. Large images can use temporary storage. Clicking a reply pin reads the selected final answer from the active conversation. Sending a question lets Everywhere share the image and question with the selected model provider.
+This independent community mod has no telemetry. It registers global shortcuts, reads screen pixels and pointer position during captures, and verifies the target and clipboard before issuing a paste shortcut to external apps. Clipboard history starts enabled and can be paused or disabled. Image import and export use the files you choose. Large images can use temporary storage. Clicking a reply pin reads the selected final answer from the active conversation. Choosing a direct-send preset or sending from the question editor shares the image and question with the selected model provider through Everywhere.
