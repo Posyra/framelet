@@ -15,8 +15,10 @@ internal sealed record VisionTarget(Assistant Assistant, string? ModelId, string
     public bool IsImageEnabled => Assistant.Configuration.InputModalities.HasFlag(Modalities.Image);
     public string Name => (Assistant as CustomAssistant)?.Name ?? Assistant.Configuration.Name ?? ModelId ?? Of("图像理解助手", "Image assistant");
 }
-internal sealed record Question(string Text, ChatTarget Target, bool IsDraft, Guid? AssistantId, VisionTarget? Vision = null,
-    bool IsExplicit = false, ChatNavigationSnapshot? Navigation = null);
+internal sealed record Question(string Text, ChatTarget Target, bool IsDraft, Guid? AssistantId, VisionTarget? Vision = null, bool IsExplicit = false)
+{
+    public ChatNavigationSnapshot? Navigation { get; init; }
+}
 internal sealed class UserNotice(string text) : Exception(text);
 
 internal static class Prompts

@@ -576,7 +576,7 @@ internal sealed partial class EditorWindow : Window
                 var prompt = Prompts.Compose(choice.Recipe, _settings, flattened.Width, flattened.Height);
                 var extra = Prompts.Extra(_settings, flattened.Width, flattened.Height);
                 question = new Question(Prompts.WithExtra(prompt, extra), choice.Target, choice.IsDraft,
-                    choice.Assistant.Id, choice.Assistant.Vision, Navigation: navigation);
+                    choice.Assistant.Id, choice.Assistant.Vision) { Navigation = navigation };
             }
             if (await _deliver(this, new EditorResult(action, flattened, scene.Crop, question, color), token) && !_isClosed) Dismiss();
         }

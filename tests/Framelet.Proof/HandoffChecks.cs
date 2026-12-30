@@ -178,7 +178,7 @@ internal static class HandoffChecks
             var nextChat = contexts.CreateChat(true);
             foreach (var draftOnly in new[] { false, true })
             {
-                var stale = new Question("Quick question", ChatTarget.Current, draftOnly, fake.Id, ask.Vision, Navigation: navigation);
+                var stale = new Question("Quick question", ChatTarget.Current, draftOnly, fake.Id, ask.Vision) { Navigation = navigation };
                 try { await ask.HandOffAsync(clip, stale, default); check(false, "stale quick question destination"); }
                 catch (UserNotice)
                 {
