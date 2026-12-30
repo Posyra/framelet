@@ -107,6 +107,11 @@ internal sealed class Walkthrough(IModTestContext host, Stream output, string fo
                 await PressAsync(surface, editor, "ApplyFrame");
                 await Sequence(surface, 10);
                 await PressAsync(surface, editor, "Ask");
+                await Sequence(surface, 14);
+                await MoveAsync(surface, editor, Center(Find<Button>(editor, "QuickAsk.Translate"), editor), 12);
+                await Sequence(surface, 15);
+                check(QuickAskChecks.IsOpen(editor) && editor.Topmost, "walkthrough shows quick actions before opening the prompt");
+                await PressAsync(surface, editor, "QuickAsk.Custom");
                 await editor.Pending;
                 await Sequence(surface, 20);
                 var question = Find<TextBox>(editor, "Question");

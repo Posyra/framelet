@@ -117,7 +117,20 @@ internal static class EditorChecks
                     KeyPress(editor, Key.Escape);
                     check(canvas.Selected == -1 && editor.IsVisible, "Escape clears the annotation selection before closing the editor");
                     await SettleAsync(host, editor);
-                    Click(editor, Find<Button>(editor, "Ask"));
+                    var ask = Find<Button>(editor, "Ask");
+                    editor.MouseMove(ask.TranslatePoint(new Rect(ask.Bounds.Size).Center, editor)!.Value);
+                    await AppearanceChecks.UntilAsync(host, () => QuickAskChecks.IsOpen(editor));
+                    var menu = Find<Border>(editor, "AskMenu");
+                    await AppearanceChecks.UntilAsync(host, () => menu.Opacity == 1 && menu.Bounds.Width > 0);
+                    var translate = Find<Button>(menu, "QuickAsk.Translate");
+                    editor.MouseMove(translate.TranslatePoint(new Rect(translate.Bounds.Size).Center, editor)!.Value);
+                    await Task.Delay(290);
+                    await SettleAsync(host, editor);
+                    check(translate.IsPointerOver && QuickAskChecks.IsOpen(editor) && editor.Topmost && layers is [true, false] &&
+                        deliveries == 0 && !editor.GetVisualDescendants().OfType<QuestionPanel>().Any(),
+                        "hovering Ask and moving onto a preset keeps the menu open without entering input mode or sending");
+                    Renders.Save(surface, output, "ask-menu" + suffix);
+                    Click(editor, Find<Button>(menu, "QuickAsk.Custom"));
                     await editor.Pending;
                     await SettleAsync(host, editor);
                     var prompt = Find<TextBox>(editor, "Question");
@@ -136,7 +149,7 @@ internal static class EditorChecks
                     CompositionClient(prompt).SetPreeditText(null);
                     check(received is null && string.IsNullOrEmpty(prompt.Text) &&
                         Find<Button>(editor, "Recipe.Custom").Tag is Tone.Accent && !Find<Button>(editor, "Send").IsEnabled,
-                        "F2 defaults to an empty, focused custom question with no accidental send");
+                        "Custom opens an empty, focused question with no accidental send");
                     Return(prompt);
                     check(deliveries == 0 && string.IsNullOrEmpty(prompt.Text), "plain Enter ignores an empty question without inserting a blank line");
                     var policy = Find<TextBlock>(editor, "QuestionPolicy");
@@ -338,6 +351,7 @@ internal static class EditorChecks
                 }
                 finally { if (editor.IsVisible) editor.Close(); }
             }
+            await QuickAskChecks.RunAsync(host, assistant, output, check);
             await VerifyQuestionSubmitAsync(host, source, assistant, check);
             await MonitorChecksAsync(host, source, assistant, check);
             EditorResult? pendingScroll = null;

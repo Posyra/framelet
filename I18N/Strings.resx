@@ -71,7 +71,7 @@
   <data name="Framelet_Group_Grab" xml:space="preserve"><value>Capture</value></data>
   <data name="Framelet_Capture" xml:space="preserve"><value>Default selection mode</value></data>
   <data name="Framelet_AfterCapture" xml:space="preserve"><value>After selecting a region</value></data>
-  <data name="Framelet_AfterCapture_Help" xml:space="preserve"><value>Applies to ordinary captures. Ask always opens a preview first.</value></data>
+  <data name="Framelet_AfterCapture_Help" xml:space="preserve"><value>Applies to ordinary captures. Choose Edit to use the toolbar’s Ask menu. The screenshot question shortcut still opens the question editor.</value></data>
   <data name="Framelet_DelaySeconds" xml:space="preserve"><value>Delay in seconds</value></data>
   <data name="Framelet_ShouldHidePins" xml:space="preserve"><value>Temporarily hide pins during capture</value></data>
   <data name="Framelet_ShouldHideChat" xml:space="preserve"><value>Temporarily hide floating chat</value></data>
@@ -134,21 +134,21 @@
   <data name="Framelet_Presentation_Capsule" xml:space="preserve"><value>Capsule</value></data>
   <data name="Framelet_Presentation_Full" xml:space="preserve"><value>Full chat</value></data>
   <data name="Framelet_AllowChatletActions" xml:space="preserve"><value>Show Framelet actions in Chatlet</value></data>
-  <data name="Framelet_AllowChatletActions_Help" xml:space="preserve"><value>Start a screenshot question, annotate, scroll capture or edit the clipboard from the bubble. Sending still requires your action.</value></data>
+  <data name="Framelet_AllowChatletActions_Help" xml:space="preserve"><value>Start a screenshot question, annotate, scroll capture or edit the clipboard from the bubble. Capturing alone never sends an image.</value></data>
   <data name="Framelet_AllowCompanionPins" xml:space="preserve"><value>Pin answers and context usage</value></data>
   <data name="Framelet_AllowCompanionPins_Help" xml:space="preserve"><value>Pin an answer from chat or Chatlet, or a usage snapshot from Context Insight without changing the clipboard. Requires text pins.</value></data>
   <data name="Framelet_ShouldHideChatlet" xml:space="preserve"><value>Temporarily hide Chatlet during capture</value></data>
   <data name="Framelet_ShouldHideChatlet_Help" xml:space="preserve"><value>Leave off to include the visible bubble or capsule in screenshots. Turn on to keep your conversation out of captures.</value></data>
   <data name="Framelet_Chat" xml:space="preserve"><value>Send to</value></data>
   <data name="Framelet_Chat_Help" xml:space="preserve"><value>Existing drafts stay intact. A temporary chat can still send the image to your configured provider.</value></data>
-  <data name="Framelet_DefaultRecipe" xml:space="preserve"><value>Initial action</value></data>
+  <data name="Framelet_DefaultRecipe" xml:space="preserve"><value>Default recipe in the question editor</value></data>
   <data name="Framelet_Language" xml:space="preserve"><value>Translate into</value></data>
   <data name="Framelet_Language_Help" xml:space="preserve"><value>Leave empty to use the interface language.</value></data>
   <data name="Framelet_CustomQuestion" xml:space="preserve"><value>Custom question</value></data>
   <data name="Framelet_CustomQuestion_Help" xml:space="preserve"><value>Use {language}, {width} and {height} as optional placeholders.</value></data>
   <data name="Framelet_Instruction" xml:space="preserve"><value>Extra instruction for every question</value></data>
-  <data name="Framelet_CanSend" xml:space="preserve"><value>Offer direct send after preview</value></data>
-  <data name="Framelet_CanSend_Help" xml:space="preserve"><value>Turn off for draft-only handoff. Capturing alone never sends anything.</value></data>
+  <data name="Framelet_CanSend" xml:space="preserve"><value>Allow direct sending of screenshots and questions</value></data>
+  <data name="Framelet_CanSend_Help" xml:space="preserve"><value>Choosing a preset from Ask sends the image immediately. Choose Custom to preview and edit first. Turn this off to create drafts only.</value></data>
   <data name="Framelet_RecentChatImages" xml:space="preserve"><value>Previous Framelet images for follow-ups</value></data>
   <data name="Framelet_RecentChatImages_Help" xml:space="preserve"><value>Include this many recent direct-send images from this chat in vision requests. Set to 0 for file references only on later turns.</value></data>
   <data name="Framelet_AiMaxSide" xml:space="preserve"><value>Longest edge sent to chat (px)</value></data>

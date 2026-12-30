@@ -203,9 +203,11 @@ internal static class LongEditorChecks
             using var reduced = Pixels.Decode(AskEverywhere.Prepare(clip, 1536));
             check(reduced.Height == 1536 && reduced.Width >= 1, "a long page reaches the configured assistant image size without a second full decode");
             Click(editor, Find<Button>(editor, "Ask"));
+            await SettleAsync(host, editor);
+            Click(editor, Find<Button>(editor, "QuickAsk.Custom"));
             await editor.Pending.WaitAsync(TimeSpan.FromSeconds(10));
             await SettleAsync(host, editor);
-            check(Find<Image>(editor, "QuestionPreview").Source is Bitmap { PixelSize.Height: 1600 }, "the F2 panel renders the entire marked image as a bounded preview");
+            check(Find<Image>(editor, "QuestionPreview").Source is Bitmap { PixelSize.Height: 1600 }, "Custom renders the entire marked page as a bounded preview");
             KeyPress(editor, Key.Escape);
         }
         finally { editor.Close(); }

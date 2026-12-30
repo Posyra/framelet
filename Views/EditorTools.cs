@@ -76,7 +76,7 @@ internal sealed partial class EditorWindow
             _k.Button(Glyph.DeviceFloppy, null, Of("快速保存  ⌘ / Ctrl + S", "Quick save  ⌘ / Ctrl + S"), () => Submit(EditorAction.Save), height: 32).Named("Save"),
             _k.Button(Glyph.Download, null, Of("另存为  ⌘ / Ctrl + Shift + S", "Save as  ⌘ / Ctrl + Shift + S"), () => Submit(EditorAction.SaveAs), height: 32).Named("SaveAs"),
             _k.Button(Glyph.Pin, null, Of("贴到桌面  F3", "Pin to desktop  F3"), () => Submit(EditorAction.Pin), height: 32).Named("Pin"),
-            _k.Button(Glyph.Sparkles, Of("提问", "Ask"), Of("询问 Everywhere  F2", "Ask Everywhere  F2"), Ask, Tone.Accent, 32).Named("Ask"),
+            _askButton,
             _attach
                 ? _k.Button(Glyph.Paperclip, Of("附加", "Attach"), Of("添加到原草稿，不发送  Enter", "Attach to the original draft without sending  Enter"),
                     () => Submit(EditorAction.Attach), Tone.Solid, 32).Named("Attach")
@@ -182,6 +182,7 @@ internal sealed partial class EditorWindow
         var tool = ActiveTool;
         var selected = _canvas.Selected >= 0;
         var bar = crop.HasArea && idle;
+        if (!bar) CloseAskMenu();
         var palette = bar && (selected || tool is not (Tool.Select or Tool.Cover or Tool.Eraser or Tool.Picker));
         _k.Motion.Present(_bar, bar, y: 5, scale: .993, duration: 180);
         _k.Motion.Present(_palette, palette, y: 3, scale: .99, duration: 150);
@@ -232,6 +233,7 @@ internal sealed partial class EditorWindow
         for (var i = 0; i < swatches.Children.Count; i++) swatches.Children[i].IsVisible = i < visible;
         _palette.Measure(new Size(w, h));
         DockControls(w, h);
+        if (_askMenu is not null) PlaceAskMenu();
     }
 
     private static void Place(Control panel, double x, double y)

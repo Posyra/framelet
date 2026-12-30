@@ -2,6 +2,7 @@ using System.Runtime.Loader;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Everywhere.Chat;
 using Everywhere.Interop;
 using Everywhere.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -145,7 +146,8 @@ internal sealed partial class FrameletSession
             var scale = frame.Desktop is { } bounds ? Scaling(bounds) : 1;
             editor = new EditorWindow(frame.Pixels, Settings, Assistant,
                 (owner, result, token) => DeliverAsync(owner, result, token, draft), frame.Desktop, frame.WindowHint,
-                ask, scroll, fresh, scale, attach: draft is not null);
+                ask, scroll, fresh, scale, attach: draft is not null,
+                captureNavigation: _services.GetRequiredService<IChatContextManager>().CaptureNavigationSnapshot);
             if (seed is not null) editor.RestoreScroll(seed, offset);
             _editors.Add(editor);
             editor.Closed += EditorClosed;

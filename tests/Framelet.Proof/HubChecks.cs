@@ -270,7 +270,7 @@ internal static class HubChecks
             try
             {
                 // The host can issue a concurrent, text-only title request through
-                // the same offline transport. Isolate the single F2 submission.
+                // the same offline transport. Count only explicit image submissions.
                 settings.ChatWindow.AutomaticallyGenerateTitle = false;
                 Click(window, Find<Button>(page, "Launch.Ask"));
                 await WaitAsync(() => opened.Any(w => w.GetType().Name == "EditorWindow" && w.IsVisible));
@@ -304,6 +304,27 @@ internal static class HubChecks
                 check(chats.Current != before && chats.Current.Data.SelectedNodes[^1].Message is AssistantChatMessage
                     { Spans: [AssistantChatMessageReasoningSpan, AssistantChatMessageTextSpan], UsageDetails.ReasoningTokenCount: 16 },
                     "Enter in the packaged editor ends in a native temporary chat with reasoning, usage and answer");
+                await SettleAsync(host, window);
+
+                var reviewed = chats.Current;
+                Click(window, Find<Button>(page, "Launch.Capture"));
+                await WaitAsync(() => opened.Any(w => w.GetType().Name == "EditorWindow" && w.IsVisible));
+                var quick = opened.Last(w => w.GetType().Name == "EditorWindow");
+                await SettleAsync(host, quick);
+                CanvasChecks.Drag(quick, new(120, 100), new(700, 450));
+                var tools = Find<Border>(quick, "Tools");
+                await AppearanceChecks.UntilAsync(host, () => tools.IsEffectivelyVisible && tools.Opacity == 1 && tools.Bounds.Width > 0);
+                Click(quick, Find<Button>(quick, "Ask"));
+                await SettleAsync(host, quick);
+                check(QuickAskChecks.IsOpen(quick) && quick.Topmost && chats.Current == reviewed && transport.Requests == requests + 1,
+                    "the packaged capture opens the Ask menu without creating a conversation");
+                Click(quick, Find<Button>(quick, "QuickAsk.Ocr"));
+                await WaitAsync(() => !quick.IsVisible && transport.Requests > requests + 1 && !chats.Current.IsBusy);
+                var transcription = transport.Received!;
+                check(transport.Requests == requests + 2 && chats.Current != reviewed && chats.Current.Data.Metadata.IsTemporary &&
+                    transcription.Text.Contains(Prompts.Compose(Recipe.Ocr, new FrameletSettings(), actual.Width, actual.Height)) &&
+                    transcription.Contents.OfType<Microsoft.Extensions.AI.DataContent>().Single().Data.Span.SequenceEqual(photo.Data.Span),
+                    "one Read text click starts one native chat with the OCR prompt and the exact same cropped PNG as F2");
                 await SettleAsync(host, window);
             }
             finally

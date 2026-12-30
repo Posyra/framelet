@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Everywhere.Chat;
 using Posyra.Framelet.Core;
 using Posyra.Framelet.Services;
 using Posyra.Framelet.Ui;
@@ -38,6 +39,7 @@ internal sealed partial class EditorWindow : Window
     private bool _isTyping;
     private readonly Func<EditorWindow, EditorResult, CancellationToken, Task<bool>> _deliver;
     private readonly Func<AssistantLabel> _assistant;
+    private readonly Func<ChatNavigationSnapshot>? _captureNavigation;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Border _status = new() { IsVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
     private readonly bool _attach;
@@ -57,11 +59,13 @@ internal sealed partial class EditorWindow : Window
 
     public EditorWindow(SKBitmap source, FrameletSettings settings, Func<AssistantLabel> assistant,
         Func<EditorWindow, EditorResult, CancellationToken, Task<bool>> deliver, PixelRect? desktop = null,
-        Box? hint = null, bool askFirst = false, bool scrollFirst = false, bool isNewCapture = false, double scaling = 1, bool attach = false)
+        Box? hint = null, bool askFirst = false, bool scrollFirst = false, bool isNewCapture = false, double scaling = 1, bool attach = false,
+        Func<ChatNavigationSnapshot>? captureNavigation = null)
     {
         _k = Kit.For(settings);
         _settings = settings;
         _assistant = assistant;
+        _captureNavigation = captureNavigation;
         _deliver = deliver;
         _desktop = desktop;
         _askFirst = askFirst;
@@ -87,6 +91,7 @@ internal sealed partial class EditorWindow : Window
         _style = isNewCapture ? FrameStyle.ForCapture(settings) : FrameStyle.From(settings) with { Enabled = false };
         _canvas.Style = _style;
         _decorate = _k.Button(Glyph.Polaroid, null, Of("美化截图  G", "Frame your capture  G"), () => Submit(EditorAction.Style), height: 32).Named("Style");
+        _askButton = CreateAskButton();
         _bar = Tools();
         _size = _k.Text("", 12, _k.Ink, FontWeight.Medium);
         _fill = _k.Button(Glyph.Paint, null, Of("切换填充或文字描边", "Toggle fill or text outline"), FillOrOutline, height: 26, iconSize: 15).Named("Fill");
@@ -125,13 +130,14 @@ internal sealed partial class EditorWindow : Window
         _canvas.CancelRequested += Cancel;
         _canvas.CopyRequested += () => Submit(EditorAction.Copy);
         AddHandler(KeyDownEvent, KeyDownEditor, RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, DismissAskMenuOutside, RoutingStrategies.Tunnel);
         AddHandler(GotFocusEvent, (_, e) => { if (e.Source is TextBox) SetInputLayer(true); }, RoutingStrategies.Tunnel);
         AddHandler(LostFocusEvent, (_, e) =>
         {
             if (e.Source is TextBox && _ask is null && _textEntry is null) SetInputLayer(false);
         }, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(KeyUpEvent, (_, e) => { if (e.Key == Key.Space) _canvas.IsPanning = false; }, RoutingStrategies.Tunnel);
-        Deactivated += (_, _) => _canvas.IsPanning = false;
+        Deactivated += (_, _) => { _canvas.IsPanning = false; CloseAskMenu(); };
         var firstOpen = true;
         Opened += (_, _) =>
         {
@@ -142,11 +148,12 @@ internal sealed partial class EditorWindow : Window
             RefreshTools();
             if (!frozen && (_askFirst || _scrollFirst || _isNewCapture)) Dispatcher.UIThread.Post(Selected);
         };
-        SizeChanged += (_, _) => Reposition();
+        SizeChanged += (_, _) => { CloseAskMenu(); Reposition(); };
         Closing += (_, _) => _closing = true;
         Closed += (_, _) =>
         {
             _isClosed = true;
+            CloseAskMenu();
             _lifetime.Cancel();
             _statusTimer.Stop();
             _ask?.Dispose();
@@ -271,6 +278,7 @@ internal sealed partial class EditorWindow : Window
             return;
         }
         var key = e.Key;
+        if (HandleAskMenuKey(key, e.KeyModifiers)) { e.Handled = true; return; }
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         var primary = (e.KeyModifiers & (KeyModifiers.Meta | KeyModifiers.Control)) != 0;
         if (key == Key.Escape)
@@ -445,12 +453,13 @@ internal sealed partial class EditorWindow : Window
 
     private void Ask() => Submit(EditorAction.Ask);
 
-    private async Task ShowAskAsync(Clip clip, CancellationToken token)
+    private async Task ShowAskAsync(Clip clip, bool custom, CancellationToken token)
     {
         var image = await Task.Run(() => QuestionPanel.ReadPreview(clip), token);
         if (_isClosed || token.IsCancellationRequested) { image.Dispose(); return; }
         _k.Motion.ClearOutgoing(_layers);
         if (_draft?.ImageId != clip.Id) _draft = new QuestionDraft(clip.Id, _settings.DefaultRecipe, _settings.Chat);
+        if (custom) _draft.Recipe = Recipe.Custom;
         try
         {
             _ask = new QuestionPanel(_k, _settings, clip, image, _assistant(), _draft,
@@ -475,14 +484,15 @@ internal sealed partial class EditorWindow : Window
         RefreshTools();
     }
 
-    private void Submit(EditorAction action, Clip? flattened = null, Question? question = null)
+    private void Submit(EditorAction action, Clip? flattened = null, Question? question = null, AskChoice? choice = null)
     {
         if (_isClosed || _dismissing || _isBusy || _canvas.IsDragging || _textEntry is not null || _framePanel is not null || (_ask is not null && question is null)) return;
         if (!_canvas.Scene.Crop.HasArea && action != EditorAction.Color) return;
-        Pending = ProcessAsync(action, flattened, question);
+        CloseAskMenu();
+        Pending = ProcessAsync(action, flattened, question, choice);
     }
 
-    private async Task ProcessAsync(EditorAction action, Clip? flattened, Question? question)
+    private async Task ProcessAsync(EditorAction action, Clip? flattened, Question? question, AskChoice? choice)
     {
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _action = operation;
@@ -500,6 +510,8 @@ internal sealed partial class EditorWindow : Window
         if (_ask is not null) _ask.IsEnabled = false;
         try
         {
+            // A long capture can take seconds to flatten. Bind the destination to the user's click.
+            var navigation = choice is { Recipe: not Recipe.Custom } ? _captureNavigation?.Invoke() : null;
             string? color = null;
             if (action == EditorAction.Color)
             {
@@ -554,8 +566,19 @@ internal sealed partial class EditorWindow : Window
                 }, token);
             }
             token.ThrowIfCancellationRequested();
-            if (action == EditorAction.Ask && question is null && flattened is not null) await ShowAskAsync(flattened, token);
-            else if (await _deliver(this, new EditorResult(action, flattened, scene.Crop, question, color), token) && !_isClosed) Dismiss();
+            if (action == EditorAction.Ask && question is null && flattened is not null)
+            {
+                if (choice is null or { Recipe: Recipe.Custom })
+                {
+                    await ShowAskAsync(flattened, choice is not null, token);
+                    return;
+                }
+                var prompt = Prompts.Compose(choice.Recipe, _settings, flattened.Width, flattened.Height);
+                var extra = Prompts.Extra(_settings, flattened.Width, flattened.Height);
+                question = new Question(Prompts.WithExtra(prompt, extra), choice.Target, choice.IsDraft,
+                    choice.Assistant.Id, choice.Assistant.Vision, Navigation: navigation);
+            }
+            if (await _deliver(this, new EditorResult(action, flattened, scene.Crop, question, color), token) && !_isClosed) Dismiss();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (UserNotice notice) { Notice(notice.Message); }
@@ -633,6 +656,7 @@ internal sealed partial class EditorWindow : Window
     {
         if (_isClosed || _closing || _dismissing) return;
         _dismissing = true;
+        CloseAskMenu();
         _canvas.IsBlocked = true;
         _layers.IsHitTestVisible = false;
         _statusTimer.Stop();

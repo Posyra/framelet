@@ -15,7 +15,8 @@ internal sealed record VisionTarget(Assistant Assistant, string? ModelId, string
     public bool IsImageEnabled => Assistant.Configuration.InputModalities.HasFlag(Modalities.Image);
     public string Name => (Assistant as CustomAssistant)?.Name ?? Assistant.Configuration.Name ?? ModelId ?? Of("图像理解助手", "Image assistant");
 }
-internal sealed record Question(string Text, ChatTarget Target, bool IsDraft, Guid? AssistantId, VisionTarget? Vision = null, bool IsExplicit = false);
+internal sealed record Question(string Text, ChatTarget Target, bool IsDraft, Guid? AssistantId, VisionTarget? Vision = null,
+    bool IsExplicit = false, ChatNavigationSnapshot? Navigation = null);
 internal sealed class UserNotice(string text) : Exception(text);
 
 internal static class Prompts
@@ -35,9 +36,12 @@ internal static class Prompts
         _ => Of("新普通对话", "New saved chat")
     };
 
+    public static string Language(FrameletSettings settings) =>
+        string.IsNullOrWhiteSpace(settings.Language) ? Of("简体中文", "English") : settings.Language.Trim();
+
     public static string Compose(Recipe recipe, FrameletSettings settings, int width, int height)
     {
-        var language = string.IsNullOrWhiteSpace(settings.Language) ? Of("简体中文", "English") : settings.Language.Trim();
+        var language = Language(settings);
         var text = recipe switch
         {
             Recipe.Explain => Of("请解释图中的关键信息，特别关注我标注的部分。分清画面事实与推测。",
@@ -57,11 +61,10 @@ internal static class Prompts
         return Fill(text, width, height, language);
     }
 
-    public static string Extra(FrameletSettings settings, int width, int height)
-    {
-        var language = string.IsNullOrWhiteSpace(settings.Language) ? Of("简体中文", "English") : settings.Language.Trim();
-        return Fill(settings.Instruction.Trim(), width, height, language);
-    }
+    public static string Extra(FrameletSettings settings, int width, int height) =>
+        Fill(settings.Instruction.Trim(), width, height, Language(settings));
+
+    public static string WithExtra(string text, string extra) => extra.Length == 0 ? text : (text + "\n\n" + extra).Trim();
 
     private static string Fill(string text, int w, int h, string language) => text.Replace("{width}", w.ToString())
         .Replace("{height}", h.ToString()).Replace("{language}", language);
@@ -124,7 +127,7 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
         if (vision is { IsImageEnabled: false })
             throw new UserNotice(Of("请在 Everywhere 选择支持图像的助手，或指定图像理解助手。", "Select a vision-capable assistant or configure Image Understanding in Everywhere."));
         var limit = settings.AiMaxSide;
-        var captured = chats.CaptureNavigationSnapshot();
+        var captured = question.Navigation ?? chats.CaptureNavigationSnapshot();
         VerifyDestination(captured, question);
         var png = await Task.Run(() => Prepare(image, limit), token);
         using var stream = new MemoryStream(png, false);
@@ -162,6 +165,8 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
         if (now.WasSwitching || captured.WasSwitching || captured.Version != now.Version || !ReferenceEquals(now.Context, captured.Context))
             throw new UserNotice(Of("对话在准备图片时发生切换，请重试。", "The active chat changed while preparing the image. Try again."));
         if (question.Target != ChatTarget.Current) return;
+        if (captured.Context.Data.IsDisposed || captured.Context.Data.Metadata.IsArchived)
+            throw new UserNotice(Of("当前对话已关闭或归档，请选择新对话。", "This chat is closed or archived. Choose a new chat."));
         if (captured.Context.IsBusy || captured.Context.Input.Edit is not null)
             throw new UserNotice(Of("当前对话正在生成或编辑，请选择新对话。", "This chat is busy or being edited. Choose a new chat."));
         if (question.IsDraft && captured.Context.Input.HasContent)

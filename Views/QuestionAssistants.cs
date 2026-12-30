@@ -14,16 +14,10 @@ namespace Posyra.Framelet.Views;
 
 internal sealed partial class QuestionPanel
 {
-    private static string DisplayName(AssistantLabel label)
-    {
-        var vision = label.Vision;
-        return vision is null || vision.Name == label.Name ? label.Name : $"{label.Name} → {vision.Name}";
-    }
-
     private void UpdateAssistant()
     {
-        var unavailable = _assistant.Id is null || _assistant.Vision?.IsImageEnabled == false;
-        _assistantName.Text = DisplayName(_assistant);
+        var unavailable = !_assistant.SupportsImages;
+        _assistantName.Text = _assistant.DisplayName;
         HintTip.Set(_chooseAssistant, _assistantName.Text);
         _send.IsVisible = _settings.CanSend && !unavailable;
         _actions.ColumnDefinitions = new ColumnDefinitions(_send.IsVisible ? "*,*" : "*,0");
@@ -92,7 +86,7 @@ internal sealed partial class QuestionPanel
             results.Offset = default;
             foreach (var item in list)
             {
-                var name = DisplayName(item);
+                var name = item.DisplayName;
                 var model = item.Vision?.ModelId ?? "";
                 if (item.Id is null || !name.Contains(query, StringComparison.OrdinalIgnoreCase) &&
                     !model.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;

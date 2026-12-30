@@ -17,7 +17,20 @@ using Glyph = Tabler.Avalonia.TablerIconKind;
 namespace Posyra.Framelet.Views;
 
 internal sealed record AssistantLabel(Guid? Id, string Name, VisionTarget? Vision = null,
-    Func<IReadOnlyList<AssistantLabel>>? Choices = null);
+    Func<IReadOnlyList<AssistantLabel>>? Choices = null)
+{
+    public bool SupportsImages => Id is not null && Vision?.IsImageEnabled != false;
+    public string DisplayName => Vision is null || Vision.Name == Name ? Name : $"{Name} → {Vision.Name}";
+}
+
+internal static class RecipeIcons
+{
+    public static Glyph For(Recipe recipe) => recipe switch
+    {
+        Recipe.Explain => Glyph.Sparkles, Recipe.Ocr => Glyph.TextRecognition, Recipe.Translate => Glyph.Language,
+        Recipe.Table => Glyph.Table, Recipe.Solve => Glyph.Code, Recipe.Summarize => Glyph.AlignLeft, _ => Glyph.Pencil
+    };
+}
 
 /// <summary>Editor-local state. Never share unfinished text with another image or serialize it to settings.</summary>
 internal sealed class QuestionDraft(string id, Recipe recipe, ChatTarget destination)
@@ -112,12 +125,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         var recipes = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (var kind in RecipeOrder)
         {
-            var icon = kind switch
-            {
-                Recipe.Explain => Glyph.Sparkles, Recipe.Ocr => Glyph.TextRecognition, Recipe.Translate => Glyph.Language,
-                Recipe.Table => Glyph.Table, Recipe.Solve => Glyph.Code, Recipe.Summarize => Glyph.AlignLeft, _ => Glyph.Pencil
-            };
-            var item = kit.Button(icon, Prompts.Name(kind), Prompts.Name(kind), () => Choose(kind), Tone.Soft, 31, 15).Named("Recipe." + kind);
+            var item = kit.Button(RecipeIcons.For(kind), Prompts.Name(kind), Prompts.Name(kind), () => Choose(kind), Tone.Soft, 31, 15).Named("Recipe." + kind);
             item.Margin = new Thickness(0, 0, 6, 6);
             item.Padding = new Thickness(9, 0);
             item.CornerRadius = new CornerRadius(10);
@@ -363,8 +371,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         if (_disposed || _picker is not null || _detail is not null || IsComposing(_question)) return;
         var text = _question.Text?.Trim() ?? "";
         if (!draft && (text.Length == 0 || !_settings.CanSend || _assistant.Id is null || !_send.IsVisible)) return;
-        if (_extra.Length != 0) text = (text + "\n\n" + _extra).Trim();
-        _submit(new Question(text, _draft.Destination, draft, _assistant.Id, _assistant.Vision, _draft.ChosenAssistant.HasValue));
+        _submit(new Question(Prompts.WithExtra(text, _extra), _draft.Destination, draft, _assistant.Id, _assistant.Vision, _draft.ChosenAssistant.HasValue));
     }
 
     private void Remember() => _draft.Prompts[_draft.Recipe] = _question.Text ?? string.Empty;

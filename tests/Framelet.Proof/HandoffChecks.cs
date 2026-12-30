@@ -174,6 +174,18 @@ internal static class HandoffChecks
             finally { hostSettings.Model.CustomAssistants.Remove(other); }
             try { await ask.HandOffAsync(clip, directed, default); check(false, "removed assistant"); }
             catch (UserNotice) { check(recorder.Calls == 2, "removed assistant fails closed without rerouting an image"); }
+            var navigation = contexts.CaptureNavigationSnapshot();
+            var nextChat = contexts.CreateChat(true);
+            foreach (var draftOnly in new[] { false, true })
+            {
+                var stale = new Question("Quick question", ChatTarget.Current, draftOnly, fake.Id, ask.Vision, Navigation: navigation);
+                try { await ask.HandOffAsync(clip, stale, default); check(false, "stale quick question destination"); }
+                catch (UserNotice)
+                {
+                    check(recorder.Calls == 2 && contexts.Current == nextChat && !nextChat.Input.HasContent,
+                        $"switching chats during flattening blocks a quick question before handoff (draft={draftOnly})");
+                }
+            }
             settings.CanSend = false;
             try { await ask.HandOffAsync(clip, new("not allowed", ChatTarget.New, false, fake.Id), default); check(false, "draft-only mode"); }
             catch (UserNotice) { check(recorder.Calls == 2, "draft-only mode prevents direct submission"); }
