@@ -1,5 +1,19 @@
 # 更新日志 / Changelog
 
+## [1.7.0] - 2026-12-30
+
+### 从「提问」菜单直接带图对话
+
+- 框选或标注后，悬停或点击工具栏的「提问」。选择看图解释、提取文字、翻译、提取表格、排查问题或总结，帧贴会把处理好的选区和对应问题一起发到菜单所示的对话。翻译会显示目标语言。预设沿用附加要求，不会带入未提交的个人草稿。
+- 在菜单中选择「自定义」才打开原提问框，可检查图片、输入问题、换助手或放入草稿。`F2` 和 `Ctrl/⌘+Enter` 仍可直接进入提问框。点击展开后用 `↑` `↓` 选择、`Enter` 确认、`Esc` 收起。
+- **发送与隐私**　打开菜单不会发图。关闭直接发送或没有可用的图片助手时，预设只会创建聊天草稿。处理长图时切换对话会取消本次提交，保留截图供你继续编辑。
+
+### Ask about a screenshot from the toolbar
+
+- Hover over or click **Ask** after selecting or marking an area. Choose **Explain**, **Read text**, **Translate**, **Table**, **Diagnose** or **Summarize** to send the finished image with that prompt to the displayed chat. Translate shows the target language. Presets include your extra instructions and leave unsent edits private.
+- Choose **Custom** to review the image, write a question, change assistants or create a draft. `F2` and `Ctrl/⌘+Enter` still open the question editor directly. After clicking Ask, use `↑` or `↓` to select, `Enter` to confirm and `Esc` to close.
+- **Sending and privacy**　Opening the menu never sends an image. If direct sending is off or an image assistant is unavailable, presets create drafts only. Switching chats while a long image renders cancels the handoff and keeps the editor open.
+
 ## [1.6.0] - 2026-12-28
 
 ### 从剪贴板历史直接附加到对话
