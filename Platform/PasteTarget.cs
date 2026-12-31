@@ -5,6 +5,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.VisualTree;
 using Everywhere.Chat;
 using Everywhere.Views;
+using Posyra.Framelet.Services;
 
 namespace Posyra.Framelet.Platform;
 
@@ -102,11 +103,8 @@ internal abstract class PasteTarget : IDisposable
         // or a message edit without ever moving keyboard focus.
         public override Window Owner => owner;
         private readonly EditorPosition _position = new(editor);
-        private readonly ChatNavigationSnapshot? _navigation = chats?.CaptureNavigationSnapshot();
-        private readonly ChatInputDraft? _draft = chats?.Current.Input.ActiveDraft;
-        private bool SameDraft() => chats is null || _navigation is { WasSwitching: false } original &&
-            original == chats.CaptureNavigationSnapshot() && !original.Context.Data.IsDisposed &&
-            ReferenceEquals(_draft, original.Context.Input.ActiveDraft);
+        private readonly DraftDestination? _draft = chats is null ? null : DraftDestination.Capture(chats);
+        private bool SameDraft() => chats is null || _draft?.IsCurrent(chats) is true;
         protected override bool TryRestore() => owner.IsVisible && editor.IsAttachedToVisualTree();
         protected override bool CanWait() => owner.IsVisible && editor.IsEffectivelyEnabled && editor.IsEffectivelyVisible &&
             TopLevel.GetTopLevel(editor) == owner && SameDraft() && _position.IsCurrent &&

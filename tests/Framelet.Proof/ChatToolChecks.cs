@@ -192,6 +192,7 @@ internal static class ChatToolChecks
             }
             finally { LocaleManager.CurrentLocale = language; }
             await CheckChatPasteAsync(host, chat, chats, check);
+            await CheckBranchDestinationsAsync(host, chat, chats, check);
         }
         finally
         {
@@ -299,6 +300,42 @@ internal static class ChatToolChecks
         editor.Focus();
         check(!await stale.PasteAsync(() => true, _ => Task.FromResult(true), default) && !next.Input.HasContent,
             "reusing the same editor in a different chat invalidates the captured paste target");
+    }
+
+    private static async Task CheckBranchDestinationsAsync(IModTestContext host, ChatWindow chat, IChatContextManager chats,
+        Action<bool, string> check)
+    {
+        var root = chats.CreateChat(true);
+        var user = await root.DispatchAsync(() => root.Data.StartTurn(new UserChatMessage("Initial request", [])));
+        var destination = DraftDestination.Capture(chats);
+        var reply = await root.DispatchAsync(() => root.Data.Append(new AssistantChatMessage()));
+        check(destination.IsCurrent(chats), "continuing the same turn while picking an attachment preserves the draft target");
+        root.Input.BeginEdit(user);
+        var edit = DraftDestination.Capture(chats);
+        check(!destination.IsCurrent(chats) && edit.IsCurrent(chats), "an active message edit has an independent attachment destination");
+        root.Input.EndEdit();
+        check(!edit.IsCurrent(chats) && destination.IsCurrent(chats), "an abandoned edit cannot receive a late picker selection");
+        root.Input.Draft.Text = "Keep this draft";
+        await SettleAsync(host, chat);
+        chat.Activate();
+        var editor = chat.FindControl<ChatInputArea>("ChatInputArea")!.TextEditor!;
+        editor.Focus();
+        await SettleAsync(host, chat);
+        var bound = DraftDestination.Capture(chats);
+        using var paste = PasteTarget.ForEditor(chat, editor, chats)!;
+        await root.DispatchAsync(() => root.Data.CreateBranchOn(reply, new AssistantChatMessage()));
+        await SettleAsync(host, chat);
+        var checkedClipboard = false;
+        check(!bound.IsCurrent(chats) && !await paste.PasteAsync(() => true, _ => Task.FromResult(checkedClipboard = true), default) &&
+            !checkedClipboard && root.Input.Draft.Text == "Keep this draft",
+            "switching the answer branch in the same chat invalidates both pending paste and attachment before accessing clipboard content");
+        var current = DraftDestination.Capture(chats);
+        using var pixels = PixelChecks.Pattern(128, 96);
+        var adding = current.AppendAsync(host.Services, Clip.Picture(pixels), 1024, default, () => false);
+        try { await adding; check(false, "late attachment after revocation"); }
+        catch (UserNotice) { check(root.Input.Draft.AttachmentsSource.Count == 0, "revoking access during image preparation prevents the final append"); }
+        await root.DispatchAsync(() => root.Data.StartTurn(new UserChatMessage("New turn", [])));
+        check(!current.IsCurrent(chats), "starting another turn invalidates an earlier attachment picker even if the composer instance is reused");
     }
 
 }

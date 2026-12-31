@@ -290,7 +290,7 @@ internal sealed partial class FrameletSession
         {
             case EditorAction.Attach when draft is not null:
                 if (!Settings.ShowChatTools) throw new UserNotice(Of("帧贴的聊天工具已关闭。", "Framelet chat tools are off."));
-                await draft.AppendAsync(_services, image, Settings.AiMaxSide, token);
+                await draft.AppendAsync(_services, image, Settings.AiMaxSide, token, () => Settings.ShowChatTools && !_isStopping);
                 Tell(Of("已添加到草稿", "Added to draft"));
                 break;
             case EditorAction.Copy:

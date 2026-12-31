@@ -78,7 +78,7 @@ internal sealed partial class FrameletSession
         {
             var original = await Clipboard.OriginalAsync(item, token);
             token.ThrowIfCancellationRequested();
-            if (Current()) await target.AppendAsync(_services, original, Settings.AiMaxSide, token, Current);
+            if (Current()) await target.AppendAsync(_services, original, Settings.AiMaxSide, token, Current, skipDuplicate: true);
             return;
         }
         if (!target.Draft.TryAddAttachment(HistoryAttachment.Create(type, item), state.MaxChatAttachmentCount))
