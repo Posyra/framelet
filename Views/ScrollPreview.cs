@@ -45,11 +45,11 @@ internal sealed class ScrollPreview(Kit kit) : Control, IDisposable
         _height = height;
         _direction = Math.Sign(shift);
         Pages = count;
-        if (travel <= 0 || !IsEffectivelyVisible || kit.Motion.Mode != Services.MotionChoice.Full) Tick(1);
+        if (travel <= 0 || !IsEffectivelyVisible || !kit.Motion.CanMove(this)) Tick(1);
         else
         {
             Tick(0);
-            (_clock ??= new FrameClock(this)).Start(142, Tick);
+            (_clock ??= new FrameClock(this, kit.Motion)).Start(142, Tick);
         }
         void Tick(double progress)
         {

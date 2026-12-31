@@ -1,6 +1,5 @@
 using Avalonia;
 using Avalonia.Controls;
-using Posyra.Framelet.Services;
 
 namespace Posyra.Framelet.Ui;
 
@@ -8,7 +7,6 @@ namespace Posyra.Framelet.Ui;
 internal sealed class WindowMotion
 {
     private readonly Window _window;
-    private readonly Motion _motion;
     private readonly FrameClock _clock;
     public bool Moving => _clock.Moving;
     public Size Target { get; private set; }
@@ -16,8 +14,7 @@ internal sealed class WindowMotion
     public WindowMotion(Window window, Motion motion)
     {
         _window = window;
-        _motion = motion;
-        _clock = new FrameClock(window);
+        _clock = new FrameClock(window, motion);
         window.Closed += (_, _) => _clock.Cancel();
     }
 
@@ -41,7 +38,7 @@ internal sealed class WindowMotion
             var point = new PixelPoint(x, y);
             if (_window.Position != point) _window.Position = point;
         }
-        if (_motion.Mode != MotionChoice.Full || !_window.IsVisible || !double.IsFinite(w + h) || duration <= 0 ||
+        if (!double.IsFinite(w + h) ||
             (w == width && h == height && origin == position && content is null))
         {
             Apply(1);

@@ -8,6 +8,7 @@ namespace Posyra.Framelet.Ui;
 internal sealed class FrameClock
 {
     private readonly Control _anchor;
+    private readonly Motion? _movement;
     private readonly DispatcherTimer _fallback = new() { Interval = TimeSpan.FromMilliseconds(36) };
     private readonly Stopwatch _clock = new();
     private Action<double>? _apply;
@@ -16,9 +17,10 @@ internal sealed class FrameClock
     private double _lastFrame;
     public bool Moving => _apply is not null;
 
-    public FrameClock(Control anchor)
+    public FrameClock(Control anchor, Motion? movement = null)
     {
         _anchor = anchor;
+        _movement = movement;
         // Non-activating or occluded windows can stop receiving compositor frames.
         // Do not strand a reference at an intermediate scale in that case.
         _fallback.Tick += (_, _) => { if (_clock.Elapsed.TotalMilliseconds - _lastFrame >= 30) Tick(); };
@@ -27,7 +29,7 @@ internal sealed class FrameClock
     public void Start(int duration, Action<double> step)
     {
         Cancel();
-        if (duration <= 0 || TopLevel.GetTopLevel(_anchor) is not Window { IsVisible: true } window)
+        if (duration <= 0 || _movement?.CanMove(_anchor) == false || TopLevel.GetTopLevel(_anchor) is not Window { IsVisible: true } window)
         {
             step(1);
             return;
@@ -51,7 +53,7 @@ internal sealed class FrameClock
     {
         if (_apply is not { } apply) return;
         _lastFrame = _clock.Elapsed.TotalMilliseconds;
-        if (_lastFrame >= _duration || !_anchor.IsEffectivelyVisible) { Complete(); return; }
+        if (_lastFrame >= _duration || !_anchor.IsEffectivelyVisible || _movement?.CanMove(_anchor) == false) { Complete(); return; }
         var t = 1 - _lastFrame / _duration;
         apply(1 - t * t * t);
     }

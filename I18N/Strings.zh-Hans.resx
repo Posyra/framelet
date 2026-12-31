@@ -220,8 +220,8 @@
   <data name="Framelet_Palette_Iris" xml:space="preserve"><value>鸢尾紫</value></data>
   <data name="Framelet_Palette_Peach" xml:space="preserve"><value>蜜桃粉</value></data>
   <data name="Framelet_Motion" xml:space="preserve"><value>界面动效</value></data>
-  <data name="Framelet_Motion_Help" xml:space="preserve"><value>跟随系统会读取 macOS 和 Windows 的减少动态效果偏好。轻柔模式仅保留短淡入淡出，取消平移和缩放。</value></data>
-  <data name="Framelet_Motion_System" xml:space="preserve"><value>跟随系统</value></data>
+  <data name="Framelet_Motion_Help" xml:space="preserve"><value>默认跟随 Everywhere 的减少动态效果设置，包括系统偏好。单独选择「流畅」「轻柔」或「关闭」可覆盖此设置。「轻柔」仅保留短淡入淡出。</value></data>
+  <data name="Framelet_Motion_System" xml:space="preserve"><value>跟随 Everywhere</value></data>
   <data name="Framelet_Motion_Full" xml:space="preserve"><value>流畅</value></data>
   <data name="Framelet_Motion_Reduced" xml:space="preserve"><value>轻柔</value></data>
   <data name="Framelet_Motion_Off" xml:space="preserve"><value>关闭</value></data>

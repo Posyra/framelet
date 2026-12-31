@@ -16,7 +16,8 @@ namespace Posyra.Framelet.Ui;
 /// <summary>Animation never changes captured pixels, pointer coordinates or the result of a command.</summary>
 internal sealed class Motion(MotionChoice preference)
 {
-    public MotionChoice Mode { get; } = MotionPreference.Resolve(preference);
+    public MotionChoice Mode => MotionPreference.Resolve(preference);
+    public bool CanMove(StyledElement target) => MotionPreference.Resolve(preference, target) == MotionChoice.Full;
     private static readonly Easing Ease = new CubicEaseOut();
     private static readonly Easing Glide = new QuinticEaseOut();
     private static readonly TransformOperations Still = Transform(0, 0, 1);
@@ -41,15 +42,31 @@ internal sealed class Motion(MotionChoice preference)
             new BrushTransition { Property = TemplatedControl.BorderBrushProperty, Duration = Ms(125), Easing = Ease },
             new DoubleTransition { Property = Visual.OpacityProperty, Duration = Ms(85), Easing = Ease }
         ];
-        if (Mode != MotionChoice.Full) return;
-        button.RenderTransform = Still;
-        button.Transitions.Add(new TransformOperationsTransition { Property = Visual.RenderTransformProperty, Duration = Ms(125), Easing = Glide });
+        if (preference == MotionChoice.Reduced) return;
+        var transitions = button.Transitions;
+        var movement = new TransformOperationsTransition { Property = Visual.RenderTransformProperty, Duration = Ms(125), Easing = Glide };
+        Refresh();
         button.PropertyChanged += (_, e) =>
         {
-            if (e.Property != Button.IsPressedProperty && e.Property != InputElement.IsPointerOverProperty) return;
+            if (e.Property == Button.IsPressedProperty || e.Property == InputElement.IsPointerOverProperty ||
+                e.Property == ShadUI.MotionAssist.IsReducedMotionProperty) Refresh();
+        };
+        void Refresh()
+        {
+            if (button.Transitions != transitions) return;
+            if (!CanMove(button))
+            {
+                if (transitions.Remove(movement)) button.RenderTransform = Still;
+                return;
+            }
+            if (!transitions.Contains(movement))
+            {
+                button.RenderTransform = Still;
+                transitions.Add(movement);
+            }
             button.RenderTransform = button.IsPressed ? button.Bounds.Width > 100 ? PressWide : Press :
                 button.IsPointerOver && button.Classes.Contains("framelet-lift") ? Lift : Still;
-        };
+        }
     }
 
     public void Outline(Border border)
@@ -126,7 +143,7 @@ internal sealed class Motion(MotionChoice preference)
         element.IsHitTestVisible = false;
         state.Finish = completed;
         element.DetachedFromVisualTree += Detached;
-        var ms = Mode == MotionChoice.Reduced ? 72 : duration;
+        var ms = CanMove(element) ? duration : 72;
         Leave(element, scale, y, ms);
         state.Delay = DispatcherTimer.RunOnce(() => FinishExit(element, state), Ms(ms + 14));
     }
@@ -154,9 +171,10 @@ internal sealed class Motion(MotionChoice preference)
         var transform = element.RenderTransform;
         element.Transitions = null;
         element.Opacity = opacity;
-        if (Mode == MotionChoice.Full) element.RenderTransform = transform ?? Still;
+        var full = CanMove(element);
+        element.RenderTransform = full ? transform ?? Still : Still;
         element.Transitions = [new DoubleTransition { Property = Visual.OpacityProperty, Duration = Ms(duration), Easing = Ease }];
-        if (Mode == MotionChoice.Full)
+        if (full)
         {
             element.Transitions.Add(new TransformOperationsTransition { Property = Visual.RenderTransformProperty, Duration = Ms(duration), Easing = Ease });
             element.RenderTransform = Transform(0, y, scale);
@@ -175,13 +193,13 @@ internal sealed class Motion(MotionChoice preference)
         FinishExit(surface, state, cancel: true);
         // Prepare while detached or hidden. Native Show and visibility notifications can
         // paint synchronously, before Loaded or the first scheduled transition tick.
-        var reduced = Mode == MotionChoice.Reduced;
+        var reduced = !CanMove(surface);
         var offset = reduced ? TimeSpan.Zero : Ms(delay);
         var opacity = reversed ? surface.Opacity : reduced ? .78 : .36;
         var transform = reversed ? surface.RenderTransform : Transform(x, y, scale);
         surface.Transitions = null;
         surface.Opacity = opacity;
-        if (!reduced) surface.RenderTransform = transform;
+        surface.RenderTransform = reduced ? Still : transform;
         surface.Transitions =
         [
             new DoubleTransition { Property = Visual.OpacityProperty, Duration = Ms(reduced ? 85 : Math.Min(150, duration)), Delay = offset, Easing = Ease }
@@ -201,6 +219,13 @@ internal sealed class Motion(MotionChoice preference)
             Dispatcher.UIThread.Post(() =>
             {
                 if (generation != state.Generation) return;
+                // A panel prepared while detached can inherit a reduction on insertion.
+                if (!reduced && !CanMove(surface))
+                {
+                    surface.Transitions = null;
+                    surface.RenderTransform = Still;
+                    Fade(surface, 85);
+                }
                 surface.Opacity = 1;
                 if (!reduced) surface.RenderTransform = Still;
             }, DispatcherPriority.Loaded);

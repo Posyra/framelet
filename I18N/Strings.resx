@@ -220,8 +220,8 @@
   <data name="Framelet_Palette_Iris" xml:space="preserve"><value>Soft iris</value></data>
   <data name="Framelet_Palette_Peach" xml:space="preserve"><value>Peach blossom</value></data>
   <data name="Framelet_Motion" xml:space="preserve"><value>Interface motion</value></data>
-  <data name="Framelet_Motion_Help" xml:space="preserve"><value>System honors reduced motion on Mac and Windows. Reduced keeps short fades without scaling or movement.</value></data>
-  <data name="Framelet_Motion_System" xml:space="preserve"><value>Follow system</value></data>
+  <data name="Framelet_Motion_Help" xml:space="preserve"><value>Follow Everywhere’s reduced motion setting, including its system preference. Choose Full, Fades only or Off to override it for Framelet.</value></data>
+  <data name="Framelet_Motion_System" xml:space="preserve"><value>Follow Everywhere</value></data>
   <data name="Framelet_Motion_Full" xml:space="preserve"><value>Full</value></data>
   <data name="Framelet_Motion_Reduced" xml:space="preserve"><value>Fades only</value></data>
   <data name="Framelet_Motion_Off" xml:space="preserve"><value>Off</value></data>

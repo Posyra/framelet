@@ -1,11 +1,17 @@
 using Avalonia;
+using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Everywhere.Common;
+using Everywhere.Configuration;
+using Everywhere.Interop;
 using Everywhere.Modding.Testing;
 using Everywhere.Views;
 using Posyra.Framelet.Services;
 using Posyra.Framelet.Ui;
+using ShadUI;
+using ShadUI.Themes;
 
 namespace Posyra.Framelet.Proof;
 
@@ -13,6 +19,7 @@ internal static class ThemeChecks
 {
     public static async Task RunAsync(IModTestContext host, Action<bool, string> check)
     {
+        await CheckMotionAsync(host, check);
         var app = Application.Current!;
         var requested = app.RequestedThemeVariant;
         var appearance = AppearanceManager.Shared;
@@ -86,6 +93,76 @@ internal static class ThemeChecks
             app.RequestedThemeVariant = requested;
             await Settle();
         }
+    }
+
+    private static async Task CheckMotionAsync(IModTestContext host, Action<bool, string> check)
+    {
+        var original = MotionAssist.IsReducedMotion;
+        var preferences = new Settings(host.Services);
+        using var system = new SystemMotion();
+        using var coordinator = new ReducedMotionCoordinator(preferences, system);
+        var follow = new Ui.Motion(MotionChoice.System);
+        var full = new Ui.Motion(MotionChoice.Full);
+        var button = new Button();
+        var row = new Grid { Children = { button } };
+        var window = new Window { Content = row, Width = 320, Height = 250 };
+        var bounds = new WindowMotion(window, follow);
+        using var canvas = new Posyra.Framelet.Views.PixelCanvas(PixelChecks.Pattern(300, 210), new FrameletSettings(), false);
+        static bool Moves(Control c) => c.Transitions?.OfType<TransformOperationsTransition>().Any() == true;
+        try
+        {
+            await coordinator.InitializeAsync(default);
+            follow.Interactive(button);
+            row.Children.Add(canvas);
+            window.Show();
+            await host.DrainUIAsync();
+            check(follow.Mode == MotionChoice.Full && Moves(button) && follow.CanMove(canvas),
+                "the default motion choice follows Everywhere's live system preference");
+            var target = new PixelPoint(105, 115);
+            bounds.To(395, 295, target, duration: 60000);
+            check(bounds.Moving, "full movement starts a retargetable window transition");
+            system.Change(true);
+            await AppearanceChecks.UntilAsync(host, () => !bounds.Moving);
+            check(follow.Mode == MotionChoice.Reduced && !follow.CanMove(canvas) && window.Width == 395 &&
+                window.Height == 295 && window.Position == target, "system reduction settles a moving window at its exact target");
+            canvas.Zoom(1.36);
+            check(!canvas.IsZooming && full.CanMove(canvas), "reduced zoom is immediate while an explicit Framelet Full choice wins");
+            preferences.Display.ReduceMotion = ReduceMotionMode.Off;
+            await host.DrainUIAsync();
+            canvas.Zoom(1.2);
+            check(follow.CanMove(canvas) && canvas.IsZooming && !new Ui.Motion(MotionChoice.Reduced).CanMove(canvas) &&
+                !new Ui.Motion(MotionChoice.Off).CanMove(canvas), "client Off overrides the OS while Framelet Fades only and Off remain explicit");
+            var surface = new Border();
+            follow.Enter(surface, y: 6);
+            MotionAssist.SetIsReducedMotion(row, true);
+            row.Children.Add(surface);
+            await AppearanceChecks.UntilAsync(host, () => !canvas.IsZooming && !Moves(surface));
+            check(!follow.CanMove(canvas) && full.CanMove(button) && !Moves(button) && surface.RenderTransform?.Value.IsIdentity != false,
+                "inherited reductions reach existing controls and panels prepared before insertion");
+            row.ClearValue(MotionAssist.IsReducedMotionProperty);
+            check(follow.CanMove(canvas) && Moves(button), "clearing a local reduction restores movement without rebuilding the panel");
+            system.Change(false);
+            preferences.Display.ReduceMotion = ReduceMotionMode.On;
+            await host.DrainUIAsync();
+            check(follow.Mode == MotionChoice.Reduced && !follow.CanMove(canvas) && full.CanMove(button),
+                "client On overrides a system that allows animation");
+        }
+        finally
+        {
+            window.Close();
+            coordinator.Dispose();
+            MotionAssist.IsReducedMotion = original;
+            await host.DrainUIAsync();
+        }
+    }
+
+    private sealed class SystemMotion : ISystemMotionSettings
+    {
+        public bool IsReducedMotionPreferred { get; private set; }
+        public event EventHandler<bool>? ReducedMotionPreferredChanged;
+        public void Change(bool value) => ReducedMotionPreferredChanged?.Invoke(this, IsReducedMotionPreferred = value);
+        public void Dispose() => ReducedMotionPreferredChanged = null;
+        public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
     }
 
     private static double Ratio(Color a, Color b)

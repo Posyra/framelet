@@ -5,7 +5,6 @@ using Avalonia.Media;
 using Posyra.Framelet.Core;
 using Posyra.Framelet.Services;
 using Posyra.Framelet.Ui;
-using Posyra.Framelet.Platform;
 using SkiaSharp;
 
 namespace Posyra.Framelet.Views;
@@ -69,7 +68,6 @@ internal sealed class PixelCanvas : Control, IDisposable
     private Viewport? _viewport, _zoomTarget;
     private double _readingPosition;
     private readonly FrameClock _zoom, _guideFade, _maskFade;
-    private readonly MotionChoice _motion;
     private float _guides, _shade = 1;
     internal bool IsZooming => _zoom.Moving;
     private Viewport _startView;
@@ -90,15 +88,14 @@ internal sealed class PixelCanvas : Control, IDisposable
         _kit.Paper.PropertyChanged += ThemeChanged;
         _kit.Ink.PropertyChanged += ThemeChanged;
         _settings = settings;
-        _motion = MotionPreference.Resolve(settings.Motion);
-        _zoom = new(this);
+        _zoom = new(this, _kit.Motion);
         _guideFade = new(this);
         _maskFade = new(this);
         _source = source;
         if (PageRender.NeedsBands(source.Width, source.Height)) _tiles = new PageTiles();
         source.SetImmutable();
         IsFrozen = isFrozen;
-        if (isFrozen && _motion != MotionChoice.Off) _shade = .16f;
+        if (isFrozen && _kit.Motion.Mode != MotionChoice.Off) _shade = .16f;
         HasGrid = settings.HasThirds;
         _guides = HasGrid ? 1 : 0;
         Document = new(source.Width, source.Height, !isFrozen, settings.UndoLimit);
@@ -238,7 +235,7 @@ internal sealed class PixelCanvas : Control, IDisposable
         HasGrid = !HasGrid;
         var from = _guides;
         var to = HasGrid ? 1 : 0;
-        _guideFade.Start(_motion == MotionChoice.Off ? 0 : 132, p =>
+        _guideFade.Start(_kit.Motion.Mode == MotionChoice.Off ? 0 : 132, p =>
         {
             _guides = (float)(from + (to - from) * p);
             InvalidateVisual();
@@ -248,7 +245,7 @@ internal sealed class PixelCanvas : Control, IDisposable
 
     public void Shade(bool entering)
     {
-        if (_motion == MotionChoice.Off) return;
+        if (_kit.Motion.Mode == MotionChoice.Off) return;
         if (entering) _shade = .16f;
         var from = _shade;
         var to = entering ? 1 : 0;
@@ -340,7 +337,7 @@ internal sealed class PixelCanvas : Control, IDisposable
         var from = View;
         var to = destination ?? Fit();
         _zoomTarget = to;
-        _zoom.Start(_motion == MotionChoice.Full && from != to ? duration : 0, p =>
+        _zoom.Start(from != to ? duration : 0, p =>
         {
             float Between(float a, float b) => (float)(a + (b - a) * p);
             _viewport = p == 1 ? destination : new Viewport(Between(from.X, to.X), Between(from.Y, to.Y),
