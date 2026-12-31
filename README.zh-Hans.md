@@ -96,6 +96,8 @@
 
 ## 安装
 
+三款模组可独立使用。若需联动，在 Canary 46 上推荐搭配上下文洞察 1.6.0、帧贴 1.8.0 和浮语 1.4.0。
+
 1. 适用的 [Everywhere 桌面版](https://github.com/Sylinko/Everywhere) 为 `>=1.0.0-canary.20261231.46` 且 `<2.0.0`。请启用随客户端提供的 `everywhere.api` 1.2 或更高的 1.x 版本。Canary 40 或 41 请先保留 [1.4.2](https://github.com/Posyra/framelet/releases/tag/v1.4.2)，待客户端升级后再更新。Canary 42 或 43 请保留 [1.5.0](https://github.com/Posyra/framelet/releases/tag/v1.5.0)。Canary 44 或 45 请保留 [1.7.0](https://github.com/Posyra/framelet/releases/tag/v1.7.0)。
 2. 在 [Releases](https://github.com/Posyra/framelet/releases/latest) 的 **Assets** 下载 `posyra.framelet-版本号.zip`。macOS、Windows 和 Linux 使用同一个文件。`.sha256` 用于校验，`Source code` 是源码。
 3. 在 Everywhere 打开 **模组 → 更多操作（…）→ 导入模组包 (.zip)**，直接选择 ZIP，启用帧贴。首次使用前可检查下方的权限与历史记录设置。
@@ -154,7 +156,9 @@
 
 **搜索和选择**　历史列表支持按内容类型筛选和搜索。用 `F4` [预览图片、长文本或颜色](docs/examples/look.zh-Hans.png)，用 `↑` `↓` 连续查看。`Ctrl/⌘+1…9` 直接选取前九项，`Shift+Enter` 临时切换粘贴和贴图，`Ctrl/⌘+C` 只复制，`Esc` 清除搜索或退出。
 
-**粘回原处**　在原输入框使用快捷键呼出历史。macOS 和 Windows 支持时会保持原应用处于前台。选中后浮窗立即关闭，帧贴把图片或纯文本写入剪贴板，等待组合键松开并确认焦点，只执行一次粘贴。系统短暂占用剪贴板时会自动重试。Everywhere 聊天和浮语可以直接使用原输入框的粘贴操作，保留原选区。输入法选词期间，回车用于确认候选词。
+**粘回原处**　在原输入框使用快捷键呼出历史。macOS 和 Windows 支持时会保持原应用处于前台。选中后浮窗立即关闭，帧贴把图片或纯文本写入剪贴板，等待组合键松开并确认焦点，只执行一次粘贴。系统短暂占用剪贴板时会自动重试。输入法选词期间，回车用于确认候选词。
+
+在 Everywhere 聊天或浮语气泡里，粘贴文字只替换原选区，一次撤销就能还原。图片直接加入当前草稿，保留原文字。遇到附件已满、图片重复或文字超长，帧贴会提示原因。切换会话、移动光标或剪贴板出现其他内容时，帧贴会取消这次自动粘贴。
 
 如果输入位置已变或系统禁止自动粘贴，所选内容可用 `Ctrl/⌘+V` 手动粘贴。如果其他应用已更新剪贴板，帧贴会停止自动粘贴并保留新内容。从工作台打开列表时只复制或贴图。
 

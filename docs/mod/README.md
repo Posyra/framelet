@@ -4,6 +4,8 @@
 
 Use Everywhere Canary 46 (`1.0.0-canary.20261231.46`) or a later 1.x build. Enable the bundled `everywhere.api` 1.2 or newer within 1.x. Keep 1.5.0 on Canary 42 or 43. On Canary 44 or 45, keep 1.7.0.
 
+Each mod works on its own. For all three integrations on Canary 46, use Context Insight 1.6.0, Framelet 1.8.0 and Chatlet 1.4.0 together.
+
 ## Capture, adjust and pin
 
 - **F1** freezes the full display under your pointer. Drag a region. Press **C** to sample a color, **F4** to put away the tools or **F5** to show a thirds grid. Press **Enter** to copy or **Esc** to go back one step.
@@ -57,6 +59,7 @@ With Chatlet 1.2 or later, **Show questions and drafts in** follows Chatlet’s 
 ## Clipboard history
 
 - While typing, press **Ctrl+Shift+V** or **⌘⇧V** on Mac. Search, use the arrow keys and press **Enter** to paste into the original field. If the target cannot be confirmed or the OS prevents automatic paste, the selected item stays on the clipboard for manual paste.
+- In Everywhere chat and the Chatlet bubble, pasted text replaces the original selection in one undo step. Pasting an image adds it to the current draft and keeps the text intact. Framelet tells you if the draft is full, the image is already attached or the text is too long. Switching chats, moving the caret or replacing the clipboard contents cancels the pending paste.
 - Hover over an image in either list to see a larger preview beside it. Moving away, scrolling or typing closes the preview. Your selection stays in place.
 - On supported macOS and Windows desktops the original app stays in front. Framelet waits for modifiers to be released and verifies the destination and clipboard before a single paste. Changing fields cancels automatic paste. The workspace offers copy or pin only.
 - Press **Shift+F3** to choose a past item to pin. Use **F4** to preview, **Shift+Enter** to switch between paste and pin for one action, or **Ctrl+C** / **⌘C** to copy only.

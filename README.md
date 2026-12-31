@@ -96,6 +96,8 @@ Enable [Chatlet 1.2 or later](https://github.com/Posyra/chatlet), press `F2` and
 
 ## Install
 
+Each mod works on its own. For all three integrations on Canary 46, use Context Insight 1.6.0, Framelet 1.8.0 and Chatlet 1.4.0 together.
+
 1. Requires [Everywhere desktop](https://github.com/Sylinko/Everywhere) `>=1.0.0-canary.20261231.46` and `<2.0.0`. Enable the bundled `everywhere.api` 1.2 or newer within 1.x. On Canary 40 or 41, keep [1.4.2](https://github.com/Posyra/framelet/releases/tag/v1.4.2) until you upgrade Everywhere. On Canary 42 or 43, keep [1.5.0](https://github.com/Posyra/framelet/releases/tag/v1.5.0). On Canary 44 or 45, keep [1.7.0](https://github.com/Posyra/framelet/releases/tag/v1.7.0).
 2. Download `posyra.framelet-X.Y.Z.zip` under **Assets** in [Releases](https://github.com/Posyra/framelet/releases/latest). macOS, Windows and Linux share the same ZIP. The `.sha256` file verifies it. GitHub’s *Source code* files contain the project sources.
 3. In Everywhere, open **Mods → More (…) → Import package (.zip)**. Choose the ZIP without extracting it and enable Framelet. Review permissions and history preferences below before your first capture.
@@ -154,7 +156,9 @@ Drag to move a pin, scroll to zoom or hold `Ctrl/⌘` while scrolling to adjust 
 
 **Find and select.** Filter history by type, or search as you type. Press `F4` to [preview an image, long note or color](docs/examples/look.png). Browse with `↑` `↓`. `Ctrl/⌘+1…9` picks a result directly, `Shift+Enter` reverses the paste/pin action once, `Ctrl/⌘+C` copies only and `Esc` clears the search or closes the list.
 
-**Paste back into the original field.** Open history with the shortcut while typing. On supported macOS and Windows desktops, the original app stays in front. The picker closes immediately on selection. Framelet writes the selected plain text or image, waits for modifiers to be released and verifies the target and clipboard before one paste. A busy clipboard gets a short retry. Everywhere and Chatlet use their own editor’s paste action and preserve the original selection. Enter still confirms IME candidates while composing.
+**Paste back into the original field.** Open history with the shortcut while typing. On supported macOS and Windows desktops, the original app stays in front. The picker closes immediately on selection. Framelet writes the selected plain text or image, waits for modifiers to be released and verifies the target and clipboard before one paste. A busy clipboard gets a short retry. Enter still confirms IME candidates while composing.
+
+In Everywhere chat and the Chatlet bubble, pasted text replaces the original selection in one undo step. Pasting an image adds it to the current draft and keeps the text intact. Framelet tells you if the draft is full, the image is already attached or the text is too long. Switching chats, moving the caret or replacing the clipboard contents cancels the pending paste.
 
 If focus changes or the OS blocks paste, use `Ctrl/⌘+V` in the intended field. If another app has already changed the clipboard, Framelet leaves its newer contents intact and stops automatic paste. Opening history from the workspace offers copy or pin only.
 
