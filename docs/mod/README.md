@@ -2,7 +2,7 @@
 
 **From a small detail to a question.** An Everywhere mod by [Posyra](https://github.com/Posyra). Try drawing an arrow to the tram in the example above, then ask how to crop a portrait poster that keeps the coast in view.
 
-Use Everywhere Canary 44 (`1.0.0-canary.20261223.44`) or a later 1.x build with the bundled `everywhere.api` enabled. Keep 1.5.0 on Canary 42 or 43.
+Use Everywhere Canary 46 (`1.0.0-canary.20261231.46`) or a later 1.x build. Enable the bundled `everywhere.api` 1.2 or newer within 1.x. Keep 1.5.0 on Canary 42 or 43. On Canary 44 or 45, keep 1.7.0.
 
 ## Capture, adjust and pin
 
@@ -40,7 +40,7 @@ Attaching preserves the system clipboard and the current draft. The same item is
 
 **Review before sending.** Everywhere saves the full selected text with the draft. The sent message keeps its own snapshot even after you unstar, remove the source entry or disable Framelet. Keep passwords and verification codes out of your attachments.
 
-With the `everywhere.api` 1.1 empty-state footer, screenshot and history actions also appear below the built-in starter cards. On Canary 44, use the paperclip menu.
+In a new chat, take a screenshot or attach a history item from the actions below the starter cards. Both actions also remain available in the paperclip menu.
 
 ## Continue in Chatlet
 

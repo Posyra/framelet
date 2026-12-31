@@ -72,7 +72,7 @@ Attaching preserves the system clipboard and the current draft. The same item is
 
 **Review before sending.** Everywhere saves the full selected text with the draft. The sent message keeps its own snapshot even after you unstar, remove the source entry or disable Framelet. Keep passwords and verification codes out of your attachments.
 
-With the `everywhere.api` 1.1 empty-state footer, screenshot and history actions also appear below the built-in starter cards. On Canary 44, use the paperclip menu.
+In a new chat, take a screenshot or attach a history item from the actions below the starter cards. Both actions also remain available in the paperclip menu.
 
 See the [history picker](docs/examples/attach-history.png) and [draft with attachments](docs/examples/chat-history-attachments.png).
 
@@ -88,7 +88,7 @@ Enable [Chatlet 1.2 or later](https://github.com/Posyra/chatlet), press `F2` and
 
 ## Install
 
-1. Requires [Everywhere desktop](https://github.com/Sylinko/Everywhere) `>=1.0.0-canary.20261223.44` and `<2.0.0`. Keep the bundled `everywhere.api` (Everywhere API) enabled. On Canary 40 or 41, keep [1.4.2](https://github.com/Posyra/framelet/releases/tag/v1.4.2) until you upgrade Everywhere. On Canary 42 or 43, keep [1.5.0](https://github.com/Posyra/framelet/releases/tag/v1.5.0).
+1. Requires [Everywhere desktop](https://github.com/Sylinko/Everywhere) `>=1.0.0-canary.20261231.46` and `<2.0.0`. Enable the bundled `everywhere.api` 1.2 or newer within 1.x. On Canary 40 or 41, keep [1.4.2](https://github.com/Posyra/framelet/releases/tag/v1.4.2) until you upgrade Everywhere. On Canary 42 or 43, keep [1.5.0](https://github.com/Posyra/framelet/releases/tag/v1.5.0). On Canary 44 or 45, keep [1.7.0](https://github.com/Posyra/framelet/releases/tag/v1.7.0).
 2. Download `posyra.framelet-X.Y.Z.zip` under **Assets** in [Releases](https://github.com/Posyra/framelet/releases/latest). macOS, Windows and Linux share the same ZIP. The `.sha256` file verifies it. GitHub’s *Source code* files contain the project sources.
 3. In Everywhere, open **Mods → More (…) → Import package (.zip)**. Choose the ZIP without extracting it and enable Framelet. Review permissions and history preferences below before your first capture.
 4. Open **Framelet** from the sidebar. The workspace keeps the main actions accessible even when shortcuts are unavailable. To update, confirm the mod ID `posyra.framelet` and import the newer package.

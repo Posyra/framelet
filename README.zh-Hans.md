@@ -72,7 +72,7 @@
 
 **发送前请核对内容。** 选中的完整文字会随附件保存到 Everywhere 草稿中。发送后，对话会保留这份快照。取消收藏、删除历史或停用帧贴不会删除已附加的内容。不要附加密码或验证码。
 
-如果客户端提供 `everywhere.api` 1.1 的空白会话扩展区，原有策略卡片下方还会出现截图和历史附加操作。Canary 44 使用回形针菜单。
+在新会话的策略卡片下方，也可以直接截图或从剪贴板历史附加内容。回形针菜单保留这两个入口。
 
 查看[历史选择器](docs/examples/attach-history.zh-Hans.png)和[附加后的草稿](docs/examples/chat-history-attachments.zh-Hans.png)。
 
@@ -88,7 +88,7 @@
 
 ## 安装
 
-1. 适用的 [Everywhere 桌面版](https://github.com/Sylinko/Everywhere) 为 `>=1.0.0-canary.20261223.44` 且 `<2.0.0`。请启用随客户端提供的 `everywhere.api`（Everywhere 标准扩展 API）。Canary 40 或 41 请先保留 [1.4.2](https://github.com/Posyra/framelet/releases/tag/v1.4.2)，待客户端升级后再更新。Canary 42 或 43 请保留 [1.5.0](https://github.com/Posyra/framelet/releases/tag/v1.5.0)。
+1. 适用的 [Everywhere 桌面版](https://github.com/Sylinko/Everywhere) 为 `>=1.0.0-canary.20261231.46` 且 `<2.0.0`。请启用随客户端提供的 `everywhere.api` 1.2 或更高的 1.x 版本。Canary 40 或 41 请先保留 [1.4.2](https://github.com/Posyra/framelet/releases/tag/v1.4.2)，待客户端升级后再更新。Canary 42 或 43 请保留 [1.5.0](https://github.com/Posyra/framelet/releases/tag/v1.5.0)。Canary 44 或 45 请保留 [1.7.0](https://github.com/Posyra/framelet/releases/tag/v1.7.0)。
 2. 在 [Releases](https://github.com/Posyra/framelet/releases/latest) 的 **Assets** 下载 `posyra.framelet-版本号.zip`。macOS、Windows 和 Linux 使用同一个文件。`.sha256` 用于校验，`Source code` 是源码。
 3. 在 Everywhere 打开 **模组 → 更多操作（…）→ 导入模组包 (.zip)**，直接选择 ZIP，启用帧贴。首次使用前可检查下方的权限与历史记录设置。
 4. 打开侧栏的 **帧贴**。从这里启动截图，也能在快捷键冲突时操作全部主要功能。升级时核对模组 ID `posyra.framelet`，然后导入新版 ZIP。
