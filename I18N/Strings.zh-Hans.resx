@@ -13,7 +13,15 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="Framelet_ShowChatTools" xml:space="preserve"><value>在聊天窗口显示帧贴工具</value></data>
-  <data name="Framelet_ShowChatTools_Help" xml:space="preserve"><value>在扩展区、附件菜单和支持的新会话页显示截图与历史入口。允许文字贴图时，可将已完成的回答贴到桌面。</value></data>
+  <data name="Framelet_ShowChatTools_Help" xml:space="preserve"><value>在聊天扩展区、附件菜单、新会话页和右侧栏显示帧贴工具。允许文字贴图时，可将已完成的回答贴到桌面。</value></data>
+  <data name="Framelet_SidebarHeading" xml:space="preserve"><value>添加到当前草稿</value></data>
+  <data name="Framelet_SidebarCapture" xml:space="preserve"><value>截图标注</value></data>
+  <data name="Framelet_SidebarCaptureHint" xml:space="preserve"><value>框选画面，标注或遮盖细节。</value></data>
+  <data name="Framelet_SidebarScroll" xml:space="preserve"><value>滚动长截图</value></data>
+  <data name="Framelet_SidebarScrollHint" xml:space="preserve"><value>拼接长页面，检查并微调接缝。</value></data>
+  <data name="Framelet_SidebarHistory" xml:space="preserve"><value>剪贴板历史</value></data>
+  <data name="Framelet_SidebarHistoryHint" xml:space="preserve"><value>选择一条文字、色值或图片。</value></data>
+  <data name="Framelet_SidebarPrivacy" xml:space="preserve"><value>确认后只附加所选内容，由你决定何时发送。</value></data>
   <data name="Framelet_StartCapture" xml:space="preserve"><value>截图标注后附加</value></data>
   <data name="Framelet_StartHistory" xml:space="preserve"><value>从历史附加</value></data>
   <data name="Framelet_ChatHistory" xml:space="preserve"><value>帧贴 · 从剪贴板历史附加</value></data>

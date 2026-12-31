@@ -49,6 +49,7 @@ internal sealed class ChatTools(IChatApi chat, FrameletSession session) : IDispo
         if (!settings.ShowChatTools) { Remove(); return; }
         if (_actions.Count == 0)
         {
+            _actions.Add(AttachmentSidebar.Register(chat, session));
             var title = new DynamicLocaleKey(LocaleKey.Framelet_ChatAsk);
             _actions.Add(chat.UI.Contribute(ChatSlotIds.TitleBarExtensions, new ChatActionContribution
             {
@@ -105,17 +106,15 @@ internal sealed class ChatTools(IChatApi chat, FrameletSession session) : IDispo
         }, ChatSlotPlacement.After(ChatSlotIds.BuiltInTranscriptCopy));
     }
 
-    // v1.1 adds a footer underneath the host's strategies. Keep v1.0 free of hidden
-    // contributions and never override the built-in greeting, avatar or strategy grid.
+    // Use the footer underneath the host's strategies without replacing its greeting or avatar.
     private void ConfigureStarters()
     {
-        const string footer = "empty-state.footer";
         var options = (History: session.CanAttachHistory, Capsule: session.Settings.AllowChatletActions);
-        if (_starterOptions == options || chat.UI.TryGetZoneHost(footer) is null) return;
+        if (_starterOptions == options) return;
         _starters?.Dispose();
         var surfaces = new HashSet<ChatSurfaceKind> { ChatSurfaceKind.PrimaryWindow };
         if (options.Capsule) surfaces.Add(ChatSurfaceKind.Capsule);
-        _starters = chat.UI.Contribute(footer, new ChatViewContribution
+        _starters = chat.UI.Contribute(ChatSlotIds.EmptyStateFooter, new ChatViewContribution
         {
             Id = "posyra.framelet.starters", TitleKey = new DynamicLocaleKey(LocaleKey.Framelet_ChatCapture),
             SupportedSurfaces = surfaces, ViewFactory = surface => StarterRow(surface, options.History)

@@ -193,6 +193,7 @@ internal static class ChatToolChecks
             finally { LocaleManager.CurrentLocale = language; }
             await CheckChatPasteAsync(host, chat, chats, check);
             await CheckBranchDestinationsAsync(host, chat, chats, check);
+            await AttachmentSidebarChecks.RunAsync(host, chat, chats, Set, Visible, output, check);
         }
         finally
         {

@@ -301,7 +301,13 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             // accessibility IPC or a clipboard scan. Hold an active bubble through the handoff.
             if (capture is { IsCompletedSuccessfully: true }) destination = await capture;
             using var hold = shortcut || draft is not null ? ChatletBridge.BeginHistory() : null;
-            if (destination.Target?.Owner is { IsActive: true, IsVisible: true } owner) picker.Show(owner);
+            var parent = destination.Target?.Owner ?? (draft is null ? null : _services.GetService<ChatWindow>());
+            // Showing the history as an owned window can still clear Avalonia's logical focus
+            // when it closes. Reuse the guarded selection restore, never its paste operation.
+            using var draftFocus = draft is not null && parent is ChatWindow { IsActive: true } chat &&
+                chat.FindControl<ChatInputArea>("ChatInputArea")?.TextEditor is { IsKeyboardFocusWithin: true } editor
+                ? PasteTarget.ForEditor(chat, editor) : null;
+            if (parent is { IsActive: true, IsVisible: true }) picker.Show(parent);
             else picker.Show();
             if (helper is null && !picker.IsActive) _windows.BringToForeground(picker);
             if (!_isIsolated && draft is null) Clipboard.RequestRefresh();
@@ -311,7 +317,7 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             token.ThrowIfCancellationRequested();
             // Restore local selection even after Esc, copy-only and pin. Outside clicks and
             // programmatic closes keep their new focus. External apps are never activated here.
-            if (picker.ReturnToEditor) destination.Target?.ResumeEditor();
+            if (picker.ReturnToEditor) (destination.Target ?? draftFocus)?.ResumeEditor();
             if (choice is null || !Settings.IsClipboardEnabled) return;
             if (draft is not null && choice.Action != ClipAction.Copy)
             {
