@@ -294,7 +294,7 @@ internal sealed partial class ClipboardShelf(IClipboard clipboard, FrameletSetti
                 try
                 {
                     if (ReferenceEquals(await clipboard.TryGetInProcessDataAsync().WaitAsync(token), write.Transfer))
-                        return IsCurrent(write);
+                        return IsCurrent(write) && !isPrivate() && HasSinglePayload(write.Transfer, write.Item);
                 }
                 catch (Exception error) when (error is NotSupportedException or NotImplementedException)
                 {
@@ -306,7 +306,9 @@ internal sealed partial class ClipboardShelf(IClipboard clipboard, FrameletSetti
                 {
                     // A delayed clipboard can temporarily expose no formats. A concrete
                     // mismatch is always final, even when a platform counter is unavailable.
-                    if (data.Formats.Count > 0) return await MatchesContentAsync(data, write, token);
+                    if (isPrivate()) return false;
+                    if (data.Formats.Count > 0)
+                        return HasSinglePayload(data, write.Item) && await MatchesContentAsync(data, write, token) && !isPrivate();
                     if (write.Stamp is null) return false;
                 }
             }
@@ -314,6 +316,31 @@ internal sealed partial class ClipboardShelf(IClipboard clipboard, FrameletSetti
             if (attempt < 4) await Task.Delay(10 << attempt, token);
         }
         return false;
+    }
+
+    private static bool HasSinglePayload(IAsyncDataTransfer data, Clip expected)
+    {
+        // A destination can prefer a file, HTML or another representation over matching text.
+        // Check formats before enumerating items: an OLE adapter can materialize files on access.
+        var isText = expected.Text is not null;
+        foreach (var format in data.Formats)
+        {
+            if (isText ? format == DataFormat.Text : format == DataFormat.Bitmap) continue;
+            if (format.Kind != DataFormatKind.Platform || ClipPrivacy.IsExcludedFormat(format.Identifier)) return false;
+            // Avalonia and the OS expose several aliases for one native payload, plus metadata.
+            var isCompatible = format.Identifier.ToLowerInvariant() switch
+            {
+                "timestamp" or "targets" or "multiple" or "save_targets" or "cf_locale" => true,
+                "text/plain" or "text/plain;charset=utf-8" or "text/plain; charset=utf-8" or "utf8_string" or "utf16_string" or
+                    "string" or "text" or "public.utf8-plain-text" or "public.utf16-plain-text" or "public.plain-text" or
+                    "nsstringpboardtype" or "cf_text" or "cf_unicodetext" or "cf_oemtext" => isText,
+                "public.png" or "public.tiff" or "image/png" or "image/jpeg" or "image/tiff" or "png" or
+                    "cf_bitmap" or "cf_dib" or "cf_dibv5" => !isText,
+                _ => false
+            };
+            if (!isCompatible) return false;
+        }
+        return data.Items.Count == 1;
     }
 
     private async Task<bool> MatchesContentAsync(IAsyncDataTransfer data, ClipboardWrite write, CancellationToken token)
