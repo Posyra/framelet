@@ -15,7 +15,18 @@ internal sealed record VisionTarget(Assistant Assistant, string? ModelId, string
     // A profile can be edited in place while the editor is open, even if its ID does not change.
     private AssistantConfiguration Configuration { get; } = Assistant.Configuration;
     private ModelProviderSchema Schema { get; } = Assistant.Configuration.Schema;
-    public bool IsImageEnabled => Assistant.Configuration.InputModalities.HasFlag(Modalities.Image);
+    private string? Preset { get; } = (Assistant.Configuration as PresetAssistantConfiguration)?.ProviderId;
+    // Authentication references can change in place while the model and endpoint stay the same.
+    // Compare only non-secret identifiers. Never inspect the actual credentials or custom headers.
+    private (Guid? Key, string? Provider, string? Account) Identity { get; } =
+        (Assistant.Configuration as UserAssistantConfiguration)?.Authentication switch
+        {
+            ApiKeyAuthentication key => (key.ApiKeyId, null, null),
+            ExternalAuthentication external => (null, external.ProviderId, external.AccountId),
+            _ => default
+        };
+    public bool HasModel => !string.IsNullOrWhiteSpace(ModelId) && Enum.IsDefined(Schema);
+    public bool IsImageEnabled => HasModel && Assistant.Configuration.InputModalities.HasFlag(Modalities.Image);
     public string Name => (Assistant as CustomAssistant)?.Name ?? Assistant.Configuration.Name ?? ModelId ?? Of("图像理解助手", "Image assistant");
 }
 internal sealed record Question(string Text, ChatTarget Target, bool IsDraft, Guid? AssistantId, VisionTarget? Vision = null, bool IsExplicit = false)
@@ -134,6 +145,8 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
         var vision = question.IsDraft ? null : ApprovedTarget(question);
         if (!question.IsDraft && vision is null)
             throw new UserNotice(Of("当前助手已变化或不可用，请重新选择或放入草稿。", "The assistant changed or is unavailable. Review your choice or create a draft."));
+        if (vision is { HasModel: false })
+            throw new UserNotice(Of("助手配置不完整，请重新选择或放入草稿。", "The assistant configuration is incomplete. Choose again or create a draft."));
         if (vision is { IsImageEnabled: false })
             throw new UserNotice(Of("请在 Everywhere 选择支持图像的助手，或指定图像理解助手。", "Select a vision-capable assistant or configure Image Understanding in Everywhere."));
         var limit = settings.AiMaxSide;
@@ -142,12 +155,13 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
         var blob = await blobs.StorageBlobAsync(stream, "image/png", cancellationToken: token);
         var prepared = question.IsDraft ? null : await Task.Run(() => ChatImage.Read(blob.LocalPath), token);
         token.ThrowIfCancellationRequested();
-        VerifyDestination(captured, question);
-        if (!question.IsDraft && (!settings.CanSend || ApprovedTarget(question) != vision || vision?.IsImageEnabled != true))
-            throw new UserNotice(Of("发送设置已更改，请重新确认。", "Send settings changed. Review your choice."));
         var assistant = vision?.Assistant;
         if (assistant is CustomAssistant custom && (question.IsExplicit || custom.Id != question.AssistantId))
             assistant = OneTimeAssistant.Create(custom);
+        token.ThrowIfCancellationRequested();
+        VerifyDestination(captured, question);
+        if (!question.IsDraft && (!settings.CanSend || ApprovedTarget(question) != vision || vision?.IsImageEnabled != true))
+            throw new UserNotice(Of("发送设置已更改，请重新确认。", "Send settings changed. Review your choice."));
         var attachment = new FileAttachment(new DirectLocaleKey(Title), blob.LocalPath, blob.Sha256, blob.MimeType);
         var destination = question.Target == ChatTarget.Current ? captured.Context : chats.CreateChat(question.Target == ChatTarget.Temporary);
         if (question.IsDraft)

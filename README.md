@@ -170,7 +170,7 @@ In the question field, press **Tab** for the [next recipe](docs/examples/ask-tab
 
 [Select the assistant name](docs/examples/assistants.png) to search by assistant or model. Use the arrow keys and `Enter` to choose. Both presets and custom questions follow the destination. **Current chat** uses the assistant saved for that conversation, falling back to the global default if unavailable. New saved and temporary chats use the global default.
 
-For a text-only assistant, configure Image Understanding in Everywhere. A different assistant chosen in the question editor or through Image Understanding applies only to this image. Follow-ups use the conversation’s usual assistant. Framelet rechecks the assistant, conversation and current branch before sending. If the destination changed, reopen Ask. Drafts follow the assistant in the destination chat.
+For a text-only assistant, configure Image Understanding in Everywhere. A different assistant chosen in the question editor or through Image Understanding applies only to this image. Follow-ups use the conversation’s usual assistant. Before sending, Framelet rechecks the assistant, model, endpoint, account reference, conversation and current branch. If the destination changed, reopen Ask. Drafts follow the assistant in the destination chat.
 
 **Send** delivers the annotated selection and question through Everywhere’s native chat. Stop generation, continue the conversation and keep your existing draft. Host tool permissions and usage reporting still apply. Preview, copy and pin never send the image. Image size limits can reduce the resolution.
 

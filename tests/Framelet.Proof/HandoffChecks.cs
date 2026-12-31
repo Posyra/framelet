@@ -171,6 +171,32 @@ internal static class HandoffChecks
                 other.Configuration.ModelId = "modified";
                 try { await ask.HandOffAsync(clip, directed, default); check(false, "stale image target"); }
                 catch (UserNotice) { check(recorder.Calls == 2, "a replaced explicit model requires review"); }
+                var conversation = contexts.Current;
+                conversation.Input.Draft.Text = "Keep this conversation intact";
+                async Task ExpectBlocked(Question question, string reason)
+                {
+                    try { await ask.HandOffAsync(clip, question, default); check(false, reason); }
+                    catch (UserNotice)
+                    {
+                        check(recorder.Calls == 2 && contexts.Current == conversation &&
+                            conversation.Input.Draft.Text == "Keep this conversation intact" && hostSettings.Model.SelectedCustomAssistant == fake,
+                            reason + " stops before sending or creating a new chat and keeps the original draft");
+                    }
+                }
+                var profile = (AdvancedAssistantConfiguration)other.Configuration;
+                profile.ModelId = "alternate";
+                profile.SelectApiKeyAuthentication(Guid.NewGuid());
+                await ExpectBlocked(directed, "a changed key reference");
+                profile.SelectExternalAuthentication("fixture", "first");
+                var external = directed with { Vision = ask.ResolveVision(other) };
+                profile.SelectExternalAuthentication("fixture", "second");
+                await ExpectBlocked(external, "a changed account at the same endpoint");
+                profile.SelectNoAuthentication();
+                profile.Schema = (ModelProviderSchema)int.MaxValue;
+                await ExpectBlocked(directed with { Vision = ask.ResolveVision(other) }, "an unsupported protocol");
+                profile.Schema = ModelProviderSchema.OpenAI;
+                profile.ModelId = null;
+                await ExpectBlocked(directed with { Vision = ask.ResolveVision(other) }, "a profile missing its model");
             }
             finally { hostSettings.Model.CustomAssistants.Remove(other); }
             try { await ask.HandOffAsync(clip, directed, default); check(false, "removed assistant"); }
@@ -208,7 +234,7 @@ internal static class HandoffChecks
             {
                 check(recorder.Calls == 2 && contexts.Current == nextChat, "unloading during image preparation never creates a new chat or sends");
             }
-            CheckOneTimeProfiles(check);
+            await AssistantProfileChecks.RunAsync(host, check);
             settings.CanSend = false;
             try { await ask.HandOffAsync(clip, new("not allowed", ChatTarget.New, false, fake.Id), default); check(false, "draft-only mode"); }
             catch (UserNotice) { check(recorder.Calls == 2, "draft-only mode prevents direct submission"); }
@@ -217,31 +243,6 @@ internal static class HandoffChecks
         {
             hostSettings.Model.SelectedCustomAssistant = selected;
             hostSettings.Model.CustomAssistants.Remove(fake);
-        }
-    }
-
-    private static void CheckOneTimeProfiles(Action<bool, string> check)
-    {
-        var source = new CustomAssistant
-        {
-            Name = "Settings fixture", IsToolCallEnabled = false, SystemPromptId = Guid.NewGuid(),
-            MaxContextRounds = 3, ContextCompressionThreshold = 75, RequestTimeoutSeconds = 121,
-            ToolEnablementRulesets = new() { ["example"] = false },
-            Configuration = new AdvancedAssistantConfiguration { ModelId = "copy-fixture" }
-        };
-        source.RequestHeaders.Add(new("X-Example", "offline"));
-        foreach (var schema in Enum.GetValues<ModelProviderSchema>())
-        {
-            source.Configuration.Schema = schema;
-            if (source.EffectiveReasoningOptions is { } reasoning) reasoning.SelectedReasoningEffort = "high";
-            var copy = OneTimeAssistant.Create(source);
-            check(copy.Id == Guid.Empty && source.Id != Guid.Empty && copy.IsToolCallEnabled == source.IsToolCallEnabled &&
-                copy.RequestTimeoutSeconds == 121 && copy.MaxContextRounds == 3 && copy.ContextCompressionThreshold == 75 &&
-                copy.SystemPromptId == source.SystemPromptId && copy.Configuration != source.Configuration &&
-                copy.ToolEnablementRulesets?["example"] == false && copy.ToolEnablementRulesets != source.ToolEnablementRulesets &&
-                copy.RequestHeaders.GetEffectiveHeaders()["X-Example"] == "offline" && copy.RequestHeaders != source.RequestHeaders &&
-                copy.Configuration.Schema == schema && copy.EffectiveReasoningOptions?.SelectedReasoningEffort ==
-                    source.EffectiveReasoningOptions?.SelectedReasoningEffort, $"one-image {schema} preserves active model, reasoning, prompt, headers and tool preferences");
         }
     }
 

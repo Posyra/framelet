@@ -22,7 +22,7 @@ In the question field, press **Tab** for the next recipe or **Shift+Tab** for th
 
 **Current chat** uses the assistant saved for that conversation and shares the selected branch’s available history. If the saved assistant is unavailable, Everywhere uses the global default. New temporary and saved chats start empty and use the global default.
 
-A different assistant chosen in the question editor or through Image Understanding applies only to this image. Follow-ups use the conversation’s usual assistant. Framelet rechecks the assistant, conversation and current branch before sending. If the destination changed, reopen Ask. Drafts wait for your review.
+A different assistant chosen in the question editor or through Image Understanding applies only to this image. Follow-ups use the conversation’s usual assistant. Before sending, Framelet rechecks the assistant, model, endpoint, account reference, conversation and current branch. If the destination changed, reopen Ask. Drafts wait for your review.
 
 Visible reasoning and answers are saved separately. While Framelet is enabled, vision follow-ups include up to two recent images sent directly from Framelet in this chat. Set **Previous Framelet images for follow-ups** to 0–4. With 0, earlier images remain file references.
 

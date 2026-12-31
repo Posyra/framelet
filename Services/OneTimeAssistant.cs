@@ -1,5 +1,6 @@
 using Everywhere.AI;
 using Everywhere.Configuration.Engine;
+using static Posyra.Framelet.Core.Tr;
 
 namespace Posyra.Framelet.Services;
 
@@ -8,6 +9,18 @@ namespace Posyra.Framelet.Services;
 internal static class OneTimeAssistant
 {
     public static CustomAssistant Create(CustomAssistant source)
+    {
+        try { return Snapshot(source); }
+        catch (Exception error) when (error is not (OperationCanceledException or OutOfMemoryException))
+        {
+            // Neither the original (which would persist its ID) nor another model is a safe fallback.
+            // Configuration errors can contain private request details. Keep them out of the UI and logs.
+            throw new UserNotice(Of("无法读取本次助手设置，请重新选择或放入草稿。",
+                "Could not prepare this assistant. Choose again or create a draft."));
+        }
+    }
+
+    private static CustomAssistant Snapshot(CustomAssistant source)
     {
         var config = source.Configuration;
         lock (config)
@@ -30,16 +43,24 @@ internal static class OneTimeAssistant
                 ContextCompressionThreshold = source.ContextCompressionThreshold,
                 MaxContextRounds = source.MaxContextRounds
             };
-            foreach (var (name, value) in source.RequestHeaders.GetEffectiveHeaders())
-                copy.RequestHeaders.Add(new(name, value));
+            if (config.SupportsCustomRequestHeaders)
+            {
+                foreach (var (name, value) in source.RequestHeaders.GetEffectiveHeaders())
+                    copy.RequestHeaders.Add(new(name, value));
+            }
             // Every protocol owns a different read-only options object. Use the same generated
             // settings descriptors the host uses to populate its writable properties in place.
-            if (source.EffectiveSchemaOptions is { } original && copy.EffectiveSchemaOptions is { } options)
+            if (config.Schema == ModelProviderSchema.Ollama) return copy;
+            if (source.EffectiveSchemaOptions is not { } original || copy.EffectiveSchemaOptions is not { } options ||
+                original.GetType() != options.GetType()) throw new NotSupportedException();
+            var wroteOptions = false;
+            foreach (var property in new SettingsPatchBinder().GetDescriptor(original.GetType()).Properties)
             {
-                foreach (var property in new SettingsPatchBinder().GetDescriptor(original.GetType()).Properties)
-                    if (property.Flags.HasFlag(SettingsPropertyFlags.CanWrite))
-                        property.SetValue(options, property.GetValue(original));
+                if (!property.Flags.HasFlag(SettingsPropertyFlags.CanWrite)) continue;
+                property.SetValue(options, property.GetValue(original));
+                wroteOptions = true;
             }
+            if (!wroteOptions) throw new NotSupportedException();
             return copy;
         }
     }

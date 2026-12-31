@@ -154,10 +154,12 @@ internal static class QuickAskChecks
             KeyPress(editor, Key.Escape);
 
             var textOnly = new CustomAssistant { Configuration = new AdvancedAssistantConfiguration { InputModalities = Modalities.Text } };
+            var incomplete = new CustomAssistant { Configuration = new AdvancedAssistantConfiguration { InputModalities = Modalities.Image } };
             var draftCases = new[]
             {
                 (assistant, false), (new AssistantLabel(null, "None"), true),
-                (new AssistantLabel(textOnly.Id, "Text", new(textOnly, null, null)), true)
+                (new AssistantLabel(textOnly.Id, "Text", new(textOnly, null, null)), true),
+                (new AssistantLabel(incomplete.Id, "No model", new(incomplete, null, null)), true)
             };
             foreach (var (label, canSend) in draftCases)
             {
