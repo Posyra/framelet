@@ -1,5 +1,23 @@
 # 更新日志 / Changelog
 
+## [1.8.0] - 2027-01-01
+
+### 从聊天侧栏截图，回原处继续输入
+
+- 在聊天右侧栏点 `+`，选择 **帧贴**。可直接截图标注、截取滚动长图，或从历史与收藏挑选附件。打开标签页不会截屏或展示剪贴板内容。窄窗里，标签、历史按钮和关闭按钮互不遮挡。
+- 在聊天或浮语气泡中按 `Ctrl+Shift+V`，Mac 用 `⌘⇧V`。悬停预览大图，粘贴文字只替换原选区，一次撤销即可还原。图片写入草稿后才算成功。附件已满、图片重复、文字超长都会提示原因。
+- 切换目标、移动光标、遇到新的剪贴板内容或验证超时时，帧贴会停止自动粘贴。图片存储在后台完成。用附件菜单添加历史记录不会改写系统剪贴板，也不会自动发送。
+- 截图提问跟随目标会话的助手。单次换助手不会更改会话或全局默认设置。发送前会重新核对分支、模型和账号，保留原有快捷提问菜单。动画跟随宿主偏好。
+- **升级**　需要 Everywhere `1.0.0-canary.20261231.46` 或更新的 1.x 版本，并启用内置 `everywhere.api` 1.2 或更新的 1.x 版本。Canary 44、45 请保留 v1.7.0。浮语与上下文洞察均为可选联动。
+
+### Capture from the sidebar and keep typing
+
+- Select `+` in the chat sidebar, then **Framelet**, to annotate a screenshot, capture a scrolling page or attach a recent or saved clip. Opening the tab alone does not capture anything or show your clipboard. Compact tabs stay clear of the History button.
+- Press `Ctrl+Shift+V` or `⌘⇧V` in chat or the Chatlet bubble. Hover for a larger preview. Text replaces the original selection in one undo step. Images are confirmed only after they reach the draft. Full drafts, duplicates and text limits have explicit notices.
+- Automatic paste stops if the target, caret or clipboard changes, or if verification times out. Image storage runs in the background. Attaching from the menu leaves the clipboard unchanged and sends nothing.
+- Screenshot questions respect the conversation’s assistant. A one-time choice leaves both saved selections intact. Framelet rechecks the branch, model and account before sending. The quick Ask menu remains available. Animations follow the host preference.
+- **Upgrade**　Use Everywhere `1.0.0-canary.20261231.46` or a newer 1.x build with the bundled `everywhere.api` 1.2 or later in the 1.x series enabled. Keep v1.7.0 on Canary 44 or 45. Chatlet and Context Insight are optional.
+
 ## [1.7.0] - 2026-12-30
 
 ### 从「提问」菜单直接带图对话
