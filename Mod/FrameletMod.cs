@@ -52,7 +52,7 @@ public sealed class FrameletMod : IMod, IAsyncDisposable
             {
                 _chat = new ChatTools(chat, _session);
                 _chat.Start();
-                _sidebarInset = SidebarHeaderInset.Attach(chat, AttachmentSidebar.TabId);
+                _sidebarInset = SidebarHeaderInset.Attach(chat);
             }
             if (services.GetService<MainViewModel>() is { } main)
             {

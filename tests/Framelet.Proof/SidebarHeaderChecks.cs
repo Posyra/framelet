@@ -41,6 +41,14 @@ internal static class SidebarHeaderChecks
         check(chat.Morphology == ChatWindowMorphology.Compact && sidebar.ActiveTabId == "everywhere.tab.new" &&
             viewport.Bounds.Width > 0 && start > end,
             $"the native new-tab header clears history at minimum width ({start:0} > {end:0})");
+        using (sidebar.OpenTab(new ChatRightSidebarTab("fixture.sidebar", title, () => (new Border(), null))))
+        {
+            await host.DrainUIAsync();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            check(sidebar.ActiveTabId == "fixture.sidebar" && viewport.TranslatePoint(default, chat)!.Value.X > end,
+                "switching to a standalone host tab keeps the strip clear without opening a mod tab");
+        }
+        await host.DrainUIAsync();
         return Disposable.Create(() =>
         {
             check(viewport.Margin == initial && sidebar.IsOpened && sidebar.ActiveTabId == "everywhere.tab.new",
