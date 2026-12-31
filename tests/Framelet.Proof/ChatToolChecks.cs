@@ -283,18 +283,104 @@ internal static class ChatToolChecks
         await using var shelf = new ClipboardShelf(chat.Clipboard!, new FrameletSettings(), host.DataDirectory, () => 1, () => false);
         shelf.Configure();
         var text = await shelf.WriteAsync(Clip.Plain("a synthetic paste"), default);
-        var sent = await destination.PasteAsync(() => shelf.IsCurrent(text), ct => shelf.MatchesAsync(text, ct), default);
+        var sent = await destination.PasteAsync(() => shelf.IsCurrent(text), ct => shelf.MatchesAsync(text, ct), default,
+            item: text.Item, services: host.Services);
         await SettleAsync(host, chat);
         check(sent && draft.Text == "a synthetic paste" && !chats.Current.Data.HasHistory,
             "pasting verified text in the actual composer updates the unsent draft once");
+        var input = editor.GetVisualDescendants().OfType<AvaloniaEdit.TextEditor>().Single();
+        input.Select(2, 9);
+        using var selection = PasteTarget.ForEditor(chat, field!, chats)!;
+        var literal = await shelf.WriteAsync(Clip.Plain("  海🌊\r\n\uFFFCcoast  "), default);
+        check(await selection.PasteAsync(() => shelf.IsCurrent(literal), ct => shelf.MatchesAsync(literal, ct), default,
+            item: literal.Item, services: host.Services) && draft.Text == "a   海🌊\r\ncoast   paste" && editor.IsKeyboardFocusWithin,
+            "a literal paste preserves whitespace, emoji and line breaks without injecting object markers");
+        input.Undo();
+        check(draft.Text == "a synthetic paste", "one native undo restores the entire replaced range");
+        input.Select(2, 9);
+        using var tooLong = PasteTarget.ForEditor(chat, field!, chats)!;
+        var large = await shelf.WriteAsync(Clip.Plain(new string('a', 100_001)), default);
+        try
+        {
+            await tooLong.PasteAsync(() => shelf.IsCurrent(large), ct => shelf.MatchesAsync(large, ct), default,
+                item: large.Item, services: host.Services);
+            check(false, "an oversized paste must report the limit");
+        }
+        catch (UserNotice)
+        {
+            check(draft.Text == "a synthetic paste" && input.SelectionStart == 2 && input.SelectionLength == 9,
+                "an oversized text paste reports the limit without truncating the draft or consuming the selection");
+        }
+        using (editor.BeginComposition())
+            check(PasteTarget.ForEditor(chat, field!, chats) is null, "an exclusive input owner cannot lose its selection to history");
         using var pixels = PixelChecks.Pattern(172, 109);
         using var forImage = PasteTarget.ForEditor(chat, field!, chats)!;
         var image = await shelf.WriteAsync(Clip.Picture(pixels), default);
-        var attached = await forImage.PasteAsync(() => shelf.IsCurrent(image), ct => shelf.MatchesAsync(image, ct), default);
-        for (var i = 0; i < 24 && draft.AttachmentsSource.Count == 0; i++) await SettleAsync(host, chat);
+        var attached = await forImage.PasteAsync(() => shelf.IsCurrent(image), ct => shelf.MatchesAsync(image, ct), default,
+            item: image.Item, services: host.Services);
         check(attached && draft.AttachmentsSource.Items.SingleOrDefault() is FileAttachment { IsImage: true } &&
             draft.Text == "a synthetic paste" && !chats.Current.Data.HasHistory,
-            "a history image follows native attachment handling without changing text or sending");
+            "a history image only reports success after the native file lands in the unsent draft");
+        var original = draft.AttachmentsSource.Items.SingleOrDefault();
+        using var repeated = PasteTarget.ForEditor(chat, field!, chats)!;
+        try
+        {
+            await repeated.PasteAsync(() => shelf.IsCurrent(image), ct => shelf.MatchesAsync(image, ct), default,
+                item: image.Item, services: host.Services);
+            check(false, "duplicate image needs a visible notice");
+        }
+        catch (UserNotice) { check(draft.AttachmentsSource.Count == 1, "pasting the same image twice reports the duplicate"); }
+        var state = host.Services.GetRequiredService<PersistentState>();
+        var maximum = state.MaxChatAttachmentCount;
+        using var otherPixels = PixelChecks.Pattern(190, 120);
+        var nextImage = await shelf.WriteAsync(Clip.Picture(otherPixels), default);
+        using var full = PasteTarget.ForEditor(chat, field!, chats)!;
+        try
+        {
+            state.MaxChatAttachmentCount = 1;
+            await full.PasteAsync(() => shelf.IsCurrent(nextImage), ct => shelf.MatchesAsync(nextImage, ct), default,
+                item: nextImage.Item, services: host.Services);
+            check(false, "a full composer must not silently accept or discard a history image");
+        }
+        catch (UserNotice error)
+        {
+            check((error.Message.Contains("已满") || error.Message.Contains("full")) && original is not null &&
+                ReferenceEquals(draft.AttachmentsSource.Items.SingleOrDefault(), original) && await shelf.MatchesAsync(nextImage, default),
+                "a full draft reports the attachment limit, keeps the original file and leaves the new image copied");
+        }
+        finally { state.MaxChatAttachmentCount = maximum; }
+        using var late = PasteTarget.ForEditor(chat, field!, chats)!;
+        var reads = 0;
+        try
+        {
+            await late.PasteAsync(() => shelf.IsCurrent(nextImage), async ct =>
+            {
+                if (++reads == 2) input.Select(4, 0);
+                return await shelf.MatchesAsync(nextImage, ct);
+            }, default, item: nextImage.Item, services: host.Services);
+            check(false, "the late caret move must stop the image append");
+        }
+        catch (UserNotice)
+        {
+            check(reads == 2 && input.SelectionStart == 4 && input.SelectionLength == 0 && draft.AttachmentsSource.Count == 1,
+                "a caret change during asynchronous blob storage prevents the final append");
+        }
+        using var swapped = PasteTarget.ForEditor(chat, field!, chats)!;
+        reads = 0;
+        try
+        {
+            await swapped.PasteAsync(() => shelf.IsCurrent(nextImage), async ct =>
+            {
+                if (++reads == 2) await shelf.WriteAsync(Clip.Plain("more recent"), ct);
+                return await shelf.MatchesAsync(nextImage, ct);
+            }, default, item: nextImage.Item, services: host.Services);
+            check(false, "a newer clipboard write must cancel the pending image paste");
+        }
+        catch (UserNotice)
+        {
+            check(reads == 2 && draft.AttachmentsSource.Count == 1 && await chat.Clipboard!.TryGetTextAsync() == "more recent",
+                "content replaced during storage is never overwritten or added as the selected image");
+        }
         using var stale = PasteTarget.ForEditor(chat, field!, chats)!;
         var next = chats.CreateChat(true);
         await SettleAsync(host, chat);
@@ -332,9 +418,10 @@ internal static class ChatToolChecks
             "switching the answer branch in the same chat invalidates both pending paste and attachment before accessing clipboard content");
         var current = DraftDestination.Capture(chats);
         using var pixels = PixelChecks.Pattern(128, 96);
-        var adding = current.AppendAsync(host.Services, Clip.Picture(pixels), 1024, default, () => false);
+        var checks = 0;
+        var adding = current.AppendAsync(host.Services, Clip.Picture(pixels), 1024, default, () => ++checks < 2);
         try { await adding; check(false, "late attachment after revocation"); }
-        catch (UserNotice) { check(root.Input.Draft.AttachmentsSource.Count == 0, "revoking access during image preparation prevents the final append"); }
+        catch (UserNotice) { check(checks == 2 && root.Input.Draft.AttachmentsSource.Count == 0, "revoking access during image storage prevents the final append"); }
         await root.DispatchAsync(() => root.Data.StartTurn(new UserChatMessage("New turn", [])));
         check(!current.IsCurrent(chats), "starting another turn invalidates an earlier attachment picker even if the composer instance is reused");
     }

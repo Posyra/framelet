@@ -47,8 +47,33 @@ internal sealed record DraftDestination(ChatNavigationSnapshot Navigation, ChatI
         var state = services.GetRequiredService<PersistentState>();
         Check(chats, state);
         var bytes = await Task.Run(() => AskEverywhere.Prepare(image, limit), token);
+        await AddPngAsync(services, bytes, token, canAttach, skipDuplicate);
+    }
+
+    public Task PasteImageAsync(IServiceProvider services, byte[] png, CancellationToken token, Func<bool> current,
+        Func<CancellationToken, Task<bool>> verifyContent)
+    {
+        if (png.Length > BlobStorage.MaximumCopiedBlobSizeInBytes)
+            throw new UserNotice(Of("图片超过附件大小上限，请先缩小图片。", "The image exceeds the attachment limit. Resize it first."));
+        return AddPngAsync(services, png, token, current, true, verifyContent);
+    }
+
+    private async Task AddPngAsync(IServiceProvider services, byte[] bytes, CancellationToken token, Func<bool> canAttach,
+        bool skipDuplicate, Func<CancellationToken, Task<bool>>? verifyContent = null)
+    {
+        var chats = services.GetRequiredService<IChatContextManager>();
+        var state = services.GetRequiredService<PersistentState>();
+        token.ThrowIfCancellationRequested();
+        Check(chats, state);
+        if (!canAttach()) throw new UserNotice(Of("附件已不可用，请重新选择。", "This attachment is no longer available. Choose again."));
+        // Hashing a memory stream and opening the host's SQLite connection can both
+        // complete synchronously. Keep those operations off the input dispatcher.
+        var storage = services.GetRequiredService<IBlobStorage>();
         using var stream = new MemoryStream(bytes, writable: false);
-        var blob = await services.GetRequiredService<IBlobStorage>().StorageBlobAsync(stream, "image/png", cancellationToken: token);
+        var blob = await Task.Run(() => storage.StorageBlobAsync(stream, "image/png", cancellationToken: token), token);
+        token.ThrowIfCancellationRequested();
+        if (verifyContent is not null && (!canAttach() || !await verifyContent(token).WaitAsync(token)))
+            throw new UserNotice(Of("粘贴目标或剪贴板已改变，未添加图片。", "The destination or clipboard changed. No image was added."));
         token.ThrowIfCancellationRequested();
         Check(chats, state);
         if (!canAttach()) throw new UserNotice(Of("附件已不可用，请重新选择。", "This attachment is no longer available. Choose again."));

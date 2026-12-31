@@ -2,7 +2,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
+using Everywhere.ViewModels;
 using Everywhere.Views;
+using Posyra.Framelet.Services;
+using static Posyra.Framelet.Core.Tr;
 
 namespace Posyra.Framelet.Platform;
 
@@ -38,6 +41,37 @@ internal sealed class EditorPosition : IDisposable
     public bool Matches => IsCurrent && (_owner is TextBox box
         ? box.SelectionStart == _start && box.SelectionEnd == _end
         : _input is { IsKeyboardFocusWithin: true } && _input.SelectionStart == _start && _input.SelectionLength == _end - _start);
+
+    public bool IsWritable => _input is null or { IsReadOnly: false };
+
+    public void CheckTextLimit(TextBox box, string text)
+    {
+        if (box.MaxLength > 0 && (box.Text?.Length ?? 0) - Math.Abs(_end - _start) + text.Length > box.MaxLength)
+            throw TooLong();
+    }
+
+    private static UserNotice TooLong() => new(Of("文字超出输入框上限，未修改原文。", "The text exceeds the input limit. Nothing was changed."));
+
+    public bool Commit(ChatTextEditor editor, string text, Func<bool> current)
+    {
+        if (_input is not { IsReadOnly: false, Document: { } document } || !Matches || editor.IsComposing) return false;
+        text = text.Replace(ChatTextEditor.ObjectReplacementCharacter.ToString(), string.Empty, StringComparison.Ordinal);
+        if (text.Length == 0) return false;
+        var first = editor.LeadingContent is null ? 0 : 1;
+        var replacing = Math.Max(0, _end - Math.Max(first, _start));
+        var limit = ChatWindowViewModel.ChatInputAreaTextMaxLength;
+        if (editor.MaxLength > 0) limit = Math.Min(limit, editor.MaxLength);
+        if (document.TextLength - first - replacing + text.Length > limit) throw TooLong();
+        // A dismissible session commits the literal selection in one native undo step,
+        // preserving leading strategies, whitespace and pre-existing IME ownership.
+        if (!editor.TryBeginComposition(new() { Mode = ChatTextCompositionMode.DismissOnInput }, out var session)) return false;
+        using (session)
+        {
+            if (!current()) return false;
+            session.Commit(text);
+            return true;
+        }
+    }
 
     public void RestoreAfterBlur()
     {

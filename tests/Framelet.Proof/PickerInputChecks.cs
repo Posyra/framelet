@@ -92,7 +92,7 @@ internal static class PickerInputChecks
             }
             using var target = PasteTarget.ForEditor(owner, editor)!;
             var write = await shelf.WriteAsync(original, default);
-            check(await target.PasteAsync(() => shelf.IsCurrent(write), ct => shelf.MatchesAsync(write, ct), default),
+            check(await target.PasteAsync(() => shelf.IsCurrent(write), ct => shelf.MatchesAsync(write, ct), default, item: write.Item),
                 "the original in-app editor admits a verified paste without platform input injection");
             await SettleAsync(host, owner);
             check(editor.Text == "edit fixture" && string.IsNullOrEmpty(other.Text), "in-app paste replaces precisely the selected range");
@@ -106,7 +106,7 @@ internal static class PickerInputChecks
             owner.FocusManager!.Focus(null);
             var replacement = await shelf.WriteAsync(Clip.Plain("restored"), default);
             var restored = await emptyFocus.PasteAsync(() => shelf.IsCurrent(replacement), ct => shelf.MatchesAsync(replacement, ct),
-                default, allowRestore: false);
+                default, allowRestore: false, item: replacement.Item);
             await SettleAsync(host, owner);
             check(restored && editor.IsKeyboardFocusWithin && editor.Text == "edit restored",
                 $"an active owner with empty focus regains precisely its original selection without OS activation ({restored}, active {owner.IsActive}, focus {editor.IsKeyboardFocusWithin}, {editor.Text?.Length}, {editor.SelectionStart}–{editor.SelectionEnd})");
@@ -122,6 +122,30 @@ internal static class PickerInputChecks
             editor.Text = "a newer draft";
             check(!await edited.PasteAsync(() => true, _ => Task.FromResult(true), default) && editor.Text == "a newer draft",
                 "an intervening edit invalidates the selection without inspecting its text");
+            editor.Text = "deliberate input";
+            editor.SelectionStart = 2;
+            editor.SelectionEnd = 7;
+            using var changedAfterBlur = PasteTarget.ForEditor(owner, editor)!;
+            other.Focus();
+            editor.Focus();
+            editor.SelectionStart = editor.SelectionEnd = 11;
+            var selected = await shelf.WriteAsync(Clip.Plain("REPLACED"), default);
+            check(!await changedAfterBlur.PasteAsync(() => shelf.IsCurrent(selected), ct => shelf.MatchesAsync(selected, ct), default,
+                item: selected.Item) && editor.SelectionStart == 11 && editor.SelectionEnd == 11 && editor.Text == "deliberate input",
+                "refocusing and deliberately moving the caret never restores an older selection");
+            using var limited = PasteTarget.ForEditor(owner, editor)!;
+            try
+            {
+                editor.MaxLength = 16;
+                await limited.PasteAsync(() => true, _ => Task.FromResult(true), default, item: selected.Item);
+                check(false, "a full input box must not truncate a verified paste");
+            }
+            catch (UserNotice) { check(editor.Text == "deliberate input", "the text limit preserves the complete original input"); }
+            finally { editor.MaxLength = 0; }
+            using var consumed = PasteTarget.ForEditor(owner, editor)!;
+            editor.PastingFromClipboard += (_, args) => args.Handled = true;
+            check(!await consumed.PasteAsync(() => true, _ => Task.FromResult(true), default, item: selected.Item) &&
+                editor.Text == "deliberate input", "an editor's paste veto is respected without another clipboard read");
             editor.PasswordChar = '*';
             check(PasteTarget.ForEditor(owner, editor) is null && PasteTarget.ForEditor(owner, new TextBox { IsReadOnly = true }) is null,
                 "private and read-only editors are never direct paste destinations");
@@ -240,6 +264,13 @@ internal static class PickerInputChecks
         focus.FocusChecks = new Queue<bool?>([true, false, true]);
         check(!await focus.PasteAsync(() => true, _ => Task.FromResult(true), default) && focus.Sends == 4,
             "a definite last-moment destination change cancels without retry");
+        var stalled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var late = focus.PasteAsync(() => true, _ => stalled.Task, default);
+        check(!await late.WaitAsync(TimeSpan.FromSeconds(5)) && focus.Sends == 4,
+            "an unresponsive clipboard read expires without injecting into a later selection");
+        stalled.SetResult(true);
+        await Task.Yield();
+        check(focus.Sends == 4, "completion after the verification deadline cannot inject a late paste");
         focus.Accept = false;
         check(!await focus.PasteAsync(() => true, _ => Task.FromResult(true), default) && focus.Sends == 5,
             "an ambiguous native result never causes a second paste gesture");

@@ -335,8 +335,16 @@ internal sealed partial class FrameletSession : IAsyncDisposable
             {
                 var matches = true;
                 bool Current() => !token.IsCancellationRequested && Settings.ShouldPaste && Settings.IsClipboardEnabled && Clipboard.IsCurrent(write);
-                if (await target.PasteAsync(Current, async ct => matches = await Clipboard.MatchesAsync(write, ct), token,
-                    allowRestore: !picker.UsedDelegatedInput) || token.IsCancellationRequested) return;
+                try
+                {
+                    if (await target.PasteAsync(Current, async ct => matches = await Clipboard.MatchesAsync(write, ct), token,
+                        allowRestore: !picker.UsedDelegatedInput, item: write.Item, services: _services) || token.IsCancellationRequested) return;
+                }
+                catch (UserNotice notice) when (!token.IsCancellationRequested)
+                {
+                    Tell((matches && Clipboard.IsCurrent(write) ? Of("已复制。", "Copied. ") : "") + notice.Message, true);
+                    return;
+                }
                 if (!matches || !Clipboard.IsCurrent(write))
                 {
                     Tell(Of("剪贴板内容已改变，已取消自动粘贴。", "Clipboard changed. Auto-paste canceled."), true);

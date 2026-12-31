@@ -1,10 +1,14 @@
 using System.Runtime.InteropServices;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.VisualTree;
 using Everywhere.Chat;
 using Everywhere.Views;
+using Posyra.Framelet.Core;
 using Posyra.Framelet.Services;
 
 namespace Posyra.Framelet.Platform;
@@ -13,7 +17,7 @@ internal readonly record struct PasteCapture(PasteTarget? Target, bool NeedsAcce
 
 /// <summary>
 /// Holds only the identity of the focus that preceded the chooser. Never reads field contents.
-/// Actions are limited to one ordinary paste gesture after an explicit selection and a focus recheck.
+/// An explicit selection permits one checked local edit or one external paste gesture.
 /// </summary>
 internal abstract class PasteTarget : IDisposable
 {
@@ -42,47 +46,56 @@ internal abstract class PasteTarget : IDisposable
 
     internal static PasteTarget? ForEditor(Window owner, Control focus, IChatContextManager? chats = null)
     {
-        if (focus is TextBox { IsReadOnly: false, PasswordChar: '\0' } text) return new EditorTarget(owner, text, text.Paste, (owner as ChatWindow)?.ViewModel.ChatContextManager);
+        if (focus is TextBox { IsReadOnly: false, PasswordChar: '\0' } text) return new EditorTarget(owner, text, (owner as ChatWindow)?.ViewModel.ChatContextManager);
         if ((focus as ChatTextEditor ?? focus.FindAncestorOfType<ChatTextEditor>()) is { IsComposing: false } editor)
-            return new EditorTarget(owner, editor, editor.Paste, (owner as ChatWindow)?.ViewModel.ChatContextManager ?? chats);
+            return new EditorTarget(owner, editor, (owner as ChatWindow)?.ViewModel.ChatContextManager ?? chats);
         return null;
     }
 
     public async Task<bool> PasteAsync(Func<bool> isClipboardCurrent, Func<CancellationToken, Task<bool>> verifyContent,
-        CancellationToken token, bool allowRestore = true)
+        CancellationToken token, bool allowRestore = true, Clip? item = null, IServiceProvider? services = null)
     {
+        const int budget = 1250;
+        var deadline = Environment.TickCount64 + budget;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(budget);
+        var ct = timeout.Token;
         try
         {
             token.ThrowIfCancellationRequested();
             if (!isClipboardCurrent() || allowRestore && !TryRestore()) return false;
-            var deadline = Environment.TickCount64 + 1250;
             var delay = 8;
             while (true)
             {
-                token.ThrowIfCancellationRequested();
-                if (!isClipboardCurrent() || !CanWait()) return false;
-                var focus = ReadyForVerification() ? await MatchesFocusAsync(token) : null;
+                ct.ThrowIfCancellationRequested();
+                if (Environment.TickCount64 >= deadline || !isClipboardCurrent() || !CanWait()) return false;
+                var focus = ReadyForVerification() ? await MatchesFocusAsync(ct) : null;
                 if (focus == false) return false;
                 if (focus == true)
                 {
-                    if (!await verifyContent(token)) return false;
-                    token.ThrowIfCancellationRequested();
+                    if (!await verifyContent(ct).WaitAsync(ct)) return false;
+                    ct.ThrowIfCancellationRequested();
                     // Recheck after asynchronous clipboard and accessibility calls. Once dispatched,
                     // an operation is never retried, even when the application gives no acknowledgement.
                     if (!isClipboardCurrent() || !IsReady()) return false;
-                    var confirmed = await MatchesFocusAsync(token);
-                    token.ThrowIfCancellationRequested();
+                    var confirmed = await MatchesFocusAsync(ct);
+                    ct.ThrowIfCancellationRequested();
                     if (confirmed == false) return false;
-                    if (confirmed == true) return isClipboardCurrent() && IsReady() && SendPaste();
+                    if (confirmed == true)
+                    {
+                        bool Current() => !ct.IsCancellationRequested && Environment.TickCount64 < deadline && isClipboardCurrent() && IsReady();
+                        return Current() && await SendVerifiedAsync(item, services, Current, verifyContent, ct);
+                    }
                     // A transiently unavailable second focus read can settle within the same
                     // deadline. Both the clipboard and the destination must be verified again.
                 }
                 if (Environment.TickCount64 >= deadline) return false;
-                await Task.Delay(delay, token);
+                await Task.Delay(delay, ct);
                 delay = Math.Min(48, delay + 8);
             }
         }
-        catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException)) { return false; }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested && !token.IsCancellationRequested) { return false; }
+        catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException or UserNotice)) { return false; }
     }
 
     public virtual Window? Owner => null;
@@ -94,10 +107,12 @@ internal abstract class PasteTarget : IDisposable
     // A timeout/no focused control can be transient. A different concrete field invalidates
     // the request immediately, even if the user later navigates back to the original one.
     protected virtual ValueTask<bool?> MatchesFocusAsync(CancellationToken token) => ValueTask.FromResult<bool?>(true);
-    protected abstract bool SendPaste();
+    protected virtual ValueTask<bool> SendVerifiedAsync(Clip? item, IServiceProvider? services, Func<bool> current,
+        Func<CancellationToken, Task<bool>> verifyContent, CancellationToken token) => ValueTask.FromResult(SendPaste());
+    protected virtual bool SendPaste() => false;
     public virtual void Dispose() { }
 
-    private sealed class EditorTarget(Window owner, Control editor, Action paste, IChatContextManager? chats) : PasteTarget
+    private sealed class EditorTarget(Window owner, Control editor, IChatContextManager? chats) : PasteTarget
     {
         // Full chat and companion editors can reuse one control for a different conversation
         // or a message edit without ever moving keyboard focus.
@@ -111,7 +126,7 @@ internal abstract class PasteTarget : IDisposable
             (!owner.IsActive || editor.IsKeyboardFocusWithin || owner.FocusManager?.GetFocusedElement() is null) &&
             (!_focusChecked || !editor.IsKeyboardFocusWithin || _position.Matches);
         private bool _focusChecked;
-        private bool Editable => editor is not TextBox { IsReadOnly: true } and not TextBox { PasswordChar: not '\0' }
+        private bool Editable => _position.IsWritable && editor is not TextBox { IsReadOnly: true } and not TextBox { PasswordChar: not '\0' }
             and not ChatTextEditor { IsComposing: true };
         public override void ResumeEditor()
         {
@@ -124,8 +139,8 @@ internal abstract class PasteTarget : IDisposable
                 {
                     if (editor is ChatTextEditor composer) composer.Focus();
                     else editor.Focus();
+                    _position.RestoreAfterBlur();
                 }
-                _position.RestoreAfterBlur();
             }
         }
         protected override bool ReadyForVerification()
@@ -134,7 +149,30 @@ internal abstract class PasteTarget : IDisposable
             return IsReady();
         }
         protected override bool IsReady() => owner.IsActive && editor.IsKeyboardFocusWithin && Editable && CanWait() && _position.Matches;
-        protected override bool SendPaste() { paste(); return true; }
+        protected override async ValueTask<bool> SendVerifiedAsync(Clip? item, IServiceProvider? services, Func<bool> current,
+            Func<CancellationToken, Task<bool>> verifyContent, CancellationToken token)
+        {
+            // Never ask the editor to asynchronously read the clipboard a second time. That
+            // would apply a later owner's payload to whatever selection exists at that time.
+            if (item?.Text is { Length: > 0 } text)
+            {
+                if (editor is ChatTextEditor composer) return _position.Commit(composer, text, current);
+                if (editor is not TextBox box) return false;
+                var pasting = new RoutedEventArgs(TextBox.PastingFromClipboardEvent, box);
+                box.RaiseEvent(pasting);
+                if (pasting.Handled || !current()) return false;
+                _position.CheckTextLimit(box, text);
+                var input = new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = text };
+                box.RaiseEvent(input);
+                return input.Handled;
+            }
+            if (item is not { Kind: ClipKind.Image, Png: { } png } || _draft is null || services is null ||
+                editor is not ChatTextEditor chat || (owner is ChatWindow window
+                    ? window.FindControl<ChatInputArea>("ChatInputArea")?.TextEditor != chat
+                    : AutomationProperties.GetAutomationId(chat) != "Chatlet.Editor")) return false;
+            await _draft.PasteImageAsync(services, png, token, current, verifyContent);
+            return true;
+        }
         public override void Dispose() => _position.Dispose();
     }
 
