@@ -19,6 +19,8 @@ namespace Posyra.Framelet.Views;
 internal sealed record AssistantLabel(Guid? Id, string Name, VisionTarget? Vision = null,
     Func<IReadOnlyList<AssistantLabel>>? Choices = null)
 {
+    public AssistantLabel? CurrentChat { get; init; }
+    public AssistantLabel For(ChatTarget target) => target == ChatTarget.Current && CurrentChat is not null ? CurrentChat : this;
     public bool SupportsImages => Id is not null && Vision?.IsImageEnabled != false;
     public string DisplayName => Vision is null || Vision.Name == Name ? Name : $"{Name} → {Vision.Name}";
 }
@@ -84,7 +86,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
         _settings = settings;
         _initial = assistant;
         _assistant = draft.ChosenAssistant is { } id ? assistant.Choices?.Invoke().FirstOrDefault(item => item.Id == id) ??
-            new(null, Of("助手已移除，请重新选择", "Assistant removed · Choose again")) : assistant;
+            new(null, Of("助手已移除，请重新选择", "Assistant removed · Choose again")) : assistant.For(draft.Destination);
         _submit = submit;
         _draft = draft;
         _image = image;
@@ -351,6 +353,7 @@ internal sealed partial class QuestionPanel : Border, IDisposable
     {
         _draft.Destination = (ChatTarget)(((int)_draft.Destination + 1) % 3);
         _destination.Text = Prompts.Target(_draft.Destination);
+        if (_draft.ChosenAssistant is null) _assistant = _initial.For(_draft.Destination);
         UpdateAssistant();
         _kit.Motion.Enter(_destination, y: 2, duration: 115);
     }

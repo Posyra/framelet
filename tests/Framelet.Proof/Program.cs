@@ -70,7 +70,12 @@ try
         if (args.Contains("--clipboard")) { await ClipboardChecks.RunAsync(host.DataDirectory, Check); return; }
         if (args.Contains("--picker-bench")) { await PickerBenchmark.RunAsync(host, output, Check); return; }
         if (args.Contains("--picker")) { await PickerChecks.RunAsync(host, output, Check); return; }
-        if (args.Contains("--vision")) { await VisionChecks.RunAsync(host, Check); return; }
+        if (args.Contains("--vision"))
+        {
+            await HandoffChecks.RunAsync(host, Check);
+            await VisionChecks.RunAsync(host, Check);
+            return;
+        }
         await ThemeChecks.RunAsync(host, Check);
         if (args.Contains("--theme")) return;
         await desktop.CheckAsync(host, Check);

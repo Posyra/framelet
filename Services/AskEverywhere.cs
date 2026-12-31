@@ -12,12 +12,15 @@ namespace Posyra.Framelet.Services;
 
 internal sealed record VisionTarget(Assistant Assistant, string? ModelId, string? Endpoint)
 {
+    // A profile can be edited in place while the editor is open, even if its ID does not change.
+    private AssistantConfiguration Configuration { get; } = Assistant.Configuration;
+    private ModelProviderSchema Schema { get; } = Assistant.Configuration.Schema;
     public bool IsImageEnabled => Assistant.Configuration.InputModalities.HasFlag(Modalities.Image);
     public string Name => (Assistant as CustomAssistant)?.Name ?? Assistant.Configuration.Name ?? ModelId ?? Of("图像理解助手", "Image assistant");
 }
 internal sealed record Question(string Text, ChatTarget Target, bool IsDraft, Guid? AssistantId, VisionTarget? Vision = null, bool IsExplicit = false)
 {
-    public ChatNavigationSnapshot? Navigation { get; init; }
+    public ChatDestination? Origin { get; init; }
 }
 internal sealed class UserNotice(string text) : Exception(text);
 
@@ -76,9 +79,9 @@ internal static class Prompts
 internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chats, IChatService chatService, Settings hostSettings,
     FrameletSettings settings, AssistantSpecializationResolver? resolver = null, CancellationToken lifetime = default)
 {
-    public CustomAssistant? Selected => hostSettings.Model.SelectedCustomAssistant;
+    public CustomAssistant? SelectedFor(ChatTarget target) => hostSettings.Model.ResolveCustomAssistant(
+        target == ChatTarget.Current ? chats.Current.Data.Metadata.CustomAssistantId : null);
 
-    public VisionTarget? Vision => ResolveVision(Selected);
     public IReadOnlyList<CustomAssistant> Available => hostSettings.Model.CustomAssistants;
 
     public VisionTarget? ResolveVision(CustomAssistant? selected)
@@ -97,7 +100,7 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
     {
         // The picker overrides just this image request. Changing the global assistant
         // could reroute somebody's existing composer or an unrelated chat.
-        var model = question.IsExplicit ? Available.FirstOrDefault(a => a.Id == question.AssistantId) : Selected;
+        var model = question.IsExplicit ? Available.FirstOrDefault(a => a.Id == question.AssistantId) : SelectedFor(question.Target);
         if (model is null || model.Id != question.AssistantId || question.IsExplicit && question.Vision is null) return null;
         var target = ResolveVision(model);
         return question.Vision is null || question.Vision == target ? target : null;
@@ -119,6 +122,11 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
 
     public async Task HandOffAsync(Clip image, Question question, CancellationToken token)
     {
+        using var operation = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime);
+        token = operation.Token;
+        token.ThrowIfCancellationRequested();
+        var captured = question.Origin ?? ChatDestination.Capture(chats.CaptureNavigationSnapshot());
+        VerifyDestination(captured, question);
         var text = question.Text.Trim();
         if (!question.IsDraft && (text.Length == 0 || !settings.CanSend))
             throw new UserNotice(Of("请填写问题或放入草稿。", "Enter a question or create a draft."));
@@ -129,17 +137,17 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
         if (vision is { IsImageEnabled: false })
             throw new UserNotice(Of("请在 Everywhere 选择支持图像的助手，或指定图像理解助手。", "Select a vision-capable assistant or configure Image Understanding in Everywhere."));
         var limit = settings.AiMaxSide;
-        var captured = question.Navigation ?? chats.CaptureNavigationSnapshot();
-        VerifyDestination(captured, question);
         var png = await Task.Run(() => Prepare(image, limit), token);
         using var stream = new MemoryStream(png, false);
         var blob = await blobs.StorageBlobAsync(stream, "image/png", cancellationToken: token);
         var prepared = question.IsDraft ? null : await Task.Run(() => ChatImage.Read(blob.LocalPath), token);
         token.ThrowIfCancellationRequested();
-        lifetime.ThrowIfCancellationRequested();
         VerifyDestination(captured, question);
         if (!question.IsDraft && (!settings.CanSend || ApprovedTarget(question) != vision || vision?.IsImageEnabled != true))
             throw new UserNotice(Of("发送设置已更改，请重新确认。", "Send settings changed. Review your choice."));
+        var assistant = vision?.Assistant;
+        if (assistant is CustomAssistant custom && (question.IsExplicit || custom.Id != question.AssistantId))
+            assistant = OneTimeAssistant.Create(custom);
         var attachment = new FileAttachment(new DirectLocaleKey(Title), blob.LocalPath, blob.Sha256, blob.MimeType);
         var destination = question.Target == ChatTarget.Current ? captured.Context : chats.CreateChat(question.Target == ChatTarget.Temporary);
         if (question.IsDraft)
@@ -154,18 +162,17 @@ internal sealed class AskEverywhere(IBlobStorage blobs, IChatContextManager chat
             attachment.Description = FrameletImages.Description;
             FrameletImages.Remember(attachment, prepared!);
             var message = new UserChatMessage(text, new ChatAttachment[] { attachment });
-            if (!await chatService.SendMessageAsync(destination, message, vision!.Assistant))
+            if (!await chatService.SendMessageAsync(destination, message, assistant))
                 throw new UserNotice(Of("对话正忙，图片尚未发送。请稍后重试。", "Chat is busy. Your image was not sent. Try again shortly."));
         }
         if (ReferenceEquals(chats.Current, destination))
             ChatletBridge.Reveal(destination.Data.Metadata.Id, question.IsDraft, settings.Presentation);
     }
 
-    private void VerifyDestination(ChatNavigationSnapshot captured, Question question)
+    private void VerifyDestination(ChatDestination captured, Question question)
     {
-        var now = chats.CaptureNavigationSnapshot();
-        if (now.WasSwitching || captured.WasSwitching || captured.Version != now.Version || !ReferenceEquals(now.Context, captured.Context))
-            throw new UserNotice(Of("对话在准备图片时发生切换，请重试。", "The active chat changed while preparing the image. Try again."));
+        if (!captured.IsCurrent(chats, question.Target == ChatTarget.Current))
+            throw new UserNotice(Of("对话或分支已切换，请重新打开提问。", "The conversation or branch changed. Reopen Ask to try again."));
         if (question.Target != ChatTarget.Current) return;
         if (captured.Context.Data.IsDisposed || captured.Context.Data.Metadata.IsArchived)
             throw new UserNotice(Of("当前对话已关闭或归档，请选择新对话。", "This chat is closed or archived. Choose a new chat."));

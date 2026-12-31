@@ -150,7 +150,7 @@ internal static class HandoffChecks
             ChatletBridge.Reveal(contexts.Current.Data.Metadata.Id, false, ChatPresentation.Capsule);
             check(uncloaked == 1, "an absent Chatlet falls back to one host reveal");
             WeakReferenceMessenger.Default.UnregisterAll(listener);
-            var approved = ask.Vision;
+            var approved = ask.ResolveVision(ask.SelectedFor(ChatTarget.Current));
             fake.Configuration.ModelId = "different-fixture";
             try { await ask.HandOffAsync(clip, new("model changed", ChatTarget.Current, false, fake.Id, approved), default); check(false, "changed model"); }
             catch (UserNotice) { check(recorder.Calls == 1, "changing the model behind an open preview requires another review"); }
@@ -165,7 +165,8 @@ internal static class HandoffChecks
             try
             {
                 await ask.HandOffAsync(clip, directed, default);
-                check(recorder.Calls == 2 && ReferenceEquals(recorder.Assistant, other) && ReferenceEquals(ask.Selected, fake),
+                check(recorder.Calls == 2 && recorder.Assistant is CustomAssistant { Configuration.ModelId: "alternate" } once &&
+                    once.Id == Guid.Empty && other.Id != Guid.Empty && ReferenceEquals(ask.SelectedFor(ChatTarget.Current), fake),
                     "an explicit screenshot choice goes to the second model without changing the chat assistant");
                 other.Configuration.ModelId = "modified";
                 try { await ask.HandOffAsync(clip, directed, default); check(false, "stale image target"); }
@@ -174,11 +175,11 @@ internal static class HandoffChecks
             finally { hostSettings.Model.CustomAssistants.Remove(other); }
             try { await ask.HandOffAsync(clip, directed, default); check(false, "removed assistant"); }
             catch (UserNotice) { check(recorder.Calls == 2, "removed assistant fails closed without rerouting an image"); }
-            var navigation = contexts.CaptureNavigationSnapshot();
+            var origin = ChatDestination.Capture(contexts.CaptureNavigationSnapshot());
             var nextChat = contexts.CreateChat(true);
             foreach (var draftOnly in new[] { false, true })
             {
-                var stale = new Question("Quick question", ChatTarget.Current, draftOnly, fake.Id, ask.Vision) { Navigation = navigation };
+                var stale = new Question("Quick question", ChatTarget.Current, draftOnly, fake.Id, ask.ResolveVision(ask.SelectedFor(ChatTarget.Current))) { Origin = origin };
                 try { await ask.HandOffAsync(clip, stale, default); check(false, "stale quick question destination"); }
                 catch (UserNotice)
                 {
@@ -186,6 +187,28 @@ internal static class HandoffChecks
                         $"switching chats during flattening blocks a quick question before handoff (draft={draftOnly})");
                 }
             }
+            await nextChat.DispatchAsync(() => nextChat.Data.StartTurn(new UserChatMessage("A", [])));
+            var original = ChatDestination.Capture(contexts.CaptureNavigationSnapshot());
+            await nextChat.DispatchAsync(() => nextChat.Data.CreateBranchOn(nextChat.Data.SelectedNodes[^1], new UserChatMessage("B", [])));
+            var staleBranch = new Question("Wrong branch", ChatTarget.Current, false, fake.Id) { Origin = original };
+            try { await ask.HandOffAsync(clip, staleBranch, default); check(false, "stale branch"); }
+            catch (UserNotice)
+            {
+                check(original.Navigation == contexts.CaptureNavigationSnapshot() && recorder.Calls == 2 &&
+                    nextChat.Data.SelectedNodes[^1].Message is UserChatMessage { Content: "B" },
+                    "a branch change within the same chat invalidates an open question without sending");
+            }
+            using var stopping = new CancellationTokenSource();
+            var stopped = new AskEverywhere(host.Services.GetRequiredService<IBlobStorage>(), contexts, service, hostSettings,
+                settings, lifetime: stopping.Token);
+            var preparing = stopped.HandOffAsync(clip, new("Canceled", ChatTarget.Temporary, false, fake.Id), default);
+            stopping.Cancel();
+            try { await preparing; check(false, "stopped image operation"); }
+            catch (OperationCanceledException)
+            {
+                check(recorder.Calls == 2 && contexts.Current == nextChat, "unloading during image preparation never creates a new chat or sends");
+            }
+            CheckOneTimeProfiles(check);
             settings.CanSend = false;
             try { await ask.HandOffAsync(clip, new("not allowed", ChatTarget.New, false, fake.Id), default); check(false, "draft-only mode"); }
             catch (UserNotice) { check(recorder.Calls == 2, "draft-only mode prevents direct submission"); }
@@ -194,6 +217,31 @@ internal static class HandoffChecks
         {
             hostSettings.Model.SelectedCustomAssistant = selected;
             hostSettings.Model.CustomAssistants.Remove(fake);
+        }
+    }
+
+    private static void CheckOneTimeProfiles(Action<bool, string> check)
+    {
+        var source = new CustomAssistant
+        {
+            Name = "Settings fixture", IsToolCallEnabled = false, SystemPromptId = Guid.NewGuid(),
+            MaxContextRounds = 3, ContextCompressionThreshold = 75, RequestTimeoutSeconds = 121,
+            ToolEnablementRulesets = new() { ["example"] = false },
+            Configuration = new AdvancedAssistantConfiguration { ModelId = "copy-fixture" }
+        };
+        source.RequestHeaders.Add(new("X-Example", "offline"));
+        foreach (var schema in Enum.GetValues<ModelProviderSchema>())
+        {
+            source.Configuration.Schema = schema;
+            if (source.EffectiveReasoningOptions is { } reasoning) reasoning.SelectedReasoningEffort = "high";
+            var copy = OneTimeAssistant.Create(source);
+            check(copy.Id == Guid.Empty && source.Id != Guid.Empty && copy.IsToolCallEnabled == source.IsToolCallEnabled &&
+                copy.RequestTimeoutSeconds == 121 && copy.MaxContextRounds == 3 && copy.ContextCompressionThreshold == 75 &&
+                copy.SystemPromptId == source.SystemPromptId && copy.Configuration != source.Configuration &&
+                copy.ToolEnablementRulesets?["example"] == false && copy.ToolEnablementRulesets != source.ToolEnablementRulesets &&
+                copy.RequestHeaders.GetEffectiveHeaders()["X-Example"] == "offline" && copy.RequestHeaders != source.RequestHeaders &&
+                copy.Configuration.Schema == schema && copy.EffectiveReasoningOptions?.SelectedReasoningEffort ==
+                    source.EffectiveReasoningOptions?.SelectedReasoningEffort, $"one-image {schema} preserves active model, reasoning, prompt, headers and tool preferences");
         }
     }
 

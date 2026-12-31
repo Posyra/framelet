@@ -24,7 +24,12 @@ internal sealed class OfflineVision : IModelSessionFactory
     public bool Fail { get; set; }
     public AI.ChatMessage? Received { get; private set; }
     public const string Answer = "The highlighted area contains a test pattern.";
-    public ModelSession Create(Assistant assistant) => new Session(assistant.Configuration, new LocalClient(this));
+    public Assistant? LastAssistant { get; private set; }
+    public ModelSession Create(Assistant assistant)
+    {
+        LastAssistant = assistant;
+        return new Session(assistant.Configuration, new LocalClient(this));
+    }
 
     private sealed class Session(AssistantConfiguration config, AI.IChatClient client) : ModelSession(config,
         new ModelConnection(config.Schema, "https://framelet.invalid/", null, new HttpClient(new NoNetwork()), null, 0))
@@ -181,25 +186,35 @@ internal static class VisionChecks
                 Configuration = new AdvancedAssistantConfiguration { InputModalities = Modalities.Text, ModelId = "text-fixture" } };
             settings.Model.CustomAssistants.Add(textOnly);
             settings.Model.SelectedCustomAssistant = textOnly;
+            check(delivery.SelectedFor(ChatTarget.Current) == assistant && delivery.SelectedFor(ChatTarget.New) == textOnly &&
+                delivery.SelectedFor(ChatTarget.Temporary) == textOnly,
+                "the current target uses the conversation preference while new and temporary chats inherit the global assistant");
             settings.SystemAssistant.ImageUnderstanding = new CustomHybridAssistant { AssistantId = assistant.Id };
-            check(delivery.Vision is { IsImageEnabled: true } resolved && ReferenceEquals(resolved.Assistant, assistant),
+            await otherChat.DispatchAsync(() => otherChat.Data.Metadata.SetCustomAssistantId(textOnly.Id));
+            var vision = delivery.ResolveVision(delivery.SelectedFor(ChatTarget.Current));
+            check(vision is { IsImageEnabled: true } resolved && ReferenceEquals(resolved.Assistant, assistant),
                 "a text-only chat can use an explicitly configured image-understanding assistant");
             clients.Hold = true;
             result = otherChat;
-            await delivery.HandOffAsync(image, new("Stop this request", ChatTarget.Current, false, textOnly.Id, delivery.Vision), default);
+            await delivery.HandOffAsync(image, new("Stop this request", ChatTarget.Current, false, textOnly.Id, vision), default);
             for (var i = 0; i < 80 && clients.Requests < 6; i++) await Task.Delay(15);
             check(result.IsBusy && clients.Requests == 6 && clients.Received?.Contents.OfType<AI.DataContent>().Count() == 1, "an admitted image operation remains cancellable from chat after the editor is gone");
+            check(result.Data.Metadata.CustomAssistantId == textOnly.Id && clients.LastAssistant is CustomAssistant
+                { Configuration.ModelId: "framelet-fixture", IsToolCallEnabled: false } && settings.Model.SelectedCustomAssistant == textOnly,
+                "a specialized image assistant receives pixels without becoming the conversation or global assistant");
             result.Cancel();
             await AppearanceChecks.UntilAsync(host, () => !chats.Current.IsBusy, 12000);
             var stopped = result.Data.SelectedNodes[^1].Message as AssistantChatMessage;
             check(!result.IsBusy && stopped is { IsCanceled: true, IsBusy: false }, "Stop in Everywhere cancels image analysis and clears its busy state");
             clients.Hold = false;
             clients.Fail = true;
-            await delivery.HandOffAsync(image, new("Handle a provider error", ChatTarget.Temporary, false, textOnly.Id, delivery.Vision), default);
+            await delivery.HandOffAsync(image, new("Handle a provider error", ChatTarget.Temporary, false, textOnly.Id, vision), default);
             await AppearanceChecks.UntilAsync(host, () => !chats.Current.IsBusy, 12000);
             var failure = chats.Current.Data.SelectedNodes[^1].Message as AssistantChatMessage;
             check(failure is { IsBusy: false, ErrorMessageKey: not null, IsCanceled: false } && !chats.Current.IsBusy,
                 "a model failure results in a readable error without losing the question");
+            clients.Fail = false;
+            await VerifyConversationSelectionAsync(host, chats, delivery, clients, image, settings, assistant, textOnly, check);
             settings.Model.SelectedCustomAssistant = assistant;
             settings.Model.CustomAssistants.Remove(textOnly);
         }
@@ -213,5 +228,68 @@ internal static class VisionChecks
             settings.Model.CustomAssistants.Remove(assistant);
             settings.ChatWindow.AutomaticallyGenerateTitle = titles;
         }
+    }
+
+    private static async Task VerifyConversationSelectionAsync(IModTestContext host, IChatContextManager chats,
+        AskEverywhere delivery, OfflineVision clients, Clip image, Settings settings, CustomAssistant vision,
+        CustomAssistant global, Action<bool, string> check)
+    {
+        var second = new CustomAssistant
+        {
+            Name = "A different vision assistant", IsToolCallEnabled = false,
+            Configuration = new AdvancedAssistantConfiguration
+            {
+                ModelId = "alternate-fixture", InputModalities = Modalities.Text | Modalities.Image,
+                OutputModalities = Modalities.Text, ContextLimit = 16384, OutputLimit = 512
+            }
+        };
+        second.OpenAIOptions.ReasoningEffort = "low|high";
+        second.OpenAIOptions.SelectedReasoningEffort = "high";
+        settings.Model.CustomAssistants.Add(second);
+        try
+        {
+            var chat = chats.CreateChat(true);
+            var metadata = chat.Data.Metadata;
+            await chat.DispatchAsync(() => metadata.SetCustomAssistantId(vision.Id));
+            var changes = 0;
+            metadata.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(ChatMetadata.CustomAssistantId)) Interlocked.Increment(ref changes);
+            };
+            var draft = chat.Input.Draft;
+            draft.Text = "Keep intact";
+            var initial = clients.Requests;
+            await delivery.HandOffAsync(image, new("Use this conversation", ChatTarget.Current, false, vision.Id,
+                delivery.ResolveVision(delivery.SelectedFor(ChatTarget.Current))), default);
+            await AppearanceChecks.UntilAsync(host, () => !chat.IsBusy, 12000);
+            check(clients.Requests == initial + 1 && clients.LastAssistant == vision &&
+                metadata.CustomAssistantId == vision.Id && settings.Model.SelectedCustomAssistant == global,
+                "the native service accepts the stored conversation assistant even when the global selection differs");
+            await delivery.HandOffAsync(image, new("Override this one", ChatTarget.Current, false, second.Id,
+                delivery.ResolveVision(second), true), default);
+            await AppearanceChecks.UntilAsync(host, () => !chat.IsBusy, 12000);
+            check(clients.Requests == initial + 2 && clients.LastAssistant is CustomAssistant
+                { Configuration.ModelId: "alternate-fixture", OpenAIOptions.SelectedReasoningEffort: "high" } &&
+                clients.Received?.Contents.OfType<AI.DataContent>().SingleOrDefault()?.Data.Span.SequenceEqual(image.Png) == true &&
+                changes == 0 && metadata.CustomAssistantId == vision.Id && settings.Model.SelectedCustomAssistant == global &&
+                draft.Text == "Keep intact", "an explicit one-image override preserves the assistant throughout admission, generation and completion");
+            var sent = await host.Services.GetRequiredService<IChatService>().SubmitMessageAsync(chat,
+                new UserChatMessage("Continue with my conversation assistant", []), null, ChatInputDeliveryMode.Queue);
+            await AppearanceChecks.UntilAsync(host, () => !chat.IsBusy, 12000);
+            check(sent && clients.Requests == initial + 3 && clients.LastAssistant == vision && changes == 0,
+                "an ordinary follow-up after an override still runs on the saved conversation assistant");
+            var stale = new Question("Never send to a new assistant", ChatTarget.Current, false, vision.Id, delivery.ResolveVision(vision));
+            await chat.DispatchAsync(() => metadata.SetCustomAssistantId(second.Id));
+            try { await delivery.HandOffAsync(image, stale, default); check(false, "stale conversation selection"); }
+            catch (UserNotice)
+            {
+                check(clients.Requests == initial + 3 && metadata.CustomAssistantId == second.Id,
+                    "changing the chat assistant during review cannot silently redirect a screenshot");
+            }
+            settings.Model.CustomAssistants.Remove(second);
+            check(delivery.SelectedFor(ChatTarget.Current) == global,
+                "a deleted conversation assistant follows the host fallback on the next review");
+        }
+        finally { settings.Model.CustomAssistants.Remove(second); }
     }
 }

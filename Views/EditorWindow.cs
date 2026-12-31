@@ -453,7 +453,9 @@ internal sealed partial class EditorWindow : Window
 
     private void Ask() => Submit(EditorAction.Ask);
 
-    private async Task ShowAskAsync(Clip clip, bool custom, CancellationToken token)
+    private ChatDestination? CaptureDestination() => _captureNavigation is null ? null : ChatDestination.Capture(_captureNavigation());
+
+    private async Task ShowAskAsync(Clip clip, bool custom, ChatDestination? origin, CancellationToken token)
     {
         var image = await Task.Run(() => QuestionPanel.ReadPreview(clip), token);
         if (_isClosed || token.IsCancellationRequested) { image.Dispose(); return; }
@@ -463,7 +465,7 @@ internal sealed partial class EditorWindow : Window
         try
         {
             _ask = new QuestionPanel(_k, _settings, clip, image, _assistant(), _draft,
-                question => Submit(EditorAction.Ask, clip, question), EndAsk);
+                question => Submit(EditorAction.Ask, clip, question with { Origin = origin }), EndAsk);
         }
         catch { image.Dispose(); throw; }
         SetInputLayer(true);
@@ -511,7 +513,7 @@ internal sealed partial class EditorWindow : Window
         try
         {
             // A long capture can take seconds to flatten. Bind the destination to the user's click.
-            var navigation = choice is { Recipe: not Recipe.Custom } ? _captureNavigation?.Invoke() : null;
+            var origin = action == EditorAction.Ask && question is null ? choice?.Origin ?? CaptureDestination() : null;
             string? color = null;
             if (action == EditorAction.Color)
             {
@@ -570,13 +572,13 @@ internal sealed partial class EditorWindow : Window
             {
                 if (choice is null or { Recipe: Recipe.Custom })
                 {
-                    await ShowAskAsync(flattened, choice is not null, token);
+                    await ShowAskAsync(flattened, choice is not null, origin, token);
                     return;
                 }
                 var prompt = Prompts.Compose(choice.Recipe, _settings, flattened.Width, flattened.Height);
                 var extra = Prompts.Extra(_settings, flattened.Width, flattened.Height);
                 question = new Question(Prompts.WithExtra(prompt, extra), choice.Target, choice.IsDraft,
-                    choice.Assistant.Id, choice.Assistant.Vision) { Navigation = navigation };
+                    choice.Assistant.Id, choice.Assistant.Vision) { Origin = origin };
             }
             if (await _deliver(this, new EditorResult(action, flattened, scene.Crop, question, color), token) && !_isClosed) Dismiss();
         }

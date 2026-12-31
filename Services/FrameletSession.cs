@@ -148,10 +148,16 @@ internal sealed partial class FrameletSession : IAsyncDisposable
     public AssistantLabel Assistant()
     {
         if (_images is null) return new(null, Of("图片直发不可用 · 仅草稿", "Image input unavailable · Draft only"));
-        var current = _ask.Selected;
-        var vision = _ask.Vision;
-        return new(current?.Id, current?.Name ?? Of("当前助手", "Current assistant"), vision, () =>
-            _ask.Available.Select(item => new AssistantLabel(item.Id, item.Name ?? item.Configuration.ModelId ?? Of("未命名助手", "Untitled assistant"), _ask.ResolveVision(item))).ToArray());
+        AssistantLabel Label(Everywhere.AI.CustomAssistant? item) => item is null
+            ? new(null, Of("尚未选择助手", "No assistant selected"))
+            : new(item.Id, item.Name ?? item.Configuration.ModelId ?? Of("未命名助手", "Untitled assistant"), _ask.ResolveVision(item));
+        var global = _ask.SelectedFor(ChatTarget.New);
+        var current = _ask.SelectedFor(ChatTarget.Current);
+        return Label(global) with
+        {
+            CurrentChat = current == global ? null : Label(current),
+            Choices = () => _ask.Available.Select(Label).ToArray()
+        };
     }
 
     private void Expire(object? sender, EventArgs args)

@@ -15,7 +15,7 @@ namespace Posyra.Framelet.Views;
 
 internal sealed partial class EditorWindow
 {
-    private sealed record AskChoice(Recipe Recipe, AssistantLabel Assistant, ChatTarget Target, bool IsDraft);
+    private sealed record AskChoice(Recipe Recipe, AssistantLabel Assistant, ChatTarget Target, bool IsDraft, ChatDestination? Origin);
 
     private readonly Button _askButton;
     private readonly List<(Button Button, Action Pick)> _askItems = [];
@@ -54,14 +54,20 @@ internal sealed partial class EditorWindow
             !_k.Motion.Showing(_bar) || !_askButton.IsEffectivelyEnabled || !_askButton.IsEffectivelyVisible) return;
         // A click after hovering keeps the menu open. Only an explicit choice can start rendering.
         if (_askMenu is not null) { _keepAskOpen |= keepOpen; return; }
+        var target = _settings.Chat;
         AssistantLabel assistant;
-        try { assistant = _assistant(); }
+        ChatDestination? origin = null;
+        try
+        {
+            // Keep the conversation behind the visible assistant name, even if two chats use it.
+            if (target == ChatTarget.Current) origin = CaptureDestination();
+            assistant = _assistant().For(target);
+        }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             // A broken provider configuration must not turn a pointer enter into an unhandled exception.
             assistant = new(null, Of("助手不可用", "Assistant unavailable"));
         }
-        var target = _settings.Chat;
         var draft = !_settings.CanSend || !assistant.SupportsImages;
         var mode = draft ? Of("仅草稿", "Draft only") : Of("直接发送", "Send now");
         var destination = Prompts.Target(target);
@@ -90,7 +96,7 @@ internal sealed partial class EditorWindow
             }
             void Pick()
             {
-                if (_askMenu == menu) Submit(EditorAction.Ask, choice: new(recipe, assistant, target, draft));
+                if (_askMenu == menu) Submit(EditorAction.Ask, choice: new(recipe, assistant, target, draft, origin));
             }
             var button = _k.Surface(row, name, Pick).Named("QuickAsk." + recipe);
             AutomationProperties.SetHelpText(button, custom ? Of("编辑问题", "Edit question") : $"{mode} · {destination} · {caption}");

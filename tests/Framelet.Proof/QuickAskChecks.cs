@@ -116,7 +116,7 @@ internal static class QuickAskChecks
             await editor.Pending;
             await SettleAsync(host, editor);
             var input = Find<TextBox>(editor, "Question");
-            check(!IsOpen(editor) && input.IsFocused && input.Text == settings.CustomQuestion && deliveries.Count == 0 && snapshots == 0 &&
+            check(!IsOpen(editor) && input.IsFocused && input.Text == settings.CustomQuestion && deliveries.Count == 0 && snapshots == 1 &&
                 Find<Button>(editor, "Recipe.Custom").Tag is Tone.Accent && canvas.Scene == scene,
                 "keyboard wrap selects Custom regardless of the default recipe and never copies or nudges the selection");
             input.Text = "Unsent personal question";
@@ -142,7 +142,7 @@ internal static class QuickAskChecks
                 var text = Prompts.Compose(recipe, settings, copy.Width, copy.Height) + $"\n\n{copy.Width} × {copy.Height} · 日本語";
                 check(deliveries is [{ Action: EditorAction.Ask, Image: { } image, Question: { IsDraft: false } question }] &&
                     image.Id == copy.Id && question.Text == text && question.Target == settings.Chat && question.AssistantId == assistant.Id &&
-                    snapshots == before + 1 && question.Navigation == chats.CaptureNavigationSnapshot() &&
+                    snapshots == before + 1 && question.Origin?.Navigation == chats.CaptureNavigationSnapshot() &&
                     !IsOpen(editor) && !editor.GetVisualDescendants().OfType<QuestionPanel>().Any() && editor.Topmost,
                     $"{recipe} directly submits the annotated PNG, localized preset and expanded instructions exactly once");
                 deliveries.Clear();
@@ -169,8 +169,34 @@ internal static class QuickAskChecks
                 deliveries.Clear();
             }
 
-            current = assistant;
             settings.CanSend = true;
+            var conversation = new AssistantLabel(Guid.NewGuid(), "Conversation fixture");
+            current = assistant with { CurrentChat = conversation };
+            settings.Chat = ChatTarget.Current;
+            var origin = chats.CaptureNavigationSnapshot();
+            Open();
+            check(Find<Border>(editor, "AskMenu").GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == conversation.Name),
+                "the quick menu shows the current conversation assistant instead of the global default");
+            chats.CreateChat(true);
+            Click(editor, Find<Button>(editor, "QuickAsk.Explain"));
+            await editor.Pending;
+            check(deliveries is [{ Question: { Target: ChatTarget.Current } bound }] && bound.AssistantId == conversation.Id &&
+                bound.Origin?.Navigation == origin && bound.Origin?.IsCurrent(chats) == false,
+                "choosing a preset after navigation cannot rebind the displayed assistant to a different conversation");
+            deliveries.Clear();
+            await ChooseAsync(Recipe.Custom);
+            await SettleAsync(host, editor);
+            var switchTarget = Find<Button>(editor, "Target");
+            var name = Find<TextBlock>(editor, "AssistantName");
+            // This custom editor remembers its previous destination (New) independently of quick presets.
+            check(name.Text == assistant.Name, "reopening Custom keeps the saved new-chat target and its default assistant");
+            Click(editor, switchTarget);
+            check(name.Text == conversation.Name, "switching the editor destination to Current updates the assistant label");
+            Click(editor, switchTarget);
+            check(name.Text == assistant.Name, "switching to Temporary restores the global assistant before review");
+            KeyPress(editor, Key.Escape);
+            settings.Chat = ChatTarget.New;
+            current = assistant;
             hold = true;
             Open();
             KeyPress(editor, Key.Down);
