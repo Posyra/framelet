@@ -20,13 +20,21 @@ Choose **Custom** to inspect the image, write a question or change the assistant
 
 In the question field, press **Tab** for the next recipe or **Shift+Tab** for the previous one. Type to replace the selected text, or press **F6** to move between sections. Click the assistant name to search for a different image-capable assistant for this send. Enlarge the preview to inspect it. After confirming any IME candidates, press **Enter** to send or **Shift+Enter** for a new line. **Ctrl/⌘+Enter** still works. With direct sending unavailable, Enter creates a draft for review.
 
-Send uses native chat. Current chat shares the selected branch’s available history with this assistant. New temporary and saved chats start empty. Drafts use the assistant in the destination chat and wait for your review.
+**Current chat** uses the assistant saved for that conversation and shares the selected branch’s available history. If the saved assistant is unavailable, Everywhere uses the global default. New temporary and saved chats start empty and use the global default.
+
+A different assistant chosen in the question editor or through Image Understanding applies only to this image. Follow-ups use the conversation’s usual assistant. Framelet rechecks the assistant, conversation and current branch before sending. If the destination changed, reopen Ask. Drafts wait for your review.
 
 Visible reasoning and answers are saved separately. While Framelet is enabled, vision follow-ups include up to two recent images sent directly from Framelet in this chat. Set **Previous Framelet images for follow-ups** to 0–4. With 0, earlier images remain file references.
 
+## Attach from the right sidebar
+
+Open the right sidebar in chat and choose **Framelet** on the new tab page. If another tab is open, click `+` first. Choose **Take a screenshot**, **Scrolling capture** or **Clipboard history**. Opening the tab alone never captures the screen or displays clipboard entries.
+
+Keep the tab open in wide windows to add several items. In narrow windows the sidebar folds away to uncover the composer. Choosing a history item or pressing `Esc` returns you to the original draft with your selection intact.
+
 ## Attach a screenshot to the current draft
 
-Find **Framelet · Ask about a screenshot** in Extensions and pin it to the title bar if you like. For a draft in progress, open the composer’s attachment menu and choose **Framelet · Capture and attach** or **Framelet · Stitch and attach**. Check the crop and redactions, then click **Attach** or press `Enter`. The draft keeps its text, strategy and existing attachments. Attaching leaves the clipboard alone and waits for you to send. If you switch chats or edits, or reach the attachment limit, the image stays in the editor.
+Find **Framelet · Ask about a screenshot** in Extensions and pin it to the title bar if you like. For a draft in progress, open the composer’s attachment menu and choose **Framelet · Capture and attach** or **Framelet · Stitch and attach**. Check the crop and redactions, then click **Attach** or press `Enter`. The draft keeps its text, strategy and existing attachments. Attaching leaves the clipboard alone and waits for you to send. If you switch chats, branches or edits, or reach the attachment limit, the image stays in the editor.
 
 After a reply finishes, use the pin beside Copy to keep the final answer on your desktop. Disable **Show Framelet in chat** to remove the chat tools. Reply pins also require text pins and companion pins.
 
@@ -36,7 +44,7 @@ After a reply finishes, use the pin beside Copy to keep the final answer on your
 
 Open the paperclip menu and choose **Framelet · Attach from history**. Search or select the star to filter favorites. Click an entry or press `Enter`. Text and colors become removable mod attachments. Images use the native picture preview. Chatlet 1.3 and later also offer this action under `+`.
 
-Attaching preserves the system clipboard and the current draft. The same item is added only once. Switching conversations or edits cancels the handoff. Turn off clipboard history to hide this action.
+Attaching preserves the system clipboard and the current draft. The same item is added only once. Switching conversations, branches or edits cancels the handoff. Turn off clipboard history to hide this action.
 
 **Review before sending.** Everywhere saves the full selected text with the draft. The sent message keeps its own snapshot even after you unstar, remove the source entry or disable Framelet. Keep passwords and verification codes out of your attachments.
 
