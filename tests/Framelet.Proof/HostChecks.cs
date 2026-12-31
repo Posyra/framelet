@@ -52,7 +52,9 @@ internal static class HostChecks
             $"release unloads and unhooks settings without restart ({stop.Status})");
         var start = await host.ModManager.SetEnabledAsync(Id, true);
         check(host.Mods.IsAvailable(Id) && start.Diagnostics.Count == 0, "re-enable re-registers the mod");
+        var header = await SidebarHeaderChecks.OpenAsync(host, check);
         var again = await host.ModManager.SetEnabledAsync(Id, false);
+        header.Dispose();
         check(!host.ModManager.IsRestartRequired && again.Diagnostics.Count == 0, "a second disable cycle releases the collectible context");
         using var persisted = JsonDocument.Parse(await File.ReadAllTextAsync(file));
         var data = persisted.RootElement;

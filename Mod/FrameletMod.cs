@@ -23,6 +23,7 @@ public sealed class FrameletMod : IMod, IAsyncDisposable
     private SettingsRegistration? _registration;
     private FrameletSession? _session;
     private ChatTools? _chat;
+    private IDisposable? _sidebarInset;
     private Hub? _hub;
     private ShowcaseMount? _showcase;
     private IAsyncDisposable? _route;
@@ -51,6 +52,7 @@ public sealed class FrameletMod : IMod, IAsyncDisposable
             {
                 _chat = new ChatTools(chat, _session);
                 _chat.Start();
+                _sidebarInset = SidebarHeaderInset.Attach(chat, AttachmentSidebar.TabId);
             }
             if (services.GetService<MainViewModel>() is { } main)
             {
@@ -81,6 +83,8 @@ public sealed class FrameletMod : IMod, IAsyncDisposable
         if (_desktop is not null) _desktop.Exit -= Exit;
         _desktop = null;
         WeakReferenceMessenger.Default.UnregisterAll(this);
+        _sidebarInset?.Dispose();
+        _sidebarInset = null;
         _chat?.Dispose();
         _chat = null;
         _hub?.Dispose();
